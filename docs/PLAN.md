@@ -284,6 +284,10 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Hanging is safe only while you keep still.** The rope creaks to 3.5 m for every 0.8 m you move on it, and a still shape is noticed 0.4 times as fast. Measured in the chapel over 30 s, ten tries each: still in the dark, never seen; still by lantern light, 2; moving, 4 by lantern light and 3 without.
 - **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
 
+**Art direction** (asked for by the owner: look less like Looting Simulator; not chosen yet)
+
+Three try-outs, drawn by the shader over the same art: `?look=1` engraving, `?look=2` illuminated page, `?look=3` ink wash. The normal look is still the default. Proposed: 2. Engraving flickers about 14 times as much as today when creeping. Once one is chosen, delete the others and the `look` switch.
+
 **The roll and the leaves** (asked for by the owner)
 
 - **The roll** (`Space`): 2.5 m in 0.45 s, the way you are moving. It is low, carries 4 m, and costs a quarter second to get up from, so it dodges a blow but is no faster than running. The view dips and slides; it never tumbles, because fast motion bothered the owner.

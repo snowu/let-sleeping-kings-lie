@@ -69,9 +69,17 @@ export class Renderer {
     this.bowArm.add(this.bow.mesh, this.string, this.nocked.mesh);
     this.cover = [0, 1, 2, 3].map(() => this.sprite('bush', { fixed: 0 }));
     this.hands.add(...this.cover.map((c) => c.mesh), this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
+    this.look(+(new URLSearchParams(location.search).get('look') ?? 0));
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
+
+  /** Tries on an art direction. Only for choosing one: `?look=1` to `3`. */
+  look(n: number): void {
+    this.shared.uLook.value = this.post.material.uniforms.uLook.value = n;
+    this.night0 = [0x070b18, 0x07070b, 0x0b0d2a, 0x020709][n] ?? 0;
+  }
+  private night0 = 0x070b18;
 
   private resize(): void {
     // Every pixel of the picture covers the same whole number of the screen's own.
@@ -81,6 +89,7 @@ export class Renderer {
     this.gl.setSize(w * each, h * each, false);
     this.canvas.style.width = `${(w * each) / dpr}px`;
     this.canvas.style.height = `${(h * each) / dpr}px`;
+    this.target.depthTexture?.dispose();
     this.target.dispose();
     this.target = createLowResTarget(w * FINE, h * FINE);
     this.camera.aspect = w / h;
@@ -101,7 +110,7 @@ export class Renderer {
     for (const s of [...this.guards.flatMap((g) => (g.lantern ? [g.sprite, g.lantern] : [g.sprite])), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
+    this.scene.background = new THREE.Color(heist.map.sky ? this.night0 : 0);
     this.level = new LevelMesh(heist, this.shared, this.art);
     this.scene.add(this.level.root);
 
