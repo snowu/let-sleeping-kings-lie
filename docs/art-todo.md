@@ -12,6 +12,9 @@ These are placeholders, drawn by `scripts/placeholder-art.py`. The script never 
 | `props/proj_arrow_moss` | 16 × 16 | The moss arrow: the frost arrow with a green head, for now. Points up and to the right |
 | `viewmodels/vm_torch` | 48 × 48 | Your torch, held on the right. The flame is drawn over its head by the game |
 | `textures/floor_boards` | 32 × 32 | The floor upstairs, and the edges of the balconies. Must tile |
+| `props/tree` | 64 × 64 | Stands 5 m tall, seen from every side |
+| `props/bush` | 24 × 24 | Four to a tile. You hide in them |
+| `props/moon` | 32 × 32 | In the sky over the estate |
 | `icons/ic_boots` | 16 × 16 | The soft boots from the secret room |
 | `viewmodels/vm_bow` | 48 × 48 | Your bow, upright, bulging right. The game turns it to point at the crosshair and draws the string and arrow |
 

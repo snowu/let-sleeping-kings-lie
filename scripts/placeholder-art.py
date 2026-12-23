@@ -193,6 +193,47 @@ def boards():
 save(boards(), 'textures/floor_boards.png')
 
 
+def leafy(size, blobs, trunk=None, seed=3):
+    """Clumps of leaves, lit from the upper right, over a trunk if there is one."""
+    import random
+    rng = random.Random(seed)
+    im = Image.new('RGBA', (size, size), BLANK)
+    if trunk:
+        x0, x1, y0 = trunk
+        for y in range(y0, size):
+            grow = 1 if y > size - 4 else 0
+            for x in range(x0 - grow, x1 + grow + 1):
+                im.putpixel((x, y), (44, 30, 20, 255) if x < (x0 + x1) / 2 else (78, 54, 34, 255))
+    for cx, cy, r in blobs:
+        for y in range(max(0, cy - r), min(size, cy + r + 1)):
+            for x in range(max(0, cx - r), min(size, cx + r + 1)):
+                d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+                if d > r - rng.random() * 1.6:
+                    continue
+                s = (x - cx - (y - cy)) / (2 * r)
+                k = 0 if s < -0.25 else 1 if s < 0.2 else 2
+                if rng.random() < 0.18:
+                    k = max(0, k - 1)
+                im.putpixel((x, y), [(18, 40, 26), (32, 66, 36), (56, 98, 48)][k] + (255,))
+    return im
+
+
+def moon():
+    im = Image.new('RGBA', (32, 32), BLANK)
+    for y in range(32):
+        for x in range(32):
+            if (x - 15.5) ** 2 + (y - 15.5) ** 2 > 200:
+                continue
+            crater = any((x - a) ** 2 + (y - b) ** 2 < c for a, b, c in ((10, 11, 12), (20, 18, 18), (13, 22, 6), (21, 8, 5)))
+            im.putpixel((x, y), (188, 192, 204, 255) if crater else (226, 228, 232, 255))
+    return im
+
+
+save(leafy(64, [(20, 30, 13), (44, 30, 13), (32, 40, 12), (32, 14, 13), (18, 20, 9), (46, 19, 9), (32, 27, 14)], (29, 34, 38)), 'props/tree.png')
+save(leafy(24, [(7, 16, 7), (17, 16, 7), (12, 11, 8), (12, 18, 6)], None, 5), 'props/bush.png')
+save(moon(), 'props/moon.png')
+
+
 def moss_arrow():
     """The frost arrow with a green head."""
     im = Image.open(ART / 'props/proj_arrow_frost.png').convert('RGBA')

@@ -11,7 +11,7 @@ export type Order =
   | { wait: number }
   | { torch: true }
   /** Throw the hook at an upper tile's edge, or let yourself down into an opening. */
-  | { hook: [number, number] } | { lower: [number, number] };
+  | { hook: [number, number]; floor?: number } | { lower: [number, number] };
 
 /** A vault with its guards sent home, for checking routes on their own. */
 export function emptyVault(): Heist {
@@ -37,7 +37,7 @@ export function play(h: Heist, orders: Order[], watch?: (h: Heist) => boolean): 
       yaw = yawTo(c.x - h.player.x, c.z - h.player.z);
       // Where the edge is: a metre short of the middle of the tile.
       const d = Math.max(0.3, Math.hypot(c.x - h.player.x, c.z - h.player.z) - 1);
-      const pitch = down ? -0.9 : Math.atan2(3 - h.player.y - h.player.eye, d);
+      const pitch = down ? -0.9 : Math.atan2(('floor' in o ? o.floor ?? 1 : 1) * 3 - h.player.y - h.player.eye, d);
       crouch = true;
       if (!step({ hook: true, pitch }) || !h.player.climb) return false;
       while (h.player.climb) if (!step({})) return false;

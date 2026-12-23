@@ -4,7 +4,7 @@ A first-person stealth game about robbing the Ashen King while he sleeps. His mo
 
 Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world, art and retro look with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
-**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. It asks one question: **is creeping past a guard in the dark tense?**
+**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with seventeen guards. It asks one question: **is creeping past a guard in the dark tense?**
 
 ## Play it
 
@@ -31,7 +31,9 @@ Then open the address it prints, usually http://localhost:5173.
 | Click | Hold to draw the bow, let go to shoot |
 | Right click | Ease the bow without shooting |
 | 1 – 5, or the wheel | Choose an arrow |
-| G | Grappling hook: up to a ledge, or quietly down over one. Again to let go |
+| G | Grappling hook: climb a ledge, hang from anything else, or go down over an edge |
+| W, S, Space | While you hang: up, down, let go |
+| Tab | Hold to look at your map |
 | R | Start again at once |
 | M | Sound on or off |
 | Esc | Pause |

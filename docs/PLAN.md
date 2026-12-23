@@ -256,20 +256,29 @@ Blindly walking back from the crown now fails nearly every time by the door or t
 - They act on each other: water puts out a floor fire, and fire burns moss away.
 - Each has a price. A torch put out is still missed by the guards, a floor fire brings them, and a fire arrow on the string lights you up.
 - You can't run, or hold your torch, while the bow is drawn.
-- The shader holds eight lights. The floor fire takes one, so a vault can have seven torches, and this one now does.
+- The shader reads one texture of light, the same bytes the guards use, so a level can have any number of torches.
 
 **Upstairs, vents and secrets** (asked for by the owner)
 
 - **Two real floors.** `docs/vault-01-upper.txt` lies over the first map: `_` is open to below, `v` is a vent. `VaultMap.hidden` is the one rule for what stands between two points on either floor, and light, sight, sound, arrows and the hook all use it.
 - **The hall** is two storeys high, with a balcony at each end and a bridge down the middle. You can walk under the bridge or over it. The boards creak: 1.4 times as loud as stone.
 - **Guard C** walks the loft, the east balcony and half the bridge, or all of it once the crown is missed. Guards never change floor. They are half as quick to notice someone on the other one.
-- **The hook** reaches 9 m and catches a ledge the throw passes within 1.1 m of. Going up makes a 6 m noise. Going down is silent. Creeping, you never step off an edge; walking, you fall, and land loudly.
+- **The hook** reaches 14 m and works anywhere (asked for by the owner). A ledge the throw passes within 1.1 m of: you climb it. Any other wall, ceiling or roof: you hang there, silent, for as long as you like, and can climb, slide down, drop, or throw again. The bite makes a 6 m noise. Letting yourself down over an edge is silent. Creeping, you never step off an edge; walking, you fall, and each storey is louder.
 - **Dropping or roping down onto a guard** takes them down.
 - **A fourth way in:** through the loft and down a hatch into the vault.
 - **Vents:** from the west corridor to the hall, from the guardroom to the old tunnel, from the storeroom up to the west balcony, and from the east balcony to over the guardroom.
 - **Two secret rooms** behind false walls that look a little wrong: sleep arrows and an idol off the storeroom, soft boots and a chalice off the west balcony. You start from nothing each run.
 
 Each of the four ways can be done unseen with the alarm raised. The wall and the roof runs both get home by a vent.
+
+**The King's Estate**, the second heist (asked for by the owner: "much much larger, Tenchu, Hitman style")
+
+- 144 by 104 m, twelve times the first vault, drawn in `docs/estate-0.txt` to `estate-2.txt`, one file a storey. `src/sim/estate.ts` says what stands in it. The keep is the first vault, moved in whole.
+- **Out of doors:** moonlight is part of the light grid. Buildings and trees cast shadows. Grass is quiet, gravel is loud, and crouching in a bush makes you eight times harder to notice.
+- **Seventeen guards**, two of them on the ramparts. A shout carries 34 m, so a mistake wakes a quarter, not the estate.
+- **Ways into the keep:** the west door, the storeroom door, the broken skylight in its roof, two high windows, and a covered bridge from the kitchens. Tests rob it unseen by three of them.
+- **Three ways out:** where you came in, the main gate, and the east postern.
+- **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
 
 **Known flaws, in the order to take them**
 

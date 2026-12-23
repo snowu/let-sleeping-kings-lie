@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
 import type { Heist } from '../sim/heist';
-import { VaultMap, DOOR_HALF, Door, PILLAR_HALF, floorAt, ROOM, STOREY, Secret, TILE, Zone, centre } from '../sim/map';
+import { DOOR_HALF, Door, PILLAR_HALF, floorAt, ROOM, STOREY, Secret, TILE, Zone, centre } from '../sim/map';
 import { approach } from '../sim/math';
 import type { Art } from './art';
 import { Shared, ps1Material } from './ps1';
@@ -19,9 +19,10 @@ class Builder {
   private nrm: number[] = [];
   private uv: number[] = [];
   private idx: number[] = [];
+  private tall: number[] = [];
 
   /** A quad from corner `p`, along `u` then `v`, facing `n`, cut in four so the warp stays gentle. */
-  quad(p: V3, u: V3, v: V3, n: V3, uw = 1, vh = 1, v0 = 0, u0 = 0, sub = 2): void {
+  quad(p: V3, u: V3, v: V3, n: V3, uw = 1, vh = 1, v0 = 0, u0 = 0, sub = 2, tall = 0): void {
     const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const flip = cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2] < 0;
     const base = this.pos.length / 3;
@@ -29,6 +30,7 @@ class Builder {
       const s = i / sub, t = j / sub;
       for (let k = 0; k < 3; k++) this.pos.push(p[k] + u[k] * s + v[k] * t);
       this.nrm.push(...n);
+      this.tall.push(tall);
       this.uv.push(u0 + uw * s, v0 + vh * t);
     }
     for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
@@ -42,16 +44,27 @@ class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('aTall', new THREE.Float32BufferAttribute(this.tall, 1));
     g.setIndex(this.idx);
     return g;
   }
 }
 
-const LOOK: Record<Zone, { floor: string; ceil: string; wall: string; other: string[] }> = {
-  hall: { floor: 'floor_throne', ceil: 'ceil_throne', wall: 'wall_throne', other: ['wall_throne_b', 'wall_throne_arms'] },
-  vault: { floor: 'floor_throne', ceil: 'ceil_throne', wall: 'wall_throne', other: ['wall_throne_arms', 'wall_throne_s'] },
-  crypt: { floor: 'floor_crypt', ceil: 'ceil_crypt', wall: 'wall_crypt', other: ['wall_crypt_b'] },
+interface Look { floor: string; ceil: string; wall: string; other: string[]; out: string }
+const STONE: Look = { floor: 'floor_crypt', ceil: 'ceil_crypt', wall: 'wall_crypt', other: ['wall_crypt_b'], out: 'wall_crypt' };
+const LOOK: Record<Zone, Look> = {
+  hall: { floor: 'floor_throne', ceil: 'ceil_throne', wall: 'wall_throne', other: ['wall_throne_b', 'wall_throne_arms'], out: 'wall_crypt' },
+  vault: { floor: 'floor_throne', ceil: 'ceil_throne', wall: 'wall_throne', other: ['wall_throne_arms', 'wall_throne_s'], out: 'wall_crypt' },
+  crypt: STONE,
+  yard: { ...STONE, floor: 'floor_cave' },
+  roof: STONE,
+  house: { floor: 'floor_crypt', ceil: 'floor_boards', wall: 'wall_mine', other: ['wall_mine_set'], out: 'wall_mine_set' },
+  chapel: { floor: 'floor_crypt', ceil: 'ceil_crypt', wall: 'wall_catacombs', other: ['wall_catacombs_b', 'wall_crypt_epitaph'], out: 'wall_catacombs' },
 };
+/** What the open ground is made of. */
+const GROUND: Record<string, string> = { ':': 'floor_mine', '"': 'floor_cave_moss', ',': 'floor_cave', T: 'floor_cave' };
+/** Tiles to a side of each piece of the mesh, so that what is behind you is not drawn. */
+const CHUNK = 12;
 
 const hash = (x: number, y: number, d: number): number => (Math.imul(x * 73856093 ^ y * 19349663 ^ d * 83492791, 2654435761) >>> 8) % 100;
 
@@ -68,50 +81,60 @@ export class LevelMesh {
   private jolt = 0;
 
   constructor(private readonly heist: Heist, private readonly shared: Shared, private readonly art: Art) {
-    const map = heist.map, builders = new Map<string, Builder>();
+    const map = heist.map, builders = new Map<string, { tex: string; b: Builder }>();
+    let chunk = '';
     const B = (tex: string): Builder => {
-      let b = builders.get(tex);
-      if (!b) builders.set(tex, (b = new Builder()));
-      return b;
+      const key = `${tex} ${chunk}`;
+      let e = builders.get(key);
+      if (!e) builders.set(key, (e = { tex, b: new Builder() }));
+      return e.b;
     };
     /** A wall on side (dx, dy) of a tile, from y0 to y1, facing back into it. Its art starts at `base`. */
-    const wall = (tex: string, x: number, y: number, dx: number, dy: number, y0: number, y1: number, base = 0) => {
+    const wall = (tex: string, x: number, y: number, dx: number, dy: number, y0: number, y1: number, base = 0, tall = false) => {
       const c = centre({ x, y }), h = TILE / 2;
       B(tex).quad(
         [c.x + dx * h + dy * h, y0, c.z + dy * h - dx * h], [-dy * TILE, 0, dx * TILE], [0, y1 - y0, 0],
-        [-dx, 0, -dy], 1, (y1 - y0) / WALL_H, (y0 - base) / WALL_H,
+        [-dx, 0, -dy], 1, (y1 - y0) / WALL_H, (y0 - base) / WALL_H, 0, 2, +tall,
       );
     };
-    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
-      const c = map.at(x, y);
+    const lamps = new Set(heist.light.torches.map((t) => `${Math.floor(t.x / TILE)},${Math.floor(t.z / TILE)},${floorAt(t.y)},${t.nx},${t.nz}`));
+    for (let floor = 0; floor < map.floors + +map.sky; floor++) for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+      const c = map.at(x, y, floor);
       if (c === '#') continue;
-      const look = LOOK[map.zone(x, y)], x0 = x * TILE, z0 = y * TILE;
-      const top = map.isTunnel(x, y) ? TUNNEL_H : WALL_H, open = map.isOpen(x, y);
-      B(map.isMoss(x, y) ? 'floor_cave_moss' : look.floor).quad([x0, 0, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
+      chunk = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+      const look = LOOK[map.zone(x, y, floor)], x0 = x * TILE, z0 = y * TILE, base = floor * STOREY;
+      const low = map.isTunnel(x, y, floor), top = base + (low ? TUNNEL_H : WALL_H), open = map.isOpen(x, y, floor), out = map.outside(x, y, floor);
+      // Something to stand on, unless it is air. The top of a wall is something.
+      if (!floor || !map.isOpen(x, y, floor - 1)) {
+        const tex = !floor ? (out && GROUND[c]) || (map.isMoss(x, y) ? 'floor_cave_moss' : look.floor)
+          : low ? 'floor_crypt' : !out ? 'floor_boards' : map.zone(x, y, 0) === 'house' ? 'wall_emberworks' : 'floor_crypt';
+        B(tex).quad([x0, base, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
+      }
+      if (floor === map.floors) continue;
       if (!open) B(look.ceil).quad([x0, top, z0], [TILE, 0, 0], [0, 0, TILE], [0, -1, 0]);
       SIDES.forEach(([dx, dy], d) => {
-        const nx = x + dx, ny = y + dy, r = hash(nx, ny, d);
-        // The way out of a doorway or a tunnel is part of the wall it goes through.
-        if (map.at(nx, ny) === '#') {
-          const plain = c === 'v' || c === '+' || c === 'D' || c === 'c' || heist.light.torches.some((t) => !t.y && t.nx === -dx && t.nz === -dy && Math.floor(t.x / TILE) === x && Math.floor(t.z / TILE) === y);
-          wall(!plain && r < 22 ? look.other[r % look.other.length] : look.wall, x, y, dx, dy, 0, top);
-        } else if (map.isTunnel(nx, ny) && !map.isTunnel(x, y)) wall(look.wall, x, y, dx, dy, TUNNEL_H, WALL_H);
+        const nx = x + dx, ny = y + dy, r = hash(nx, ny, d + floor * 4);
+        // Out of doors, a wall looks like the building it belongs to.
+        const face = out ? LOOK[map.zone(nx, ny, floor)].out : look.wall;
+        if (map.at(nx, ny, floor) === '#') {
+          const plain = out || low || c === '+' || c === 'D' || c === 'c' || lamps.has(`${x},${y},${floor},${-dx},${-dy}`);
+          const way = !floor && heist.level.exits.some((e) => e.x === x && e.y === y && e.dx === dx && e.dy === dy);
+          wall(way ? 'door_wood' : !plain && r < 22 ? look.other[r % look.other.length] : face, x, y, dx, dy, base, top, base, open);
+        } else if (map.isTunnel(nx, ny, floor) && !low) wall(face, x, y, dx, dy, base + TUNNEL_H, base + WALL_H, base, open);
         // Between the storeys: more wall, or the edge of the boards above.
-        if (open && !map.isOpen(nx, ny)) wall(map.at(nx, ny, 1) === '#' ? look.wall : 'floor_boards', x, y, dx, dy, WALL_H, STOREY, WALL_H);
+        if (open && !map.isOpen(nx, ny, floor)) wall(out || map.at(nx, ny, floor + 1) === '#' ? face : 'floor_boards', x, y, dx, dy, base + WALL_H, base + STOREY, base + WALL_H, true);
       });
       if (c === 'P') {
         const m = centre({ x, y }), p = PILLAR_HALF;
-        for (const [dx, dy] of SIDES) {
-          B(look.wall).quad([m.x + dx * p + dy * p, 0, m.z + dy * p - dx * p], [-dy * 2 * p, 0, dx * 2 * p], [0, WALL_H, 0], [dx, 0, dy], PILLAR_HALF);
-          if (!open) continue;
-          const up = (y0: number, y1: number, v0: number) => B(look.wall).quad([m.x + dx * p + dy * p, y0, m.z + dy * p - dx * p], [-dy * 2 * p, 0, dx * 2 * p], [0, y1 - y0, 0], [dx, 0, dy], PILLAR_HALF, (y1 - y0) / WALL_H, v0);
-          up(WALL_H, STOREY, 0);
-          up(STOREY, STOREY + WALL_H, 0);
-        }
+        const side = (y0: number, y1: number, v0: number) => {
+          for (const [dx, dy] of SIDES) B(look.wall).quad([m.x + dx * p + dy * p, y0, m.z + dy * p - dx * p], [-dy * 2 * p, 0, dx * 2 * p], [0, y1 - y0, 0], [dx, 0, dy], p, (y1 - y0) / WALL_H, v0, 0, 2, +open);
+        };
+        side(base, base + WALL_H, 0);
+        if (open) side(base + WALL_H, base + STOREY, 0);
+        if (open && map.at(x, y, floor + 1) !== 'P') B(look.wall).quad([m.x - p, base + STOREY, m.z - p], [2 * p, 0, 0], [0, 0, 2 * p], [0, 1, 0], p, p);
       }
     }
-    this.upstairs(map, B, wall);
-    for (const [tex, b] of builders) this.root.add(new THREE.Mesh(b.build(), ps1Material(shared, art.get(tex))));
+    for (const { tex, b } of builders.values()) this.root.add(new THREE.Mesh(b.build(), ps1Material(shared, art.get(tex))));
 
     const leaf = new THREE.BoxGeometry(TILE - 0.04, DOOR_H, DOOR_HALF * 2);
     leaf.translate((TILE - 0.04) / 2, DOOR_H / 2, 0);
@@ -152,21 +175,6 @@ export class LevelMesh {
       m.position.set(p.x, 0, p.z);
       this.pedestal = m;
       this.root.add(m);
-    }
-  }
-
-  /** The floor above: boards, balconies, vents, and the top of the hall. */
-  private upstairs(map: VaultMap, B: (tex: string) => Builder, wall: (tex: string, x: number, y: number, dx: number, dy: number, y0: number, y1: number, base?: number) => void): void {
-    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
-      if (map.at(x, y, 1) === '#') continue;
-      const hall = x >= 6 && x <= 15, look = LOOK[hall ? 'hall' : 'crypt'], x0 = x * TILE, z0 = y * TILE;
-      const vent = map.isTunnel(x, y, 1), top = STOREY + (vent ? TUNNEL_H : WALL_H);
-      if (!map.isOpen(x, y)) B(vent ? 'floor_crypt' : 'floor_boards').quad([x0, STOREY, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
-      B(look.ceil).quad([x0, top, z0], [TILE, 0, 0], [0, 0, TILE], [0, -1, 0]);
-      for (const [dx, dy] of SIDES) {
-        if (map.at(x + dx, y + dy, 1) === '#') wall(look.wall, x, y, dx, dy, STOREY, top, STOREY);
-        else if (!vent && map.isTunnel(x + dx, y + dy, 1)) wall(look.wall, x, y, dx, dy, STOREY + TUNNEL_H, top, STOREY);
-      }
     }
   }
 

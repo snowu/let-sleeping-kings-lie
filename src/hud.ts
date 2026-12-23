@@ -2,6 +2,8 @@ import { ARROWS } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import type { GuardState } from './sim/guard';
 import type { Climb } from './sim/hook';
+import { BUILDINGS } from './sim/estate';
+import { LEVELS } from './sim/levels';
 import type { Action, Heist } from './sim/heist';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
@@ -42,16 +44,18 @@ export class Hud {
   update(h: Heist, hook: Climb | null): void {
     const p = h.player;
     const a = h.phase === 'playing' ? h.action() : null;
-    this.set('prompt', a ? describe(a, h) : p.climb ? key('G', 'Let go') : hook ? key('G', hook.down ? 'Let yourself down, quietly' : 'Hook up there') : '');
-    this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? 'They know. Get back to where you came in' : 'Someone will have heard that. Get back to where you came in');
-    const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.kind === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
+    this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', 'Let go') : p.hang ? key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
+      : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
+    const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
+    this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
+    const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.arrow === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (!bag.at(-1)) bag.pop();
     if (p.boots) bag.push('Soft boots');
     if (p.key) bag.push('Vault key');
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
-    $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? 'hook' : '';
-    this.set('stance', p.crouched ? 'creeping' : 'standing');
+    $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
+    this.set('stance', p.hang ? 'hanging' : p.crouched ? 'creeping' : 'standing');
     this.gem.style.opacity = h.gem().toFixed(2);
     const fade = Math.max(0, 1 - (h.time - h.noise.at) / 0.7);
     this.ear.style.width = `${Math.min(1, h.noise.radius / CONFIG.noise.run) * fade * 100}%`;
@@ -69,6 +73,33 @@ export class Hud {
     setTimeout(() => el.remove(), state === 'find' ? 3900 : 2400);
   }
 
+  /** The plan of the place, as a thief would have it: walls and names. A room with no door is for you to wonder about. */
+  plan(h: Heist | null): void {
+    const el = $('plan') as HTMLCanvasElement;
+    el.hidden = !h;
+    if (!h) return;
+    const { map, level } = h, s = 10, g = el.getContext('2d')!;
+    el.width = map.width * s;
+    el.height = map.height * s;
+    g.fillStyle = '#17140f';
+    g.fillRect(0, 0, el.width, el.height);
+    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
+      const c = map.at(x, y);
+      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#8d7f63' : c === 'P' ? '#6d624c' : c === '+' || c === 'D' ? '#c08a3e' : c === 'T' || c === '"' ? '#2c4228' : c === ':' ? '#2b251b' : '#1f1b14';
+      g.fillRect(x * s, y * s, s, s);
+    }
+    g.textAlign = 'center';
+    g.font = 'bold 15px ui-monospace, monospace';
+    const label = (text: string, x: number, y: number, ink = '#f3e6c4') => {
+      g.lineWidth = 4; g.strokeStyle = '#100d09'; g.fillStyle = ink;
+      const half = g.measureText(text).width / 2 + 8, at = Math.min(Math.max(x * s, half), el.width - half);
+      g.strokeText(text, at, y * s); g.fillText(text, at, y * s);
+    };
+    if (level.id === 'estate') for (const b of BUILDINGS) if (b.name) label(b.name, (b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1) / 2 + (b.name === 'The keep' ? 3 : 1));
+    label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#ffd24a');
+    level.exits.forEach((e, i) => { if (i !== 2) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#9fd0ff'); });
+  }
+
   hush(): void { $('says').replaceChildren(); }
   show(on: boolean): void { $('hud').hidden = !on; }
 }
@@ -79,28 +110,34 @@ export function card(html: string, kind = ''): void {
   el.innerHTML = html;
 }
 
+/** One button for each handcrafted heist. */
+function heists(): string {
+  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
+}
+
 export const TITLE = `<div>
   <h1>Let Sleeping Kings Lie</h1>
-  <p>The crown is in the vault beyond the hall. Take it, and leave the way you came in.</p>
-  <p>There are more ways in than doors. Look up.</p>
+  <p>Find the crown, take it, and get out. There are more ways in than doors. Look up.</p>
   <p>If a place looks dark to you, it is dark to the guards.</p>
-  <dl>
+  ${heists()}
+  <dl class="keys">
     <dt><b>W A S D</b></dt><dd>Move</dd>
     <dt><b>Shift</b></dt><dd>Run (loud)</dd>
     <dt><b>C</b></dt><dd>Creep, or stand up</dd>
     <dt><b>Q</b><b>E</b></dt><dd>Lean</dd>
     <dt><b>F</b></dt><dd>Use, snuff, take down from behind</dd>
     <dt><b>T</b></dt><dd>Your torch</dd>
-    <dt><b>Click</b></dt><dd>Hold to draw the bow, let go to shoot. Right click: ease it</dd>
+    <dt><b>Click</b></dt><dd>Hold to draw the bow, let go to shoot. Right click eases it</dd>
     <dt><b>1 – 4</b></dt><dd>Water, moss, noise, fire. Or the mouse wheel</dd>
-    <dt><b>G</b></dt><dd>Grappling hook: up to a ledge, or down over one</dd>
+    <dt><b>G</b></dt><dd>Grappling hook: climb a ledge, hang from anything else, or go down over an edge</dd>
+    <dt><b>W</b><b>S</b><b>Space</b></dt><dd>While you hang: up, down, let go</dd>
+    <dt><b>Tab</b></dt><dd>Hold to look at your map</dd>
     <dt><b>R</b></dt><dd>Start again, at once</dd>
     <dt><b>M</b></dt><dd>Sound on or off</dd>
   </dl>
-  <p class="go">Click to begin</p>
 </div>`;
 
-export const PAUSED = '<div><h1>Paused</h1><p class="go">Click to go on</p></div>';
+export const PAUSED = `<div><h1>Paused</h1><p class="go">Click to go on</p><p>Or start another heist:</p>${heists()}</div>`;
 export const CAUGHT = '<div><h1>Caught</h1><p><b>R</b>Try again</p></div>';
 
 export function result(h: Heist): string {
@@ -115,6 +152,6 @@ export function result(h: Heist): string {
       <dt>Treasures</dt><dd>${loot.filter((f) => f.taken).length + +h.player.prize} of ${loot.length + 1}</dd>
       <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>
     </dl>
-    <p class="go"><b>R</b>Again</p>
+    <p class="go"><b>R</b>Again. Or press Esc to choose another heist</p>
   </div>`;
 }

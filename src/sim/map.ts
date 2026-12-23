@@ -6,9 +6,9 @@ export const DOOR_HALF = 0.07;
 /** Rooms are this tall. The floor above is one STOREY up, with the slab between. */
 export const ROOM = 2.6;
 export const STOREY = 3;
-export type Floor = 0 | 1;
+export type Floor = number;
 /** Which floor something at this height is on. */
-export const floorAt = (y: number): Floor => (y >= STOREY - 0.05 ? 1 : 0);
+export const floorAt = (y: number): Floor => Math.max(0, Math.floor((y + 0.05) / STOREY));
 
 /** `y` is a height in metres; left out, it is the ground floor. */
 export interface Vec { x: number; z: number; y?: number }
@@ -34,7 +34,15 @@ export interface Secret extends Tile { floor: Floor; open: boolean }
 export interface Prop extends Vec { kind: string; half: number }
 
 /** Where the art and the quiet floor go. The map file only holds shape. */
-export type Zone = 'hall' | 'vault' | 'crypt';
+export type Zone = 'hall' | 'vault' | 'crypt' | 'yard' | 'house' | 'chapel' | 'roof';
+
+export interface MapOptions {
+  /** Open to the night above its top storey. */
+  sky?: boolean;
+  zone: (x: number, y: number, floor: Floor) => Zone;
+  /** Ground-floor tiles with a quiet strip of moss. */
+  mossy?: (x: number, y: number) => boolean;
+}
 
 export const centre = (t: Tile): Vec => ({ x: t.x * TILE + TILE / 2, z: t.y * TILE + TILE / 2 });
 export const tileOf = (x: number, z: number): Tile => ({ x: Math.floor(x / TILE), y: Math.floor(z / TILE) });
@@ -55,17 +63,23 @@ export class VaultMap {
   crackBroken = false;
   /** Guards carry a vault key, but only use it once something is wrong in there. */
   guardsUnlock = false;
+  /** The trunks of trees, whose crowns keep the moon off. */
+  readonly trees: Vec[] = [];
+  readonly floors: number;
+  readonly sky: boolean;
   private readonly rows: string[];
-  private readonly upper: string[];
+  private readonly layers: string[][];
 
-  /** `upper` is the floor above: `_` is open to below, and nothing given means solid rock. */
-  constructor(text: string, upper = '') {
-    this.rows = text.trim().split(/\r?\n/);
-    this.upper = upper.trim() ? upper.trim().split(/\r?\n/) : [];
+  /** One drawing per storey, from the ground up. `_` has nothing under it, unless there is a wall below to stand on. */
+  constructor(drawings: string[], private readonly options: MapOptions) {
+    this.layers = drawings.map((d) => d.trim().split(/\r?\n/));
+    this.rows = this.layers[0];
+    this.floors = this.layers.length;
+    this.sky = !!options.sky;
     this.height = this.rows.length;
     this.width = this.rows[0].length;
-    if (this.upper.length && this.upper.length !== this.height) throw new Error('Both floors must be the same size');
-    if ([...this.rows, ...this.upper].some((r) => r.length !== this.width)) throw new Error('Every row of the map must be the same length');
+    if (this.layers.some((l) => l.length !== this.height)) throw new Error('Every storey must be the same size');
+    if (this.layers.flat().some((r) => r.length !== this.width)) throw new Error('Every row of the map must be the same length');
     const find = (c: string): Tile => {
       const y = this.rows.findIndex((r) => r.includes(c));
       if (y < 0) throw new Error(`The map has no ${c}`);
@@ -76,8 +90,9 @@ export class VaultMap {
     this.key = find('K');
     this.crack = find('c');
     for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
-      for (const floor of [0, 1] as const) if (this.at(x, y, floor) === 's') this.secrets.push({ x, y, floor, open: false });
+      for (let floor = 0; floor < this.floors; floor++) if (this.at(x, y, floor) === 's') this.secrets.push({ x, y, floor, open: false });
       const c = this.at(x, y);
+      if (c === 'T') this.trees.push(centre({ x, y }));
       if (c !== '+' && c !== 'D') continue;
       this.doors.push({
         x, y, ns: this.at(x - 1, y) === '#' && this.at(x + 1, y) === '#',
@@ -86,9 +101,25 @@ export class VaultMap {
     }
   }
 
-  at(x: number, y: number, floor: Floor = 0): string { return (floor ? this.upper : this.rows)[y]?.[x] ?? '#'; }
-  /** Is there no slab over this ground-floor tile? */
-  isOpen(x: number, y: number): boolean { const c = this.at(x, y, 1); return c === '_' || c === 'P'; }
+  at(x: number, y: number, floor: Floor = 0): string {
+    return floor < this.floors ? this.layers[floor][y]?.[x] ?? '#' : this.sky ? '_' : '#';
+  }
+  /** Is there nothing over this tile on this storey? The top of a wall is something. */
+  isOpen(x: number, y: number, floor: Floor = 0): boolean {
+    const c = this.at(x, y, floor + 1);
+    return (c === '_' || c === 'P') && this.at(x, y, floor) !== '#';
+  }
+  /** Could you stand on this storey here, with something under you? */
+  standable(x: number, y: number, floor: Floor): boolean {
+    const c = this.at(x, y, floor);
+    return c !== '#' && c !== 'P' && c !== 's' && (floor === 0 || !this.isOpen(x, y, floor - 1));
+  }
+  /** Is it out of doors: nothing above it, all the way up? */
+  outside(x: number, y: number, floor: Floor): boolean {
+    if (!this.sky) return false;
+    for (let f = floor; f < this.floors; f++) if (!this.isOpen(x, y, f)) return false;
+    return true;
+  }
   doorAt(x: number, y: number): Door | undefined { return this.doors.find((d) => d.x === x && d.y === y); }
   /** Too low to stand in: the old tunnel, and the vents. */
   isTunnel(x: number, y: number, floor: Floor = 0): boolean { return this.at(x, y, floor) === 'v'; }
@@ -106,6 +137,7 @@ export class VaultMap {
     if (this.isWall(x, y, floor)) return [x0, z0, x0 + TILE, z0 + TILE];
     const cx = x0 + TILE / 2, cz = z0 + TILE / 2;
     const c = this.at(x, y, floor);
+    if (c === 'T') return [cx - 0.35, cz - 0.35, cx + 0.35, cz + 0.35];
     if (c === 'P') return [cx - PILLAR_HALF, cz - PILLAR_HALF, cx + PILLAR_HALF, cz + PILLAR_HALF];
     if (c === '+' || c === 'D') {
       const d = this.doorAt(x, y)!;
@@ -124,19 +156,21 @@ export class VaultMap {
 
   /** Is this point in the air inside a wall, slab, ceiling, lintel or floor? Arrows and the hook ask this. */
   buried(x: number, y: number, z: number): boolean {
-    const floor = floorAt(y), t = tileOf(x, z), open = this.isOpen(t.x, t.y);
-    if (y <= 0 || y >= STOREY + ROOM || this.solidAt(x, z, floor)) return true;
-    if (floor) return (!open && y < STOREY) || (this.isTunnel(t.x, t.y, 1) && y >= STOREY + 1.2);
-    if (this.isTunnel(t.x, t.y)) return y >= 1.2;
-    const door = this.doorAt(t.x, t.y);
-    if (door && Math.abs(door.ns ? z - (t.y + 0.5) * TILE : x - (t.x + 0.5) * TILE) < 0.25) return y >= 2.1;
-    return !open && y >= ROOM;
+    const floor = floorAt(y), t = tileOf(x, z), up = y - floor * STOREY;
+    if (y <= 0 || this.solidAt(x, z, floor)) return true;
+    if (up <= 0 && floor && !this.isOpen(t.x, t.y, floor - 1)) return true;
+    if (this.isTunnel(t.x, t.y, floor)) return up >= 1.2;
+    const door = floor ? undefined : this.doorAt(t.x, t.y);
+    if (door && Math.abs(door.ns ? z - (t.y + 0.5) * TILE : x - (t.x + 0.5) * TILE) < 0.25) return up >= 2.1;
+    return up >= ROOM && !this.isOpen(t.x, t.y, floor);
   }
 
   /** The height of the floor you would land on, falling from `y`. */
   ground(x: number, z: number, y: number): number {
     const t = tileOf(x, z);
-    return floorAt(y) && !this.isOpen(t.x, t.y) ? STOREY : 0;
+    let floor = floorAt(y);
+    while (floor > 0 && this.isOpen(t.x, t.y, floor - 1)) floor--;
+    return floor * STOREY;
   }
 
   /**
@@ -146,12 +180,20 @@ export class VaultMap {
   hidden(a: Vec, ah: number, b: Vec, bh: number, pillars = true): boolean {
     const ay = (a.y ?? 0) + ah, by = (b.y ?? 0) + bh, fa = floorAt(ay), fb = floorAt(by);
     if (fa === fb) return this.blocked(a.x, a.z, b.x, b.z, pillars, fa);
-    // Where the line passes the boards, and the ceiling under them. No objects made: light bakes call this in bulk.
-    const dx = b.x - a.x, dz = b.z - a.z, clip = (y: number) => Math.max(0, Math.min(1, (y - ay) / (by - ay)));
-    const t = clip(STOREY), u = clip(ROOM), tx = a.x + dx * t, tz = a.z + dz * t;
-    if (!this.isOpen(Math.floor(tx / TILE), Math.floor(tz / TILE))) return true;
-    if (!this.isOpen(Math.floor((a.x + dx * u) / TILE), Math.floor((a.z + dz * u) / TILE))) return true;
-    return this.blocked(a.x, a.z, tx, tz, pillars, fa) || this.blocked(tx, tz, b.x, b.z, pillars, fb);
+    // Floor by floor, through each gap between the boards and the ceiling under
+    // them. No objects made: light bakes call this in bulk.
+    const dx = b.x - a.x, dz = b.z - a.z, up = by > ay ? 1 : -1;
+    let x = a.x, z = a.z;
+    for (let f = fa; f !== fb; f += up) {
+      const low = up > 0 ? f : f - 1;
+      const t = Math.max(0, Math.min(1, ((low + 1) * STOREY - ay) / (by - ay))), u = Math.max(0, Math.min(1, (low * STOREY + ROOM - ay) / (by - ay)));
+      const tx = a.x + dx * t, tz = a.z + dz * t;
+      if (!this.isOpen(Math.floor(tx / TILE), Math.floor(tz / TILE), low)) return true;
+      if (!this.isOpen(Math.floor((a.x + dx * u) / TILE), Math.floor((a.z + dz * u) / TILE), low)) return true;
+      if (this.blocked(x, z, tx, tz, pillars, f)) return true;
+      x = tx; z = tz;
+    }
+    return this.blocked(x, z, b.x, b.z, pillars, fb);
   }
 
   /**
@@ -166,11 +208,12 @@ export class VaultMap {
     const stepX = sx ? TILE / Math.abs(dx) : Infinity, stepZ = sz ? TILE / Math.abs(dz) : Infinity;
     let nextX = sx ? ((sx > 0 ? (tx + 1) * TILE : tx * TILE) - ax) / dx : Infinity;
     let nextZ = sz ? ((sz > 0 ? (ty + 1) * TILE : ty * TILE) - az) / dz : Infinity;
-    for (let guard = 0; guard < 200; guard++) {
-      const c = (floor ? this.upper : this.rows)[ty]?.[tx] ?? '#';
+    const layer = this.layers[floor];
+    for (let guard = 0; guard < 400; guard++) {
+      const c = layer ? layer[ty]?.[tx] ?? '#' : this.at(tx, ty, floor);
       if (c === '#') return true;
       // Most tiles are bare floor. This runs tens of thousands of times when a door swings.
-      if (c !== '.' && c !== 'v' && c !== '_') {
+      if (c !== '.' && c !== 'v' && c !== '_' && c !== ',' && c !== ':' && c !== '"') {
         if (this.isWall(tx, ty, floor)) return true;
         const b = pillars || c !== 'P' ? this.box(tx, ty, floor) : null;
         if (b && segmentHitsBox(ax, az, dx, dz, b)) return true;
@@ -193,30 +236,28 @@ export class VaultMap {
           : this.box(x, y, floor);
         if (b && pushOut(p, r, b)) hit = true;
       }
-      for (const q of this.props) if (floorAt(q.y ?? 0) === floor && pushOut(p, r, [q.x - q.half, q.z - q.half, q.x + q.half, q.z + q.half])) hit = true;
+      for (const q of this.props) if (floorAt(q.y ?? 0) === floor && Math.abs(q.x - p.x) < 2 && pushOut(p, r, [q.x - q.half, q.z - q.half, q.x + q.half, q.z + q.half])) hit = true;
       if (!hit) return;
     }
   }
 
-  zone(x: number, y: number): Zone {
-    if (x >= 6 && x <= 15 && y >= 1 && y <= 5) return 'hall';
-    if (x >= 16 && x <= 20 && y >= 1 && y <= 3) return 'vault';
-    return 'crypt';
-  }
+  zone(x: number, y: number, floor: Floor = 0): Zone { return this.options.zone(x, y, floor); }
+  /** Leaves to crouch in. */
+  isBush(x: number, y: number): boolean { return this.at(x, y) === '"'; }
 
   /** Is this spot under a moss arrow's patch? Moss does not grow through walls. */
   mossPatch(x: number, z: number, floor: Floor = 0): boolean {
     return this.moss.some((m) => floorAt(m.y ?? 0) === floor && Math.hypot(m.x - x, m.z - z) < CONFIG.bow.mossRadius && !this.blocked(m.x, m.z, x, z, false, floor)
-      && (!floor || !this.isOpen(Math.floor(x / TILE), Math.floor(z / TILE))));
+      && this.ground(x, z, floor * STOREY) === floor * STOREY);
   }
 
-  /** The quiet path: a strip of moss down the middle of the hall. */
-  isMoss(x: number, y: number): boolean { return y === 3 && x >= 6 && x <= 15; }
+  isMoss(x: number, y: number): boolean { return !!this.options.mossy?.(x, y); }
 
   /** How loud a footfall is here. The floor above is boards, and they creak. */
   stepFactor(x: number, z: number, floor: Floor = 0): number {
     const t = tileOf(x, z);
     if ((!floor && this.isMoss(t.x, t.y)) || this.mossPatch(x, z, floor)) return CONFIG.noise.mossFactor;
+    if (this.outside(t.x, t.y, floor)) return floor ? 1 : { ',': CONFIG.noise.grassFactor, '"': CONFIG.noise.leafFactor, ':': CONFIG.noise.gravelFactor }[this.at(t.x, t.y)] ?? 1;
     return floor ? CONFIG.noise.boardFactor : 1;
   }
 }

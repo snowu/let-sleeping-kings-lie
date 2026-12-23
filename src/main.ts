@@ -7,6 +7,7 @@ import { Renderer } from './render/renderer';
 import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import { Heist } from './sim/heist';
+import { LEVELS } from './sim/levels';
 import { clamp, wrap } from './sim/math';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -16,21 +17,22 @@ async function main(): Promise<void> {
   const hud = new Hud();
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
-  const tapped = { use: false, torch: false, ease: false, hook: false };
+  const tapped = { use: false, torch: false, ease: false, hook: false, drop: false };
+  let level = LEVELS[0];
   let draw = false, arrow: ArrowKind | null = null;
-  let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, begun = false, left = 0, endedAt = 0;
+  let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
   /** The arrows you know of. Sleep must be found first. */
-  const known = () => ARROWS.filter((k) => k !== 'sleep' || heist.level.finds.some((f) => f.kind === 'sleep' && f.taken));
+  const known = () => ARROWS.filter((k) => k !== 'sleep' || heist.level.finds.some((f) => f.arrow === 'sleep' && f.taken));
 
   /** A fresh attempt, with no loading and no questions. */
   const restart = () => {
-    heist = new Heist();
+    heist = new Heist(level.make());
     yaw = heist.player.yaw;
     pitch = 0;
     crouch = false;
     left = 0;
-    tapped.use = tapped.torch = tapped.hook = tapped.ease = draw = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.ease = draw = false;
     arrow = null;
     view.show(heist);
     hud.hush();
@@ -39,26 +41,29 @@ async function main(): Promise<void> {
 
   const begin = () => {
     audio.unlock();
-    if (!begun) audio.startAmbient(48, 0.1);
-    begun = playing = true;
+    audio.startAmbient(48, heist.map.sky ? 0.7 : 0.1);
+    playing = true;
     hud.show(true);
     if (heist.phase === 'playing') card('');
   };
   const pause = () => {
     held.clear();
+    hud.plan(null);
     // Pausing must never shoot.
     draw = false;
     tapped.ease = true;
     if (!playing) return;
     playing = false;
-    if (heist.phase === 'playing') card(PAUSED);
+    card(PAUSED);
   };
 
   document.addEventListener('mousedown', (e) => {
     if (document.pointerLockElement !== canvas) {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
-      if (heist.phase !== 'playing') restart();
+      const chosen = (e.target as HTMLElement).closest<HTMLElement>('[data-level]')?.dataset.level;
+      if (chosen) { level = LEVELS.find((l) => l.id === chosen)!; restart(); }
+      else if (heist.phase !== 'playing') restart();
     } else if (e.button === 0) draw = true;
     else if (e.button === 2) tapped.ease = true;
   });
@@ -85,13 +90,18 @@ async function main(): Promise<void> {
     held.add(e.code);
     if (e.code === 'KeyF') tapped.use = true;
     if (e.code === 'KeyG') tapped.hook = true;
+    if (e.code === 'Space') tapped.drop = true;
+    if (e.code === 'Tab') hud.plan(heist);
     if (e.code === 'KeyT') tapped.torch = true;
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
     if (e.code === 'KeyM') audio.toggleMute();
   });
-  window.addEventListener('keyup', (e) => held.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    held.delete(e.code);
+    if (e.code === 'Tab') hud.plan(null);
+  });
 
   const axis = (minus: string[], plus: string[]) => +plus.some((k) => held.has(k)) - +minus.some((k) => held.has(k));
   const step = () => {
@@ -102,7 +112,7 @@ async function main(): Promise<void> {
       run: held.has('ShiftLeft') || held.has('ShiftRight'),
       yaw, pitch, crouch, draw, arrow, ...tapped,
     });
-    tapped.use = tapped.torch = tapped.hook = tapped.ease = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.ease = false;
     arrow = null;
     voice(heist, hud);
     if (heist.phase === 'playing') return;
@@ -112,7 +122,7 @@ async function main(): Promise<void> {
 
   restart();
   card(TITLE);
-  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: (id: string) => { level = LEVELS.find((l) => l.id === id)!; restart(); }, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 
   let last = performance.now();
   const frame = (now: number) => {

@@ -1,29 +1,49 @@
 import text from '../../docs/vault-01.txt?raw';
 import upper from '../../docs/vault-01-upper.txt?raw';
+import type { ArrowKind } from './arrows';
 import { WallTorch, hang } from './light';
 import { Floor, STOREY, Tile, Vec, VaultMap, centre } from './map';
 
 /** Something worth finding. `treasure` counts on the result screen; the others are of use. */
-export interface Find extends Vec { kind: 'sleep' | 'boots' | 'treasure'; name: string; art: string; taken: boolean }
+export interface Find extends Vec { kind: 'arrows' | 'boots' | 'treasure';
+  /** For arrows: which, and how many. */
+  arrow?: ArrowKind; count?: number; name: string; art: string; taken: boolean }
+
+/** A tile you can leave from. `dx, dy` points at the wall its door is drawn on. */
+export interface Exit extends Tile { dx?: number; dy?: number }
 
 export interface Level {
+  id: string;
+  /** Where you may leave with the crown. The first is where you start. */
+  exits: Exit[];
+  /** Which way you look as you come in. East, if left out. */
+  facing?: number;
   map: VaultMap;
   torches: WallTorch[];
   /**
    * One patrol per guard, walked in order. `loop` goes round; otherwise it goes
    * back the way it came. `raised` is walked there and back once the crown is missed.
    */
-  patrols: { name: string; loop: boolean; points: Tile[]; raised: Tile[]; floor?: Floor }[];
+  patrols: { name: string; loop: boolean; points: Tile[]; /** Left out, they walk the same round, only faster. */
+  raised?: Tile[]; floor?: Floor }[];
   finds: Find[];
   /** The far end of the tunnel, where guards wait if that must be how you got in. */
   tunnelMouth: Tile;
+  /** Who goes to wait there. */
+  tunnelGuard: string;
   /** The small extra prize. */
   prize: Tile;
 }
 
+export function vaultZone(x: number, y: number, floor: Floor): 'hall' | 'vault' | 'crypt' {
+  if (x >= 6 && x <= 15 && (floor > 0 || (y >= 1 && y <= 5))) return 'hall';
+  if (!floor && x >= 16 && x <= 20 && y >= 1 && y <= 3) return 'vault';
+  return 'crypt';
+}
+
 /** The first vault. The map file holds its shape; what stands in it is here. */
 export function vault01(): Level {
-  const map = new VaultMap(text, upper);
+  const map = new VaultMap([text, upper], { zone: vaultZone, mossy: (x, y) => y === 3 && x >= 6 && x <= 15 });
   const crown = centre(map.crown);
   map.props.push({ ...crown, kind: 'pedestal', half: 0.28 });
   const corner = (x: number, y: number, ox: number, oz: number, kind: string) => {
@@ -43,6 +63,7 @@ export function vault01(): Level {
   const find = (x: number, y: number, floor: Floor, kind: Find['kind'], name: string, art: string): Find =>
     ({ ...centre({ x, y }), y: floor * STOREY, kind, name, art, taken: false });
   return {
+    id: 'vault-01', exits: [map.start],
     map,
     torches: [hang(8, 0, 0, 1), hang(13, 0, 0, 1), hang(12, 6, 0, 1), hang(18, 9, 0, -1), hang(17, 0, 0, 1), hang(19, 0, 0, 1, 1), hang(16, 4, -1, 0, 1)],
     patrols: [
@@ -55,12 +76,13 @@ export function vault01(): Level {
         raised: [{ x: 19, y: 3 }, { x: 15, y: 3 }, { x: 6, y: 3 }] },
     ],
     finds: [
-      find(1, 7, 0, 'sleep', 'two sleep arrows', 'proj_arrow_shadow'),
+      { ...find(1, 7, 0, 'arrows', 'two sleep arrows', 'proj_arrow_shadow'), arrow: 'sleep', count: 2 },
       find(1, 6, 0, 'treasure', 'the old king\'s idol', 'ic_idol'),
       find(3, 3, 1, 'boots', 'the soft boots', 'ic_boots'),
       find(2, 3, 1, 'treasure', 'a gold chalice', 'ic_chalice'),
     ],
     tunnelMouth: { x: 15, y: 9 },
+    tunnelGuard: 'B',
     prize: { x: 12, y: 11 },
   };
 }

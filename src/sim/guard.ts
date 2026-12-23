@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import type { Heist } from './heist';
-import { Floor, STOREY, Vec, centre, floorAt, tileOf } from './map';
+import { Floor, STOREY, Vec, centre, tileOf } from './map';
 import { approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from './math';
 import { findPath, flood, guardCanEnter, walkClear } from './path';
 
@@ -98,6 +98,7 @@ export class Guard {
   raise(watch?: Vec): void {
     const near = (v: Vec) => Math.hypot(v.x - this.x, v.z - this.z);
     // If they think you used the tunnel, its mouth is on the round too.
+    if (!this.raised.length) return;
     const raised = watch ? [watch, ...this.raised.slice(1)] : this.raised;
     this.points = near(raised[0]) <= near(raised.at(-1)!) ? raised : [...raised].reverse();
     this.loop = false;
@@ -132,6 +133,11 @@ export class Guard {
     this.alarm(h, this);
   }
 
+  /** The others within a shout. */
+  private near(h: Heist): Guard[] {
+    return h.guards.filter((g) => g !== this && Math.hypot(g.x - this.x, g.z - this.z) < CONFIG.guard.shoutRadius);
+  }
+
   /** Can this guard see a spot, given its light? Used for bodies and torches. */
   private canSee(h: Heist, at: Vec, light: number): boolean {
     const d = Math.hypot(at.x - this.x, at.z - this.z, (at.y ?? 0) - this.y);
@@ -148,7 +154,9 @@ export class Guard {
     const cone = this.state === 'chase' ? CONFIG.guard.chaseCone : CONFIG.guard.cone;
     let rate = 0;
     const consider = (at: Vec, light: number, weight: number) => {
-      const other = floorAt(p.y) === this.floor ? 1 : CONFIG.guard.otherFloorFactor;
+      // People seldom look up, or down. And leaves are for hiding in.
+      const t = tileOf(p.x, p.z), leaves = p.crouched && p.y === 0 && h.map.isBush(t.x, t.y);
+      const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? CONFIG.guard.bushFactor : 1);
       const r = noticeRate(Math.hypot(at.x - this.x, at.z - this.z, p.y - this.y), this.offAngle(at), light, p.crouched, cone) * weight * other;
       if (r > rate && !h.map.hidden(this, 1.6, { x: at.x, y: p.y, z: at.z }, p.crouched ? 0.8 : 1.4)) rate = r;
     };
@@ -175,7 +183,8 @@ export class Guard {
       h.emit({ type: 'body', x: other.x, z: other.z, guard: this.name });
       // Someone only asleep gets shaken awake.
       if (other.asleep > 0 && other.floor === this.floor) other.wake(h);
-      for (const g of h.guards) g.alarm(h, other);
+      this.alarm(h, other);
+      for (const g of this.near(h)) g.alarm(h, other);
     }
     if (this.state === 'chase') return;
     const { fire } = h.light;
@@ -231,7 +240,7 @@ export class Guard {
       this.shout = CONFIG.guard.shoutTime;
       this.swing = this.recover = this.fumble = this.pace = 0;
       if (from !== 'chase') h.timesSeen++;
-      for (const g of h.guards) if (g !== this && this.lastKnown) g.alarm(h, this.lastKnown);
+      for (const g of this.near(h)) if (this.lastKnown) g.alarm(h, this.lastKnown);
     }
     if (state === 'patrol') {
       this.lookYaw = this.yaw;
@@ -406,7 +415,7 @@ export class Guard {
     }
     map.resolve(this, CONFIG.guard.radius, false, this.floor);
     // Nobody walks off a balcony.
-    if (this.floor && !guardCanEnter(map, tileOf(this.x, this.z).x, tileOf(this.x, this.z).y, 1)) { this.x = from.x; this.z = from.z; }
+    if (this.floor && !guardCanEnter(map, tileOf(this.x, this.z).x, tileOf(this.x, this.z).y, this.floor)) { this.x = from.x; this.z = from.z; }
     const moved = Math.hypot(this.x - from.x, this.z - from.z);
     this.walked += moved;
     this.stride += moved;

@@ -5,15 +5,15 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Tiles a guard can stand on. They are too tall for the tunnel, and leave the vault locked until it needs checking. */
 export function guardCanEnter(map: VaultMap, x: number, y: number, floor: Floor = 0): boolean {
-  if (floor) return map.at(x, y, 1) === '.';
+  if (floor) return map.at(x, y, floor) === '.' && map.standable(x, y, floor);
   if (map.at(x, y) === 's' || map.isWall(x, y) || map.isTunnel(x, y)) return false;
   const c = map.at(x, y);
-  if (c === 'P' || c === 'C') return false;
+  if (c === 'P' || c === 'C' || c === 'T') return false;
   return c !== 'D' || map.guardsUnlock || !map.doorAt(x, y)!.locked;
 }
 
 /** Every tile a guard can reach from `from`, with the steps to it and the tile before it. */
-export function flood(map: VaultMap, from: Tile, limit = Infinity, floor: Floor = 0): Map<number, { steps: number; prev: number }> {
+export function flood(map: VaultMap, from: Tile, limit = Infinity, floor: Floor = 0, until = -1): Map<number, { steps: number; prev: number }> {
   const id = (x: number, y: number) => y * map.width + x;
   const seen = new Map([[id(from.x, from.y), { steps: 0, prev: -1 }]]);
   const queue = [from];
@@ -25,6 +25,7 @@ export function flood(map: VaultMap, from: Tile, limit = Infinity, floor: Floor 
       if (seen.has(id(x, y)) || !guardCanEnter(map, x, y, floor)) continue;
       seen.set(id(x, y), { steps, prev: id(t.x, t.y) });
       queue.push({ x, y });
+      if (id(x, y) === until) return seen;
     }
   }
   return seen;
@@ -32,8 +33,8 @@ export function flood(map: VaultMap, from: Tile, limit = Infinity, floor: Floor 
 
 /** Points to walk through to get to `to`, or as near it as a guard can stand. */
 export function findPath(map: VaultMap, from: Vec, to: Vec, floor: Floor = 0): Vec[] {
-  const seen = flood(map, tileOf(from.x, from.z), Infinity, floor);
   const goal = tileOf(to.x, to.z);
+  const seen = flood(map, tileOf(from.x, from.z), Infinity, floor, goal.y * map.width + goal.x);
   let end = goal.y * map.width + goal.x;
   const exact = seen.has(end);
   if (!exact) {

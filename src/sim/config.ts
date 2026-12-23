@@ -21,6 +21,11 @@ export const CONFIG = {
     run: 11,
     mossFactor: 0.5,
     boardFactor: 1.4,
+    grassFactor: 0.7,
+    leafFactor: 1.2,
+    gravelFactor: 1.5,
+    /** Added for every storey you fall beyond the first. */
+    fallFurther: 5,
     /** What the boots from the secret room do to your footsteps. */
     bootFactor: 0.5,
     /** Dropping a floor, standing or crouched; the hook biting a ledge; pushing a false wall. */
@@ -44,10 +49,12 @@ export const CONFIG = {
   pedestalTime: 4,
 
   hook: {
-    range: 9,
+    range: 14,
     /** How near a ledge the throw must pass to catch it. */
     grab: 1.1,
-    speed: 5.5,
+    speed: 7,
+    /** Up and down the rope while you hang. Silent. */
+    ropeSpeed: 1.6,
     /** Letting yourself down. It is silent. */
     lowerSpeed: 3,
   },
@@ -83,6 +90,9 @@ export const CONFIG = {
     torchHeight: 1.6,
     torchRadius: 9,
     torchPower: 1.6,
+    /** Moonlight on open ground, and where it comes from: metres across for each metre up. */
+    moon: 0.3,
+    moonFrom: { x: 0.7, z: -0.5 },
     handRadius: 7.5,
     handPower: 1.5,
   },
@@ -117,6 +127,10 @@ export const CONFIG = {
     crouchFactor: 0.6,
     /** Guards seldom look at another floor. */
     otherFloorFactor: 0.5,
+    /** Crouched among leaves. */
+    bushFactor: 0.12,
+    /** How far a shout brings the others. */
+    shoutRadius: 34,
     suspiciousAt: 0.35,
     calmAt: 0.2,
     searchAt: 0.65,

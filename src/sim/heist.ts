@@ -1,7 +1,7 @@
 import { CONFIG } from './config';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
-import { Climb, Edge, aim, overEdge } from './hook';
+import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
 import { LightField, falloff, handDrop } from './light';
 import { Door, Floor, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
 import { Rng, approach, forwardX, forwardZ, wrap, yawTo } from './math';
@@ -23,11 +23,13 @@ export interface Input {
   draw: boolean;
   /** Throw the grappling hook, or let yourself down. For one step only. */
   hook: boolean;
+  /** Let go of the rope. For one step only. */
+  drop: boolean;
   /** Change to this arrow. */
   arrow: ArrowKind | null;
 }
 export const idle = (yaw = 0): Input =>
-  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, hook: false, arrow: null });
+  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, hook: false, drop: false, arrow: null });
 
 export interface Player extends Vec {
   /** The height of your feet. */
@@ -36,6 +38,8 @@ export interface Player extends Vec {
   /** How fast you are falling, upwards positive. */
   vy: number;
   climb: Climb | null;
+  /** Hanging: where the hook holds. */
+  hang: Required<Vec> | null;
   vx: number; vz: number;
   yaw: number;
   crouched: boolean;
@@ -104,12 +108,12 @@ export class Heist {
 
   constructor(readonly level: Level = vault01(), seed = 1) {
     this.map = level.map;
-    this.light = new LightField(level.map, level.torches);
+    this.light = new LightField(level.map, level.torches, level.id);
     this.random = new Rng(seed);
-    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, p.raised.map(centre), p.floor));
+    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, (p.raised ?? []).map(centre), p.floor));
     const s = centre(level.map.start);
     this.player = {
-      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, vx: 0, vz: 0, yaw: -Math.PI / 2, crouched: false,
+      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
       torch: false, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
@@ -126,8 +130,9 @@ export class Heist {
     if (this.phase !== 'playing') return;
     this.time += dt;
     this.swing -= dt;
-    if (this.player.climb) this.haul(input, dt); else this.move(input, dt);
+    if (this.player.climb) this.haul(input, dt); else if (this.player.hang) this.dangle(input, dt); else this.move(input, dt);
     if (input.hook) this.throwHook(input);
+    if (input.drop && (this.player.climb || this.player.hang)) this.letGo();
     if (input.torch) this.toggleTorch();
     this.bow(input, dt);
     if (input.use) this.use();
@@ -178,11 +183,10 @@ export class Heist {
     const tunnel = !this.map.crackBroken && !this.picked;
     const mouth = centre(this.level.tunnelMouth);
     this.emit({ type: 'raised', x: by.x, z: by.z, guard: by.name, tunnel });
-    const last = this.guards.filter((g) => !g.floor).at(-1);
     for (const g of this.guards) {
       if (g.state === 'down') continue;
-      g.raise(tunnel && g === last ? mouth : undefined);
-      if (tunnel && g !== by && !g.floor) g.alarm(this, mouth);
+      g.raise(tunnel && g.name === this.level.tunnelGuard ? mouth : undefined);
+      if (tunnel && g !== by && !g.floor && Math.hypot(g.x - by.x, g.z - by.z) < CONFIG.guard.shoutRadius) g.alarm(this, mouth);
     }
     by.alarm(this, centre(this.map.crown));
   }
@@ -309,7 +313,7 @@ export class Heist {
     p.y += p.vy * dt;
     if (p.y > this.map.ground(p.x, p.z, p.y)) return;
     p.y = this.map.ground(p.x, p.z, p.y);
-    const hard = p.vy < -4;
+    const hard = p.vy < -4, storeys = Math.max(1, Math.round((p.vy * p.vy) / (2 * CONFIG.gravity) / STOREY));
     p.vy = 0;
     if (!hard) return;
     const under = this.guards.find((g) => g.state !== 'down' && g.y === p.y && Math.hypot(g.x - p.x, g.z - p.z) < 0.9);
@@ -319,7 +323,7 @@ export class Heist {
       this.say('takedown', under);
     }
     this.say('fall', p);
-    this.makeNoise(p, p.crouched || under ? CONFIG.noise.fallCrouched : CONFIG.noise.fall, 'door');
+    this.makeNoise(p, p.crouched || under ? CONFIG.noise.fallCrouched : CONFIG.noise.fall + (storeys - 1) * CONFIG.noise.fallFurther, 'door');
   }
 
   /** What the hook would do now. The HUD and the crosshair show it. */
@@ -328,14 +332,15 @@ export class Heist {
   private throwHook(input: Input): void {
     const p = this.player;
     // Again while on the rope: let go.
-    if (p.climb) { p.climb = null; p.vy = -0.01; return; }
+    if (p.climb) { this.letGo(); return; }
     const climb = this.hookAim(input.yaw, input.pitch);
     if (!climb) return;
     if (p.torch) this.toggleTorch();
     p.climb = climb;
+    p.hang = null;
     p.vx = p.vz = 0;
     p.drawn = 0;
-    if (climb.down) { this.say('lower', p); return; }
+    if (climb.kind === 'down') { this.say('lower', p); return; }
     this.say('hook', climb.anchor);
     this.makeNoise(climb.anchor, CONFIG.noise.hook, 'door');
     if (p.crown) this.makeNoise(p, CONFIG.noise.clinkWalk, 'step');
@@ -349,7 +354,7 @@ export class Heist {
     p.lean = approach(p.lean, 0, (c.lean / c.leanTime) * dt);
     p.crouched = true;
     p.eye = approach(p.eye, c.eyeCrouch, dt * 5);
-    let left = (climb.down ? CONFIG.hook.lowerSpeed : CONFIG.hook.speed) * dt;
+    let left = (climb.kind === 'down' ? CONFIG.hook.lowerSpeed : CONFIG.hook.speed) * dt;
     while (left > 0 && climb.points.length) {
       const to = climb.points[0], dx = to.x - p.x, dy = to.y - p.y, dz = to.z - p.z, d = Math.hypot(dx, dy, dz);
       const k = d <= left ? 1 : left / d;
@@ -358,14 +363,41 @@ export class Heist {
       if (k === 1) climb.points.shift();
     }
     // Down the rope onto a guard's head: as good as from behind, and quieter than jumping.
-    const under = climb.down && this.guards.find((g) => !g.floor && g.state !== 'down' && p.y < 1.9 && Math.hypot(g.x - p.x, g.z - p.z) < 0.7);
-    if (under) {
-      under.takeDown();
-      this.takedowns++;
-      this.say('takedown', under);
-    }
+    if (climb.kind === 'down') this.landOn(1.9);
     if (climb.points.length) return;
     p.climb = null;
+    this.stride = 0;
+    if (climb.kind === 'cling' && p.y > this.map.ground(p.x, p.z, p.y) + 0.3) p.hang = climb.anchor;
+  }
+
+  /** On the rope with a guard's head just below: as good as from behind, and quieter than jumping. */
+  private landOn(above: number): void {
+    const p = this.player;
+    const under = this.guards.find((g) => g.state !== 'down' && p.y >= g.y && p.y - g.y < above && Math.hypot(g.x - p.x, g.z - p.z) < 0.7);
+    if (!under) return;
+    under.takeDown();
+    this.takedowns++;
+    this.say('takedown', under);
+  }
+
+  private letGo(): void {
+    this.player.climb = this.player.hang = null;
+    this.player.vy = -0.01;
+  }
+
+  /** Hanging: still and silent, for as long as you like. Up and down the rope with forward and back. */
+  private dangle(input: Input, dt: number): void {
+    const p = this.player, c = CONFIG.player, ground = this.map.ground(p.x, p.z, p.y);
+    p.px = p.x; p.py = p.y; p.pz = p.z; p.peye = p.eye; p.plean = p.lean;
+    p.yaw = wrap(input.yaw);
+    p.crouched = true;
+    p.eye = approach(p.eye, c.eyeCrouch, dt * 5);
+    const top = Math.min(p.hang!.y - 0.5, ceilingFor(this.map, p.x, p.z, this.floor()));
+    const want = p.y + input.ahead * CONFIG.hook.ropeSpeed * dt;
+    p.y = Math.max(ground, input.ahead > 0 ? Math.max(p.y, Math.min(want, top)) : want);
+    if (input.ahead < 0) this.landOn(1.4);
+    if (p.y > ground) return;
+    p.hang = null;
     this.stride = 0;
   }
 
@@ -386,7 +418,7 @@ export class Heist {
       const behind = Math.abs(wrap(yawTo(p.x - g.x, p.z - g.z) - g.yaw - Math.PI));
       return behind <= (CONFIG.guard.takedownArc / 2) * (Math.PI / 180) && !this.map.blocked(p.x, p.z, g.x, g.z, true, g.floor);
     };
-    if (p.climb) return null;
+    if (p.climb || p.hang) return null;
     const floor = this.floor();
     const guard = this.guards.find(reachable);
     if (guard) return { kind: 'takedown', guard };
@@ -416,7 +448,7 @@ export class Heist {
     }
     if (!best && p.crown && !floor) {
       const t = tileOf(p.x, p.z);
-      if (t.x === this.map.start.x && t.y === this.map.start.y) best = { kind: 'exit' };
+      if (this.level.exits.some((e) => t.x === e.x && t.y === e.y)) best = { kind: 'exit' };
     }
     return best;
   }
@@ -443,7 +475,7 @@ export class Heist {
       case 'prize': p.prize = true; this.say('prize', p); break;
       case 'find':
         a.find.taken = true;
-        if (a.find.kind === 'sleep') { p.quiver.sleep += 2; p.arrow = 'sleep'; }
+        if (a.find.arrow) { p.quiver[a.find.arrow] += a.find.count ?? 1; p.arrow = a.find.arrow; }
         if (a.find.kind === 'boots') p.boots = true;
         this.emit({ type: 'find', x: p.x, y: p.y, z: p.z, name: a.find.name });
         break;
@@ -501,7 +533,7 @@ export class Heist {
   private inDoorway(d: Door): boolean {
     const c = centre(d);
     return [this.player, ...this.guards].some((e) => {
-      if (e.y >= STOREY) return false;
+      if (e.y >= STOREY - 0.5) return false;
       const through = Math.abs(d.ns ? e.z - c.z : e.x - c.x), across = Math.abs(d.ns ? e.x - c.x : e.z - c.z);
       return through < 0.5 && across < 1.2;
     });
@@ -533,7 +565,7 @@ export class Heist {
     if (input.arrow && input.arrow !== p.arrow) { p.arrow = input.arrow; p.drawn = 0; }
     if (!input.draw) this.eased = false;
     if (input.ease) { p.drawn = 0; this.eased = true; }
-    if (input.draw && !p.climb && !this.eased && p.quiver[p.arrow] > 0) {
+    if (input.draw && !p.climb && !p.hang && !this.eased && p.quiver[p.arrow] > 0) {
       if (p.drawn === 0) {
         // It takes both hands.
         if (p.torch) this.toggleTorch();

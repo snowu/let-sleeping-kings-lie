@@ -4,10 +4,10 @@ import type { ArrowKind } from '../sim/arrows';
 import type { Guard } from '../sim/guard';
 import type { Heist } from '../sim/heist';
 import { centre } from '../sim/map';
-import { approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from '../sim/math';
+import { Rng, approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from '../sim/math';
 import type { Art } from './art';
 import { LevelMesh } from './level-mesh';
-import { MAX_TORCHES, PS1Material, PostPass, createLowResTarget, createShared, ps1Material } from './ps1';
+import { PS1Material, PostPass, createLowResTarget, createShared, ps1Material } from './ps1';
 
 /** Lines of picture. Low enough to look old, high enough to read a guard across the hall. */
 const LINES = 300;
@@ -20,7 +20,7 @@ interface Sprite { mesh: THREE.Mesh; mat: PS1Material }
 export class Renderer {
   readonly gl: THREE.WebGLRenderer;
   readonly shared = createShared();
-  private readonly camera = new THREE.PerspectiveCamera(64, 1, 0.05, 60);
+  private readonly camera = new THREE.PerspectiveCamera(64, 1, 0.05, 190);
   private readonly handCamera = new THREE.OrthographicCamera(-1, 1, 1, 0, -1, 1);
   private readonly hands = new THREE.Scene();
   private readonly post = new PostPass();
@@ -29,7 +29,9 @@ export class Renderer {
   private scene = new THREE.Scene();
   private heist!: Heist;
   private level!: LevelMesh;
-  private reach: { data: Uint8Array; texture: THREE.DataTexture }[] = [];
+  private lit: { data: Uint8Array; texture: THREE.DataTexture } | null = null;
+  private sky: THREE.Object3D | null = null;
+  private leaves: Sprite[] = [];
   private lightVersion = -1;
   private guards: { guard: Guard; sprite: Sprite; hop: number; state: string }[] = [];
   private flames: { torch: number; sprite: Sprite }[] = [];
@@ -90,27 +92,26 @@ export class Renderer {
   /** Points the renderer at a new attempt. */
   show(heist: Heist): void {
     this.level?.dispose();
-    for (const s of [...this.guards.map((g) => g.sprite), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows]) s.mat.dispose();
+    for (const s of [...this.guards.map((g) => g.sprite), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0);
+    this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
     this.level = new LevelMesh(heist, this.shared, this.art);
     this.scene.add(this.level.root);
 
     const light = heist.light;
-    if (light.sources.length > MAX_TORCHES) throw new Error(`The shader holds ${MAX_TORCHES} lights`);
-    this.reach.forEach((r) => r.texture.dispose());
-    this.reach = [0, 1].map(() => {
-      const data = new Uint8Array(light.cols * light.rows * 8);
-      const texture = new THREE.DataTexture(data, light.cols, light.rows * 2, THREE.RGBAFormat, THREE.UnsignedByteType);
-      texture.magFilter = texture.minFilter = THREE.LinearFilter;
-      return { data, texture };
-    });
-    this.shared.uReachA.value = this.reach[0].texture;
-    this.shared.uReachB.value = this.reach[1].texture;
+    this.lit?.texture.dispose();
+    const data = new Uint8Array(light.total.length * 2);
+    const texture = new THREE.DataTexture(data, light.cols, light.rows * heist.map.floors, THREE.RGFormat, THREE.UnsignedByteType);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.unpackAlignment = 1;
+    this.lit = { data, texture };
+    this.shared.uLight.value = texture;
+    this.shared.uFloors.value = heist.map.floors;
     this.shared.uGrid.value.set(light.cols * CONFIG.light.cell, light.rows * CONFIG.light.cell);
-    this.shared.uTorchRadius.value = CONFIG.light.torchRadius;
     this.lightVersion = -1;
+    this.sky = heist.map.sky ? this.night() : null;
+    if (this.sky) this.scene.add(this.sky);
 
     const add = (tex: string, x: number, y: number, z: number, size: number, opts = {}): Sprite => {
       const s = this.sprite(tex, opts);
@@ -134,6 +135,13 @@ export class Renderer {
     );
     for (const f of heist.level.finds) this.still.push({ sprite: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
     this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, guard.y, guard.z, 1.95), hop: 0, state: guard.state }));
+    this.leaves = [];
+    for (let y = 0; y < heist.map.height; y++) for (let tx = 0; tx < heist.map.width; tx++) {
+      if (!heist.map.isBush(tx, y)) continue;
+      const c = centre({ x: tx, y });
+      for (const [ox, oz] of [[-0.55, -0.45], [0.5, -0.5], [-0.45, 0.5], [0.55, 0.45]]) this.leaves.push(add('bush', c.x + ox, 0, c.z + oz, 1.25 + ((tx * 7 + y * 3) % 5) * 0.05));
+    }
+    for (const t of heist.map.trees) this.leaves.push(add('tree', t.x, 0, t.z, 5.2));
     this.arrows = [];
     this.scene.add(this.fire.mesh, this.rope);
     this.rope.frustumCulled = false;
@@ -164,6 +172,9 @@ export class Renderer {
     this.drawRope(yaw);
     const { fire } = h.light;
     this.fire.mesh.visible = fire.lit;
+    this.sky?.position.copy(cam.position);
+    // Not the leaves you are crouching in: you look out between them.
+    for (const l of this.leaves) { face(l); l.mesh.visible = Math.hypot(l.mesh.position.x - x, l.mesh.position.z - z) > 0.9; }
     this.fire.mesh.position.set(fire.x, fire.y, fire.z);
     this.fire.mesh.scale.setScalar(0.8);
     this.fire.mat.uniforms.map.value = this.art.get(`fx_flame_${Math.floor(now * 8) % 2}`);
@@ -199,12 +210,12 @@ export class Renderer {
 
   /** From your hand to where the hook bites. */
   private drawRope(yaw: number): void {
-    const { climb } = this.heist.player, cam = this.camera.position;
-    this.rope.visible = !!climb;
-    if (!climb) return;
+    const { climb, hang } = this.heist.player, cam = this.camera.position, anchor = climb?.anchor ?? hang;
+    this.rope.visible = !!anchor;
+    if (!anchor) return;
     const pos = this.rope.geometry.getAttribute('position') as THREE.BufferAttribute, lit = 0.12 + this.heist.gem() * 0.6;
     pos.setXYZ(0, cam.x + Math.cos(yaw) * 0.12 + forwardX(yaw) * 0.2, cam.y - 0.25, cam.z - Math.sin(yaw) * 0.12 + forwardZ(yaw) * 0.2);
-    pos.setXYZ(1, climb.anchor.x, climb.anchor.y + 0.02, climb.anchor.z);
+    pos.setXYZ(1, anchor.x, anchor.y + 0.02, anchor.z);
     pos.needsUpdate = true;
     (this.rope.material as THREE.LineBasicMaterial).color.setRGB(lit, lit * 0.85, lit * 0.6);
   }
@@ -264,17 +275,34 @@ export class Renderer {
 
   private uploadLight(x: number, z: number): void {
     const { light } = this.heist, hand = this.heist.handLight();
-    light.sources.forEach((t, i) => this.shared.uTorch.value[i].set(t.x, t.y + CONFIG.light.torchHeight, t.z, t.lit ? CONFIG.light.torchPower : 0));
-    for (let i = light.sources.length; i < MAX_TORCHES; i++) this.shared.uTorch.value[i].set(0, 0, 0, 0);
     this.shared.uHand.value.set(x, z, hand.radius, hand.power);
     this.shared.uHandY.value = this.heist.player.y;
+    light.sync();
     if (this.lightVersion === light.version) return;
     this.lightVersion = light.version;
-    light.layers.forEach((layer, i) => {
-      const { data } = this.reach[i >> 2], channel = i & 3;
-      for (let c = 0; c < layer.length; c++) data[c * 4 + channel] = layer[c];
-    });
-    for (const r of this.reach) r.texture.needsUpdate = true;
+    const { data, texture } = this.lit!, { total, moon } = light;
+    for (let c = 0; c < total.length; c++) { data[c * 2] = total[c]; data[c * 2 + 1] = moon[c]; }
+    texture.needsUpdate = true;
+  }
+
+  /** Stars, and a moon where the moonlight comes from. */
+  private night(): THREE.Object3D {
+    const root = new THREE.Group(), pos: number[] = [], rng = new Rng(7);
+    for (let i = 0; i < 500; i++) {
+      const a = rng.next() * Math.PI * 2, up = 0.05 + rng.next() * 0.95, r = Math.sqrt(1 - up * up);
+      pos.push(Math.cos(a) * r * 150, up * 150, Math.sin(a) * r * 150);
+    }
+    const stars = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)),
+      new THREE.PointsMaterial({ color: 0x8890b0, size: 1, sizeAttenuation: false }),
+    );
+    stars.frustumCulled = false;
+    const { x, z } = CONFIG.light.moonFrom;
+    const moon = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshBasicMaterial({ map: this.art.get('moon'), alphaTest: 0.5 }));
+    moon.position.set(x, 1, z).normalize().multiplyScalar(145);
+    moon.lookAt(0, 0, 0);
+    root.add(stars, moon);
+    return root;
   }
 
   /** Front, side or back by where they face; sword and stance by what they are thinking. */

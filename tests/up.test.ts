@@ -40,9 +40,24 @@ describe('the floor above', () => {
     expect(h.noise.radius).toBe(0);
   });
 
-  test('the hook finds nothing where there is only ceiling', () => {
-    const h = emptyVault();
-    for (let pitch = -1.4; pitch < 1.5; pitch += 0.1) for (let yaw = -3; yaw < 3; yaw += 0.3) expect(h.hookAim(yaw, pitch)).toBeNull();
+  test('the hook holds anywhere, and you hang there until you let go', () => {
+    const h = new Heist(), p = h.player;
+    h.guards.length = 0;
+    place(p, at(9, 1));
+    // The north wall of the hall, high up, away from any ledge.
+    h.step({ ...idle(yawTo(0, -1)), pitch: 1.1, hook: true });
+    expect(p.climb?.kind).toBe('cling');
+    for (let i = 0; i < 120; i++) h.step(idle());
+    expect(p.hang).not.toBeNull();
+    const high = p.y;
+    expect(high).toBeGreaterThan(0.8);
+    for (let i = 0; i < 600; i++) h.step(idle());
+    expect(p.y).toBe(high);
+    // Down the rope is silent. Letting go is not always.
+    h.noise.radius = 0;
+    for (let i = 0; i < 600 && p.hang; i++) h.step({ ...idle(), ahead: -1 });
+    expect(p.y).toBe(0);
+    expect(h.noise.radius).toBe(0);
   });
 
   test('creeping stops at an edge, walking goes over it, and it is loud', () => {
@@ -122,8 +137,8 @@ test('skipping torches that cannot see a door changes nothing', () => {
   for (const d of h.map.doors) for (const t of [1, 0]) {
     d.t = t;
     h.light.changed(d);
-    const quick = h.light.layers.map((l) => l.slice());
+    const quick = h.light.total.slice();
     h.light.sources.forEach((_, i) => h.light.rebake(i));
-    h.light.layers.forEach((l, i) => expect(l.every((v, k) => v === quick[i][k])).toBe(true));
+    expect(h.light.total.every((v, k) => v === quick[k])).toBe(true);
   }
 });
