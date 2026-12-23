@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import { Floor, ROOM, STOREY, TILE, Tile, VaultMap, floorAt } from './map';
+import { Floor, ROOM, STOREY, TILE, Tile, Vec, VaultMap, floorAt } from './map';
 import { clamp } from './math';
 
 export interface WallTorch {
@@ -11,6 +11,10 @@ export interface WallTorch {
   lit: boolean;
   /** A guard has seen that it is out. */
   noticed: boolean;
+  /** A fireplace: nothing you carry will put it out. */
+  hearth?: boolean;
+  /** Metres it reaches, if not as far as a torch. */
+  radius?: number;
 }
 
 /** What one light adds, over the square of cells it can reach, on each floor. Never changed once made. */
@@ -34,15 +38,20 @@ export class LightField {
   version = 0;
   /** A fire on the floor, from a fire arrow. It is lit and dark like any torch, but nobody relights it. */
   readonly fire: WallTorch = { x: 0, z: 0, y: 0, nx: 0, nz: 1, lit: false, noticed: false };
-  /** The wall torches, then the fire. */
+  /** What some guards carry. They move, and their light with them. */
+  readonly lanterns: WallTorch[];
+  /** The rows that have changed since the renderer last looked. */
+  dirty = { r0: 0, r1: 0 };
+  /** The wall torches, the lanterns, then the fire. */
   readonly sources: WallTorch[];
   /** The part of it that is moonlight, which only the colour on screen needs. */
   readonly moon: Uint8Array;
   private readonly patches: Patch[];
   private readonly was: boolean[];
 
-  constructor(readonly map: VaultMap, readonly torches: WallTorch[], id = '') {
-    this.sources = [...torches, this.fire];
+  constructor(readonly map: VaultMap, readonly torches: WallTorch[], id = '', carried: Vec[] = []) {
+    this.lanterns = carried.map((c) => ({ x: c.x, z: c.z, y: c.y ?? 0, nx: 0, nz: 0, lit: true, noticed: true, radius: CONFIG.light.lanternRadius }));
+    this.sources = [...torches, ...this.lanterns, this.fire];
     this.cols = Math.round((map.width * TILE) / CONFIG.light.cell);
     this.rows = Math.round((map.height * TILE) / CONFIG.light.cell);
     const known = id ? BAKED.get(id) : undefined;
@@ -61,6 +70,14 @@ export class LightField {
     Object.assign(this.fire, { x, z, y: floor * STOREY, lit: true, noticed: false });
     this.patches[this.sources.length - 1] = this.bake(this.fire);
     this.sync();
+  }
+
+  /** Moves a lantern with whoever carries it, a cell of the grid at a time. */
+  carry(i: number, x: number, z: number): void {
+    const t = this.lanterns[i];
+    if (!t.lit || Math.hypot(t.x - x, t.z - z) < CONFIG.light.cell) return;
+    t.x = x; t.z = z;
+    this.rebake(this.torches.length + i);
   }
 
   /** Rebakes the torches a changed tile could affect: a door swung, a wall fell. */
@@ -88,7 +105,9 @@ export class LightField {
   }
 
   private bake(torch: WallTorch): Patch {
-    const { cols, rows, map } = this, { cell, torchRadius, torchHeight, torchPower } = CONFIG.light;
+    const { cols, rows, map } = this, { cell, torchHeight, torchPower } = CONFIG.light, torchRadius = torch.radius ?? CONFIG.light.torchRadius;
+    // A lantern is a point, and it is baked again at every step its bearer takes.
+    const flame = torch.nx || torch.nz ? [-0.16, 0, 0.16] : [0];
     const c0 = clamp(Math.floor((torch.x - torchRadius) / cell), 0, cols - 1), c1 = clamp(Math.ceil((torch.x + torchRadius) / cell), 0, cols - 1);
     const r0 = clamp(Math.floor((torch.z - torchRadius) / cell), 0, rows - 1), r1 = clamp(Math.ceil((torch.z + torchRadius) / cell), 0, rows - 1);
     const w = c1 - c0 + 1, h = r1 - r0 + 1, floors: (Uint8Array | null)[] = [], home = floorAt(torch.y);
@@ -108,14 +127,14 @@ export class LightField {
         if (floor > home && !map.isOpen(tx, ty, floor - 1)) continue;
         // Three points across the flame give shadows a soft edge.
         let seen = 0;
-        for (let o = -0.16; o < 0.2; o += 0.16) {
+        for (const o of flame) {
           if (own) { if (!map.blocked(torch.x - torch.nz * o, torch.z + torch.nx * o, x, z, true, floor)) seen++; continue; }
           from.x = torch.x - torch.nz * o; from.z = torch.z + torch.nx * o;
           to.x = x; to.y = floor * STOREY; to.z = z;
           if (!map.hidden(from, torchHeight, to, 0.01)) seen++;
         }
         if (seen) any = true;
-        out[i] = Math.min(255, Math.round((f * seen * 255) / 3));
+        out[i] = Math.min(255, Math.round((f * seen * 255) / flame.length));
       }
       if (any) spread(out, w, solid);
       floors.push(any ? out : null);
@@ -162,6 +181,8 @@ export class LightField {
         }
       });
     }
+    this.dirty.r0 = Math.min(this.dirty.r0, r0);
+    this.dirty.r1 = Math.max(this.dirty.r1, r1);
     this.version++;
   }
 

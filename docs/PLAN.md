@@ -42,6 +42,7 @@ In the prototype, guard B's route ends inside the hall at (9, 5), so guard A is 
 - **The King stirs:** each alarm wakes him a little. Fully awake, he hunts you himself.
 - **The bell** (decided): a bell hangs by the way out, and a full sack may brush it. If it rings, the King murmurs "Is it day?" and you get one chance to answer. The right answer is "No, sleep on." It comes from the [Welsh legend of Craig-y-Ddinas](https://d.lib.rochester.edu/camelot/text/morganwg-popular-tale-in-glamorgan.html), where a man overloaded with gold bumps the bell in the cave of Arthur's sleeping warriors.
 - **The Hand of Glory:** in folklore, a burglar's candle made from a hanged man's hand, and in some versions only its holder sees the light. Here, a light guards can't see, which burns down.
+- **Not a Hitman copy** (decided): no disguises, and no guards with daily routines. Large maps with many ways through, yes. The core is light, sound and nerve.
 - **Two ways to play** (decided):
   - **The heists:** a few handcrafted levels, magnificent, each with many ways through, played in order. They are the same every time, guards and all, so you can learn one and perfect it. This is the heart of the game, and this vault is the first.
   - **The daily challenge:** one randomly generated vault a day. It comes after the heists. Proposed: the date is the seed, so everyone gets the same one, and nothing is offered until a search proves each way in can be done unseen.
@@ -278,6 +279,9 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Seventeen guards**, two of them on the ramparts. A shout carries 34 m, so a mistake wakes a quarter, not the estate.
 - **Ways into the keep:** the west door, the storeroom door, the broken skylight in its roof, two high windows, and a covered bridge from the kitchens. Tests rob it unseen by three of them.
 - **Three ways out:** where you came in, the main gate, and the east postern.
+- **Each part has its own problem with light or sound.** The south court: moon shadows and four torches in a ruined hall. The garden: quiet grass and hedges against loud gravel. The chapel: every noise carries 1.6 times as far. The kitchens: two hearths that cannot be put out.
+- **Three guards carry lanterns** (court, chapel, stores), which light 7 m around them, rafters included. A water arrow puts one out.
+- **Hanging is safe only while you keep still.** The rope creaks to 3.5 m for every 0.8 m you move on it, and a still shape is noticed 0.4 times as fast. Measured in the chapel over 30 s, ten tries each: still in the dark, never seen; still by lantern light, 2; moving, 4 by lantern light and 3 without.
 - **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
 
 **Known flaws, in the order to take them**

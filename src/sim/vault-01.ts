@@ -25,7 +25,9 @@ export interface Level {
    * back the way it came. `raised` is walked there and back once the crown is missed.
    */
   patrols: { name: string; loop: boolean; points: Tile[]; /** Left out, they walk the same round, only faster. */
-  raised?: Tile[]; floor?: Floor }[];
+  raised?: Tile[];
+  /** They carry a light. */
+  lantern?: boolean; floor?: Floor }[];
   finds: Find[];
   /** The far end of the tunnel, where guards wait if that must be how you got in. */
   tunnelMouth: Tile;

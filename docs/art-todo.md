@@ -12,6 +12,7 @@ These are placeholders, drawn by `scripts/placeholder-art.py`. The script never 
 | `props/proj_arrow_moss` | 16 × 16 | The moss arrow: the frost arrow with a green head, for now. Points up and to the right |
 | `viewmodels/vm_torch` | 48 × 48 | Your torch, held on the right. The flame is drawn over its head by the game |
 | `textures/floor_boards` | 32 × 32 | The floor upstairs, and the edges of the balconies. Must tile |
+| `props/lantern` | 16 × 16 | Carried by some guards. The glass glows (alpha 250) |
 | `props/tree` | 64 × 64 | Stands 5 m tall, seen from every side |
 | `props/bush` | 24 × 24 | Four to a tile. You hide in them |
 | `props/moon` | 32 × 32 | In the sky over the estate |

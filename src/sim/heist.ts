@@ -65,7 +65,7 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'secret' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'secret' }
   | { type: 'find'; name: string }
 );
 
@@ -108,9 +108,11 @@ export class Heist {
 
   constructor(readonly level: Level = vault01(), seed = 1) {
     this.map = level.map;
-    this.light = new LightField(level.map, level.torches, level.id);
+    this.light = new LightField(level.map, level.torches, level.id, level.patrols.filter((p) => p.lantern).map((p) => ({ ...centre(p.points[0]), y: (p.floor ?? 0) * STOREY })));
     this.random = new Rng(seed);
     this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, (p.raised ?? []).map(centre), p.floor));
+    let lanterns = 0;
+    level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
     this.player = {
       x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false,
@@ -120,7 +122,7 @@ export class Heist {
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'secret', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'secret', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -234,6 +236,8 @@ export class Heist {
   }
 
   makeNoise(at: Vec, radius: number, kind: NoiseKind): void {
+    const t = tileOf(at.x, at.z), floor = floorAt(at.y ?? 0);
+    if (this.map.zone(t.x, t.y, floor) === 'chapel' && !this.map.outside(t.x, t.y, floor)) radius *= CONFIG.noise.echoFactor;
     this.noise = { radius, at: this.time };
     for (const g of this.guards) {
       const r = this.carries(at, g, radius), d = Math.hypot(g.x - at.x, g.z - at.z, g.y - (at.y ?? 0));
@@ -395,6 +399,12 @@ export class Heist {
     const top = Math.min(p.hang!.y - 0.5, ceilingFor(this.map, p.x, p.z, this.floor()));
     const want = p.y + input.ahead * CONFIG.hook.ropeSpeed * dt;
     p.y = Math.max(ground, input.ahead > 0 ? Math.max(p.y, Math.min(want, top)) : want);
+    this.stride += Math.abs(p.y - p.py);
+    if (this.stride >= CONFIG.noise.strideRope) {
+      this.stride = 0;
+      this.makeNoise(p, CONFIG.noise.creak, 'step');
+      this.say('creak', p);
+    }
     if (input.ahead < 0) this.landOn(1.4);
     if (p.y > ground) return;
     p.hang = null;
@@ -439,7 +449,7 @@ export class Heist {
     if (!p.prize) offer(centre(this.level.prize), { kind: 'prize' });
     if (!this.map.crackBroken) offer(centre(this.map.crack), { kind: 'crack' }, 2.2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
-    this.light.torches.forEach((t, torch) => { if (t.lit) offer(t, { kind: 'snuff', torch }); });
+    this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
     for (const arrow of this.arrows) if (arrow.rest) offer(arrow, { kind: 'arrow', arrow });
     for (const find of this.level.finds) if (!find.taken) offer(find, { kind: 'find', find });
     // A false wall only gives itself away to someone right in front of it.
@@ -600,7 +610,7 @@ export class Heist {
     this.emit({ type: 'land', x: a.x, z: a.z, y: a.y, kind: a.kind });
     switch (a.kind) {
       case 'water': {
-        for (const t of this.light.torches) if (t.lit && near(t)) this.snuff(t);
+        for (const t of [...this.light.torches, ...this.light.lanterns]) if (t.lit && !t.hearth && near(t)) this.snuff(t);
         const { fire } = this.light;
         if (fire.lit && fire.y === floor * STOREY && Math.hypot(fire.x - a.x, fire.z - a.z) < 1.4) this.snuff(fire);
         this.makeNoise(a, c.lands.water, 'step');

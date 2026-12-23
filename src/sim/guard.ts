@@ -41,6 +41,8 @@ export class Guard {
   /** Metres walked, for footfalls and the bob of the sprite. */
   walked = 0;
   bodyFound = false;
+  /** Which of the level's lanterns they carry, or -1. */
+  lantern = -1;
 
   private way = 0;
   private wayStep = 1;
@@ -113,6 +115,8 @@ export class Guard {
   step(h: Heist, dt: number): void {
     this.px = this.x; this.pz = this.z; this.pyaw = this.yaw;
     if (this.state === 'down') {
+      // It goes out as they fall.
+      if (this.lantern >= 0) h.light.lanterns[this.lantern].lit = false;
       if (this.asleep <= 0) return;
       this.asleep -= dt;
       if (this.asleep <= 0) { this.asleep = -1; this.wake(h); }
@@ -121,6 +125,7 @@ export class Guard {
     this.look(h, dt);
     this.decide(h, dt);
     this.act(h, dt);
+    if (this.lantern >= 0) h.light.carry(this.lantern, this.x, this.z);
   }
 
   /** Up again, and sure that someone did this. */
@@ -156,7 +161,8 @@ export class Guard {
     const consider = (at: Vec, light: number, weight: number) => {
       // People seldom look up, or down. And leaves are for hiding in.
       const t = tileOf(p.x, p.z), leaves = p.crouched && p.y === 0 && h.map.isBush(t.x, t.y);
-      const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? CONFIG.guard.bushFactor : 1);
+      const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? CONFIG.guard.bushFactor : 1)
+        * (p.hang && p.y === p.py ? CONFIG.guard.hangFactor : 1);
       const r = noticeRate(Math.hypot(at.x - this.x, at.z - this.z, p.y - this.y), this.offAngle(at), light, p.crouched, cone) * weight * other;
       if (r > rate && !h.map.hidden(this, 1.6, { x: at.x, y: p.y, z: at.z }, p.crouched ? 0.8 : 1.4)) rate = r;
     };

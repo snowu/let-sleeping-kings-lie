@@ -33,7 +33,7 @@ export class Renderer {
   private sky: THREE.Object3D | null = null;
   private leaves: Sprite[] = [];
   private lightVersion = -1;
-  private guards: { guard: Guard; sprite: Sprite; hop: number; state: string }[] = [];
+  private guards: { guard: Guard; sprite: Sprite; lantern: Sprite | null; hop: number; state: string }[] = [];
   private flames: { torch: number; sprite: Sprite }[] = [];
   private still: { sprite: Sprite; shown: () => boolean }[] = [];
   private arrows: Sprite[] = [];
@@ -92,7 +92,7 @@ export class Renderer {
   /** Points the renderer at a new attempt. */
   show(heist: Heist): void {
     this.level?.dispose();
-    for (const s of [...this.guards.map((g) => g.sprite), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
+    for (const s of [...this.guards.flatMap((g) => (g.lantern ? [g.sprite, g.lantern] : [g.sprite])), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
@@ -106,6 +106,7 @@ export class Renderer {
     texture.magFilter = texture.minFilter = THREE.LinearFilter;
     texture.unpackAlignment = 1;
     this.lit = { data, texture };
+    light.dirty = { r0: 0, r1: light.rows };
     this.shared.uLight.value = texture;
     this.shared.uFloors.value = heist.map.floors;
     this.shared.uGrid.value.set(light.cols * CONFIG.light.cell, light.rows * CONFIG.light.cell);
@@ -123,6 +124,7 @@ export class Renderer {
     this.still = [];
     const always = () => true;
     this.flames = light.torches.map((t, torch) => {
+      if (t.hearth) return { torch, sprite: add('fx_flame_0', t.x + t.nx * 0.04, t.y, t.z + t.nz * 0.04, 1.3, { fixed: 1 }) };
       this.still.push({ sprite: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
       return { torch, sprite: add('flame_0', t.x + t.nx * 0.04, t.y + 1.36, t.z + t.nz * 0.04, 0.5, { fixed: 1 }) };
     });
@@ -134,7 +136,7 @@ export class Renderer {
       { sprite: add('chest', prize.x, 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
     for (const f of heist.level.finds) this.still.push({ sprite: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
-    this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, guard.y, guard.z, 1.95), hop: 0, state: guard.state }));
+    this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, guard.y, guard.z, 1.95), lantern: guard.lantern < 0 ? null : add('lantern', guard.x, guard.y, guard.z, 0.5), hop: 0, state: guard.state }));
     this.leaves = [];
     for (let y = 0; y < heist.map.height; y++) for (let tx = 0; tx < heist.map.width; tx++) {
       if (!heist.map.isBush(tx, y)) continue;
@@ -163,11 +165,19 @@ export class Renderer {
     const frame = (offset: number) => this.art.get(`flame_${Math.floor(now * 9 + offset) % 3}`);
     for (const f of this.flames) {
       f.sprite.mesh.visible = h.light.torches[f.torch].lit;
-      f.sprite.mat.uniforms.map.value = frame(f.torch * 1.7);
+      f.sprite.mat.uniforms.map.value = h.light.torches[f.torch].hearth ? this.art.get(`fx_flame_${Math.floor(now * 7 + f.torch) % 2}`) : frame(f.torch * 1.7);
       face(f.sprite);
     }
     for (const s of this.still) { s.sprite.mesh.visible = s.shown(); face(s.sprite); }
-    for (const g of this.guards) this.poseGuard(g, alpha, dt, yaw);
+    for (const g of this.guards) {
+      this.poseGuard(g, alpha, dt, yaw);
+      if (!g.lantern) continue;
+      const { guard, lantern: { mesh } } = g, at = guard.pyaw + wrap(guard.yaw - guard.pyaw) * alpha;
+      mesh.visible = h.light.lanterns[guard.lantern].lit;
+      // Held out in the left hand, a little ahead.
+      mesh.position.set(lerp(guard.px, guard.x, alpha) - Math.cos(at) * 0.42 + forwardX(at) * 0.25, guard.y + 0.75, lerp(guard.pz, guard.z, alpha) + Math.sin(at) * 0.42 + forwardZ(at) * 0.25);
+      face(g.lantern);
+    }
     this.drawArrows(alpha, yaw);
     this.drawRope(yaw);
     const { fire } = h.light;
@@ -281,7 +291,12 @@ export class Renderer {
     if (this.lightVersion === light.version) return;
     this.lightVersion = light.version;
     const { data, texture } = this.lit!, { total, moon } = light;
-    for (let c = 0; c < total.length; c++) { data[c * 2] = total[c]; data[c * 2 + 1] = moon[c]; }
+    // Lanterns change a few rows many times a second. The rest stays as it is.
+    const n = light.cols * light.rows;
+    for (let start = 0; start < total.length; start += n) {
+      for (let c = start + light.dirty.r0 * light.cols, end = start + light.dirty.r1 * light.cols; c < end; c++) { data[c * 2] = total[c]; data[c * 2 + 1] = moon[c]; }
+    }
+    light.dirty = { r0: light.rows, r1: 0 };
     texture.needsUpdate = true;
   }
 

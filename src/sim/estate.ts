@@ -1,7 +1,7 @@
 import ground from '../../docs/estate-0.txt?raw';
 import upper from '../../docs/estate-1.txt?raw';
 import roofs from '../../docs/estate-2.txt?raw';
-import { hang } from './light';
+import { WallTorch, hang } from './light';
 import { Floor, STOREY, Tile, VaultMap, Zone, centre } from './map';
 import { Find, Level, vaultZone } from './vault-01';
 
@@ -17,6 +17,7 @@ export const BUILDINGS: { name: string; zone: Zone; x0: number; y0: number; x1: 
   { name: 'Kitchens', zone: 'house', x0: 51, y0: 17, x1: 62, y1: 29 },
   { name: 'Barracks', zone: 'house', x0: 5, y0: 20, x1: 17, y1: 31 },
   { name: 'Gate', zone: 'crypt', x0: 31, y0: 44, x1: 40, y1: 50 },
+  { name: 'Ruins', zone: 'crypt', x0: 28, y0: 37, x1: 44, y1: 40 },
   { name: 'Stores', zone: 'house', x0: 55, y0: 34, x1: 66, y1: 38 },
   { name: 'Granary', zone: 'house', x0: 55, y0: 41, x1: 66, y1: 47 },
   { name: '', zone: 'house', x0: 8, y0: 36, x1: 13, y1: 40 },
@@ -29,6 +30,9 @@ function zone(x: number, y: number, floor: Floor): Zone {
   if (!b) return x <= 3 || y <= 3 || x >= 68 || y >= 48 ? 'crypt' : 'yard';
   return b.zone === 'hall' ? vaultZone(x - KEEP.x, y - KEEP.y, floor) : b.zone;
 }
+
+/** A kitchen fire. The water you carry will not put it out. */
+const hearth = (x: number, y: number, nx: number, nz: number): WallTorch => ({ ...hang(x, y, nx, nz), hearth: true });
 
 /** The second heist: the whole estate by moonlight, with the old vault as its keep. */
 export function estate(): Level {
@@ -62,11 +66,13 @@ export function estate(): Level {
       // Queen's house.
       hang(56, 13, 0, 1), hang(50, 7, -1, 0), hang(58, 6, -1, 0), hang(62, 13, 0, -1), hang(56, 6, -1, 0, 1), hang(66, 6, -1, 0, 1),
       // Kitchens.
-      hang(51, 23, -1, 0), hang(54, 17, 0, 1), hang(57, 24, 1, 0), hang(56, 21, -1, 0, 1), hang(59, 29, 0, -1, 1),
+      hang(51, 23, -1, 0), hearth(54, 17, 0, 1), hearth(57, 24, 1, 0), hang(56, 21, -1, 0, 1), hang(59, 29, 0, -1, 1),
       // Barracks.
       hang(17, 24, 1, 0), hang(11, 23, -1, 0), hang(17, 22, -1, 0), hang(9, 31, 0, 1),
       // Stores, granary, cottages.
       hang(55, 37, -1, 0), hang(61, 35, 1, 0), hang(59, 41, 0, -1), hang(58, 47, 0, -1), hang(13, 37, 1, 0), hang(18, 43, 1, 0), hang(8, 43, 0, -1),
+      // The ruined hall in the south court.
+      hang(35, 37, 0, -1), hang(36, 40, 0, 1), hang(44, 38, -1, 0), hang(28, 38, 1, 0),
       // Along the walls.
       hang(70, 30, -1, 0), hang(30, 1, 0, 1), hang(1, 26, 1, 0),
     ],
@@ -74,19 +80,19 @@ export function estate(): Level {
       { name: 'A', loop: true, points: [k(7, 1), k(14, 1), k(14, 5), k(7, 5)], raised: [k(14, 3), k(7, 3), k(3, 2)] },
       { name: 'B', loop: false, points: [k(18, 5), k(18, 7), k(9, 7), k(9, 5)], raised: [k(18, 6), k(9, 7), k(5, 10)] },
       { name: 'C', loop: false, floor: 1, points: [k(18, 1), k(15, 3), k(11, 3)], raised: [k(19, 3), k(15, 3), k(6, 3)] },
-      { name: 'court', loop: true, points: [{ x: 22, y: 35 }, { x: 50, y: 35 }, { x: 50, y: 42 }, { x: 22, y: 42 }] },
+      { name: 'court', loop: true, lantern: true, points: [{ x: 22, y: 35 }, { x: 50, y: 35 }, { x: 50, y: 42 }, { x: 22, y: 42 }] },
       { name: 'back', loop: false, points: [{ x: 21, y: 16 }, { x: 35, y: 16 }, { x: 49, y: 16 }, { x: 49, y: 30 }] },
       { name: 'lane', loop: false, points: [{ x: 21, y: 31 }, { x: 21, y: 18 }, { x: 21, y: 6 }] },
       { name: 'garden', loop: true, points: [{ x: 25, y: 9 }, { x: 34, y: 12 }, { x: 46, y: 9 }, { x: 37, y: 6 }] },
       { name: 'gate', loop: false, points: [{ x: 35, y: 48 }, { x: 36, y: 44 }, { x: 28, y: 44 }], raised: [{ x: 35, y: 49 }, { x: 36, y: 44 }] },
-      { name: 'chapel', loop: true, points: [{ x: 10, y: 9 }, { x: 17, y: 9 }, { x: 17, y: 11 }, { x: 10, y: 13 }] },
+      { name: 'chapel', loop: true, lantern: true, points: [{ x: 10, y: 9 }, { x: 17, y: 9 }, { x: 17, y: 11 }, { x: 10, y: 13 }] },
       { name: 'barracks', loop: false, points: [{ x: 14, y: 26 }, { x: 8, y: 24 }, { x: 8, y: 33 }, { x: 16, y: 33 }] },
       { name: 'kitchen', loop: false, points: [{ x: 60, y: 24 }, { x: 54, y: 26 }, { x: 54, y: 19 }] },
       { name: 'queen', loop: false, points: [{ x: 64, y: 9 }, { x: 55, y: 9 }, { x: 57, y: 15 }] },
       { name: 'maid', loop: false, floor: 1, points: [{ x: 52, y: 6 }, { x: 58, y: 7 }, { x: 64, y: 7 }] },
       { name: 'north wall', loop: false, floor: 1, points: [{ x: 6, y: 1 }, { x: 36, y: 1 }, { x: 65, y: 1 }] },
       { name: 'south wall', loop: false, floor: 1, points: [{ x: 65, y: 50 }, { x: 36, y: 50 }, { x: 20, y: 50 }] },
-      { name: 'stores', loop: true, points: [{ x: 54, y: 40 }, { x: 54, y: 48 }, { x: 67, y: 48 }, { x: 67, y: 39 }], raised: [{ x: 68, y: 32 }, { x: 55, y: 32 }] },
+      { name: 'stores', loop: true, lantern: true, points: [{ x: 54, y: 40 }, { x: 54, y: 48 }, { x: 67, y: 48 }, { x: 67, y: 39 }], raised: [{ x: 68, y: 32 }, { x: 55, y: 32 }] },
       { name: 'cottages', loop: true, points: [{ x: 15, y: 35 }, { x: 15, y: 41 }, { x: 12, y: 42 }, { x: 19, y: 41 }] },
     ],
     finds: [

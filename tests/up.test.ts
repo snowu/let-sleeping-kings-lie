@@ -53,11 +53,11 @@ describe('the floor above', () => {
     expect(high).toBeGreaterThan(0.8);
     for (let i = 0; i < 600; i++) h.step(idle());
     expect(p.y).toBe(high);
-    // Down the rope is silent. Letting go is not always.
     h.noise.radius = 0;
     for (let i = 0; i < 600 && p.hang; i++) h.step({ ...idle(), ahead: -1 });
     expect(p.y).toBe(0);
-    expect(h.noise.radius).toBe(0);
+    // Hanging still is silent. The rope creaks when you move on it.
+    expect(h.noise.radius).toBe(CONFIG.noise.creak);
   });
 
   test('creeping stops at an edge, walking goes over it, and it is loud', () => {

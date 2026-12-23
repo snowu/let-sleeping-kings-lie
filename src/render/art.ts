@@ -7,7 +7,7 @@ const FILES = {
     'floor_cave', 'floor_mine', 'wall_mine', 'wall_mine_set', 'wall_catacombs', 'wall_catacombs_b', 'wall_crypt_epitaph', 'wall_emberworks'],
   props: ['sconce', 'flame_0', 'flame_1', 'flame_2', 'barrel', 'urn', 'chest', 'bones', 'crown',
     'proj_arrow_fire', 'proj_arrow_frost', 'proj_arrow_holy', 'proj_arrow_moss', 'proj_arrow_shadow', 'fx_flame_0', 'fx_flame_1',
-    'tree', 'bush', 'moon'],
+    'tree', 'bush', 'moon', 'lantern'],
   enemies: ['skeleton_0', 'skeleton_atk', 'skeleton_back_0', 'skeleton_back_atk', 'skeleton_side_0', 'skeleton_side_atk'],
   viewmodels: ['vm_hand', 'vm_torch', 'vm_bow'],
   icons: ['ic_key', 'ic_boots', 'ic_idol', 'ic_chalice', 'ic_ring', 'ic_amulet', 'ic_candelabra', 'ic_tome', 'ic_gold', 'ic_gem'],

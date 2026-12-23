@@ -24,6 +24,11 @@ export const CONFIG = {
     grassFactor: 0.7,
     leafFactor: 1.2,
     gravelFactor: 1.5,
+    /** Every noise you make under the chapel's roof carries this much further. */
+    echoFactor: 1.6,
+    /** The rope creaks as you climb or slide while you hang: how far, and how often in metres. */
+    creak: 3.5,
+    strideRope: 0.8,
     /** Added for every storey you fall beyond the first. */
     fallFurther: 5,
     /** What the boots from the secret room do to your footsteps. */
@@ -90,6 +95,8 @@ export const CONFIG = {
     torchHeight: 1.6,
     torchRadius: 9,
     torchPower: 1.6,
+    /** A guard's lantern: how far it reaches. */
+    lanternRadius: 7,
     /** Moonlight on open ground, and where it comes from: metres across for each metre up. */
     moon: 0.3,
     moonFrom: { x: 0.7, z: -0.5 },
@@ -127,6 +134,8 @@ export const CONFIG = {
     crouchFactor: 0.6,
     /** Guards seldom look at another floor. */
     otherFloorFactor: 0.5,
+    /** Hanging quite still: a shape in the rafters, easily missed. */
+    hangFactor: 0.4,
     /** Crouched among leaves. */
     bushFactor: 0.12,
     /** How far a shout brings the others. */

@@ -234,6 +234,20 @@ save(leafy(24, [(7, 16, 7), (17, 16, 7), (12, 11, 8), (12, 18, 6)], None, 5), 'p
 save(moon(), 'props/moon.png')
 
 
+def lantern():
+    rows = ['...oooo...', '..o....o..', '..o....o..', '.oooooooo.', '.oyyyyyyo.', '.oywwwwyo.', '.oywwwwyo.', '.oywwwwyo.', '.oyyyyyyo.', '.oyyyyyyo.', '.oooooooo.', '..oooooo..']
+    ink = {'o': (52, 44, 40, 255), 'y': (240, 160, 50, 250), 'w': (255, 236, 170, 250)}
+    im = Image.new('RGBA', (16, 16), BLANK)
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c in ink:
+                im.putpixel((x + 3, y + 4), ink[c])
+    return im
+
+
+save(lantern(), 'props/lantern.png')
+
+
 def moss_arrow():
     """The frost arrow with a green head."""
     im = Image.open(ART / 'props/proj_arrow_frost.png').convert('RGBA')
