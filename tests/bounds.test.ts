@@ -20,7 +20,7 @@ function romp(make: () => Level, seed: number, minutes: number): string[] {
       yaw = rng.next() * 6.283; pitch = rng.next() * 1.9 - 0.5; ahead = rng.next() < 0.15 ? -1 : 1; crouch = rng.next() < 0.2;
     }
     const was = p.y;
-    h.step({ ...idle(yaw), pitch, ahead, run: true, crouch, hook: i % 40 === 1, drop: i % 40 === 39 && rng.next() < 0.5 });
+    h.step({ ...idle(yaw), pitch, ahead, run: true, crouch, hook: i % 40 === 1, roll: i % 40 === 25, drop: i % 40 === 39 && rng.next() < 0.5 });
     const t = tileOf(p.x, p.z), at = `${t.x},${t.y} at ${p.y.toFixed(1)} m`;
     if (p.x < 0 || p.z < 0 || p.x > map.width * TILE || p.z > map.height * TILE) { bad.add(`outside: ${at}`); break; }
     if (!p.climb && map.solidAt(p.x, p.z, floorAt(p.y))) bad.add(`in a wall: ${at}`);

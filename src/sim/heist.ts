@@ -25,11 +25,13 @@ export interface Input {
   hook: boolean;
   /** Let go of the rope. For one step only. */
   drop: boolean;
+  /** Roll the way you are moving, or ahead. For one step only. */
+  roll: boolean;
   /** Change to this arrow. */
   arrow: ArrowKind | null;
 }
 export const idle = (yaw = 0): Input =>
-  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, hook: false, drop: false, arrow: null });
+  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, hook: false, drop: false, roll: false, arrow: null });
 
 export interface Player extends Vec {
   /** The height of your feet. */
@@ -43,6 +45,10 @@ export interface Player extends Vec {
   vx: number; vz: number;
   yaw: number;
   crouched: boolean;
+  /** Seconds since the last roll began, and which way it went. */
+  rolled: number; rollX: number; rollZ: number;
+  /** Seconds until your hands are free again. */
+  busy: number;
   eye: number; peye: number;
   /** Metres leaned to the right, after walls have had their say. */
   lean: number; plean: number;
@@ -65,12 +71,12 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'secret' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'secret' }
   | { type: 'find'; name: string }
 );
 
 export type Action =
-  | { kind: 'takedown'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
+  | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
   | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find };
 
@@ -115,14 +121,14 @@ export class Heist {
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
     this.player = {
-      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false,
+      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
       torch: false, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'secret', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'secret', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -132,6 +138,10 @@ export class Heist {
     if (this.phase !== 'playing') return;
     this.time += dt;
     this.swing -= dt;
+    if (this.player.busy > 0) {
+      this.player.busy -= dt;
+      input = { ...input, right: 0, ahead: 0, roll: false, use: false, hook: false, draw: false, crouch: true };
+    }
     if (this.player.climb) this.haul(input, dt); else if (this.player.hang) this.dangle(input, dt); else this.move(input, dt);
     if (input.hook) this.throwHook(input);
     if (input.drop && (this.player.climb || this.player.hang)) this.letGo();
@@ -257,7 +267,10 @@ export class Heist {
       const t = tileOf(p.x + sx * c.radius, p.z + sz * c.radius);
       return this.map.isTunnel(t.x, t.y, floor);
     }));
-    p.crouched = input.crouch || low;
+    p.rolled += dt;
+    if (input.roll && !low && p.vy === 0 && p.rolled >= c.rollEvery) this.roll(input);
+    const rolling = p.rolled < c.rollTime, rising = !rolling && p.rolled < c.rollTime + c.rollRise;
+    p.crouched = input.crouch || low || rolling || rising;
     if (p.torch && this.map.isTunnel(here.x, here.y, floor)) this.toggleTorch();
     let r = input.right, a = input.ahead;
     const len = Math.hypot(r, a);
@@ -267,12 +280,12 @@ export class Heist {
     const wx = (fx * a - fz * r) * top, wz = (fz * a + fx * r) * top;
     const dvx = wx - p.vx, dvz = wz - p.vz, dv = Math.hypot(dvx, dvz);
     const gain = (Math.max(top, Math.hypot(p.vx, p.vz)) / c.accelTime) * dt;
-    if (dv <= gain) { p.vx = wx; p.vz = wz; } else { p.vx += (dvx / dv) * gain; p.vz += (dvz / dv) * gain; }
+    if (rolling) { p.vx = p.rollX * c.rollSpeed; p.vz = p.rollZ * c.rollSpeed; } else if (dv <= gain) { p.vx = wx; p.vz = wz; } else { p.vx += (dvx / dv) * gain; p.vz += (dvz / dv) * gain; }
     const wasX = p.x, wasZ = p.z;
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     // Creeping, you never step off an edge by mistake. Walking, you do.
-    if (p.crouched && p.vy === 0 && overEdge(this, p.x, p.z, floor) && !overEdge(this, wasX, wasZ, floor)) {
+    if (p.crouched && !rolling && p.vy === 0 && overEdge(this, p.x, p.z, floor) && !overEdge(this, wasX, wasZ, floor)) {
       if (!overEdge(this, wasX, p.z, floor)) p.x = wasX;
       else if (!overEdge(this, p.x, wasZ, floor)) p.z = wasZ;
       else { p.x = wasX; p.z = wasZ; }
@@ -282,8 +295,9 @@ export class Heist {
     const moved = Math.hypot(p.x - p.px, p.z - p.pz);
     // Sliding along a wall is as slow as it looks.
     if (moved < Math.hypot(p.vx, p.vz) * dt * 0.98) { p.vx = (p.x - p.px) / dt; p.vz = (p.z - p.pz) / dt; }
-    p.walked += moved;
-    p.eye = approach(p.eye, p.crouched ? c.eyeCrouch : c.eyeStand, dt * 5);
+    if (!rolling) p.walked += moved;
+    // The view dips and slides. It never tumbles.
+    p.eye = approach(p.eye, rolling ? c.eyeCrouch * 0.6 : p.crouched ? c.eyeCrouch : c.eyeStand, dt * 5);
 
     const want = input.lean * c.lean;
     let room = 0;
@@ -296,7 +310,7 @@ export class Heist {
     p.lean = approach(p.lean, Math.sign(want) * Math.min(room, Math.abs(want)), (c.lean / c.leanTime) * dt);
 
     const n = CONFIG.noise, speed = moved / dt;
-    this.stride += moved;
+    if (rolling) this.stride = 0; else this.stride += moved;
     const kind = p.crouched ? [n.crouch, n.strideCrouch] : speed > c.walkSpeed * 1.15 ? [n.run, n.strideRun] : [n.walk, n.strideWalk];
     if (speed < 0.2) this.stride = Math.min(this.stride, kind[1] * 0.5);
     if (this.stride >= kind[1] && p.vy === 0) {
@@ -307,6 +321,24 @@ export class Heist {
       this.makeNoise(p, radius, 'step');
       this.emit({ type: 'step', x: p.x, y: p.y, z: p.z, loudness: Math.min(1, radius / n.run), clink: clink > 0, moss: factor < 1, crouched: p.crouched });
     }
+  }
+
+  private roll(input: Input): void {
+    const p = this.player, r = input.right, a = input.right || input.ahead ? input.ahead : 1, len = Math.hypot(r, a), n = CONFIG.noise;
+    const fx = forwardX(p.yaw), fz = forwardZ(p.yaw);
+    p.rollX = (fx * a - fz * r) / len;
+    p.rollZ = (fz * a + fx * r) / len;
+    p.rolled = 0;
+    p.drawn = 0;
+    this.eased = true;
+    this.say('roll', p);
+    this.makeNoise(p, Math.max(n.roll * this.map.stepFactor(p.x, p.z, this.floor()) * (p.boots ? n.bootFactor : 1), p.crown ? n.clinkWalk : 0), 'step');
+  }
+
+  /** Crouched among leaves, with nothing burning in your hand. */
+  inLeaves(): boolean {
+    const p = this.player, t = tileOf(p.x, p.z);
+    return p.crouched && p.y === 0 && !p.climb && !p.hang && !this.handLight().power && this.map.isBush(t.x, t.y);
   }
 
   /** Down through an opening. Land on a guard and they will not get up. */
@@ -432,6 +464,17 @@ export class Heist {
     };
     if (p.climb || p.hang) return null;
     const floor = this.floor();
+    if (this.inLeaves()) {
+      // Anyone who comes too near and has not seen you, whichever way they face.
+      let prey: Guard | null = null, near: number = CONFIG.player.pullReach;
+      for (const g of this.guards) {
+        const d = Math.hypot(g.x - p.x, g.z - p.z);
+        if (g.floor || g.state === 'down' || g.state === 'chase' || g.sees || d >= near || this.map.blocked(p.x, p.z, g.x, g.z)) continue;
+        near = d;
+        prey = g;
+      }
+      if (prey) return { kind: 'pull', guard: prey };
+    }
     const guard = this.guards.find(reachable);
     if (guard) return { kind: 'takedown', guard };
     let best: Action | null = null, score = Infinity;
@@ -476,6 +519,14 @@ export class Heist {
         a.guard.takeDown();
         this.takedowns++;
         this.say('takedown', a.guard);
+        break;
+      case 'pull':
+        a.guard.takeDown();
+        a.guard.pulledTo = { x: p.x, z: p.z };
+        this.takedowns++;
+        p.busy = CONFIG.player.pullTime;
+        this.say('pull', a.guard);
+        this.makeNoise(p, CONFIG.noise.pull, 'step');
         break;
       case 'crown': p.crown = true; this.say('crown', p); this.say('grind', centre(this.map.crown)); break;
       case 'key': p.key = true; this.say('key', p); break;

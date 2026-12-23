@@ -32,6 +32,7 @@ Then open the address it prints, usually http://localhost:5173.
 | Right click | Ease the bow without shooting |
 | 1 – 5, or the wheel | Choose an arrow |
 | G | Grappling hook: climb a ledge, hang from anything else, or go down over an edge |
+| Space | Roll the way you are moving |
 | W, S, Space | While you hang: up, down, let go |
 | Tab | Hold to look at your map |
 | R | Start again at once |

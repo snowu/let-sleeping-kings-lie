@@ -47,6 +47,8 @@ export class Renderer {
   private readonly hand: Sprite;
   private readonly heldTorch: Sprite;
   private readonly heldFlame: Sprite;
+  /** Leaves at the edges of your view while you hide in them. */
+  private readonly cover: Sprite[];
   private readonly rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial());
   private torchUp = 0;
   private flash = 0;
@@ -65,7 +67,8 @@ export class Renderer {
     this.string = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.LineBasicMaterial());
     this.string.frustumCulled = false;
     this.bowArm.add(this.bow.mesh, this.string, this.nocked.mesh);
-    this.hands.add(this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
+    this.cover = [0, 1, 2, 3].map(() => this.sprite('bush', { fixed: 0 }));
+    this.hands.add(...this.cover.map((c) => c.mesh), this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -158,7 +161,7 @@ export class Renderer {
     const h = this.heist, p = h.player, cam = this.camera;
     const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha), lean = lerp(p.plean, p.lean, alpha);
     const speed = Math.hypot(p.vx, p.vz);
-    const bob = Math.sin(p.walked * (p.crouched ? 5.2 : 4.2)) * 0.018 * clamp(speed / 2, 0, 1.4);
+    const bob = Math.sin(p.walked * (p.crouched ? 5.2 : 4.2)) * 0.018 * (p.rolled < CONFIG.player.rollTime ? 0 : clamp(speed / 2, 0, 1.4));
     cam.position.set(x + Math.cos(yaw) * lean, lerp(p.py, p.y, alpha) + lerp(p.peye, p.eye, alpha) + bob - Math.abs(lean) * 0.12, z - Math.sin(yaw) * lean);
     cam.rotation.set(pitch, yaw, -lean * 0.3);
 
@@ -206,6 +209,14 @@ export class Renderer {
     this.heldFlame.mesh.scale.setScalar(0.3);
     this.heldFlame.mesh.position.set(tx - 0.02, ty + 0.34, 0.1);
     this.heldFlame.mat.uniforms.map.value = frame(0);
+
+    const half2 = this.handCamera.right, hid = h.inLeaves();
+    this.cover.forEach((c, i) => {
+      c.mesh.visible = hid;
+      c.mat.uniforms.uFixed.value = h.gem() * 0.8;
+      c.mesh.scale.setScalar(i < 2 ? 0.8 : 0.5);
+      c.mesh.position.set((i % 2 ? 1 : -1) * (half2 - (i < 2 ? 0.05 : 0.42)) + sway, (i < 2 ? -0.12 : -0.28) - dip, -0.5);
+    });
 
     this.poseBow(sway, dip);
 

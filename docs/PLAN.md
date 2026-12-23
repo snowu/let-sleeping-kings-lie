@@ -284,6 +284,13 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Hanging is safe only while you keep still.** The rope creaks to 3.5 m for every 0.8 m you move on it, and a still shape is noticed 0.4 times as fast. Measured in the chapel over 30 s, ten tries each: still in the dark, never seen; still by lantern light, 2; moving, 4 by lantern light and 3 without.
 - **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
 
+**The roll and the leaves** (asked for by the owner)
+
+- **The roll** (`Space`): 2.5 m in 0.45 s, the way you are moving. It is low, carries 4 m, and costs a quarter second to get up from, so it dodges a blow but is no faster than running. The view dips and slides; it never tumbles, because fast motion bothered the owner.
+- **Leaves:** crouched and still, you cannot be seen, however near they are. Moving shows a little. A torch or a fire arrow gives you away, and so does being watched as you go in. A guard who walks into you finds you.
+- **Pulling in:** from within the leaves, take down any guard within 2.5 m who has not seen you, whichever way they face. The body stays hidden. For the half second it takes, others can see it.
+- Brush now stands along most outdoor rounds.
+
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**

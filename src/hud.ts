@@ -14,6 +14,7 @@ export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math
 function describe(a: Action, h: Heist): string {
   switch (a.kind) {
     case 'takedown': return key('F', 'Take down');
+    case 'pull': return key('F', 'Pull them into the leaves');
     case 'crown': return key('F', 'Take the crown');
     case 'key': return key('F', 'Take the key');
     case 'prize': return key('F', 'Empty the chest');
@@ -55,7 +56,7 @@ export class Hud {
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
     $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
-    this.set('stance', p.hang ? 'hanging' : p.crouched ? 'creeping' : 'standing');
+    this.set('stance', p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.crouched ? 'creeping' : 'standing');
     this.gem.style.opacity = h.gem().toFixed(2);
     const fade = Math.max(0, 1 - (h.time - h.noise.at) / 0.7);
     this.ear.style.width = `${Math.min(1, h.noise.radius / CONFIG.noise.run) * fade * 100}%`;
@@ -125,11 +126,12 @@ export const TITLE = `<div>
     <dt><b>Shift</b></dt><dd>Run (loud)</dd>
     <dt><b>C</b></dt><dd>Creep, or stand up</dd>
     <dt><b>Q</b><b>E</b></dt><dd>Lean</dd>
-    <dt><b>F</b></dt><dd>Use, snuff, take down from behind</dd>
+    <dt><b>F</b></dt><dd>Use, snuff, take down from behind, or pull in from the leaves</dd>
     <dt><b>T</b></dt><dd>Your torch</dd>
     <dt><b>Click</b></dt><dd>Hold to draw the bow, let go to shoot. Right click eases it</dd>
     <dt><b>1 – 4</b></dt><dd>Water, moss, noise, fire. Or the mouse wheel</dd>
     <dt><b>G</b></dt><dd>Grappling hook: climb a ledge, hang from anything else, or go down over an edge</dd>
+    <dt><b>Space</b></dt><dd>Roll the way you are moving</dd>
     <dt><b>W</b><b>S</b><b>Space</b></dt><dd>While you hang: up, down, let go</dd>
     <dt><b>Tab</b></dt><dd>Hold to look at your map</dd>
     <dt><b>R</b></dt><dd>Start again, at once</dd>

@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const hud = new Hud();
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
-  const tapped = { use: false, torch: false, ease: false, hook: false, drop: false };
+  const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
   let level = LEVELS[0];
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     pitch = 0;
     crouch = false;
     left = 0;
-    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.ease = draw = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = draw = false;
     arrow = null;
     view.show(heist);
     hud.hush();
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     held.add(e.code);
     if (e.code === 'KeyF') tapped.use = true;
     if (e.code === 'KeyG') tapped.hook = true;
-    if (e.code === 'Space') tapped.drop = true;
+    if (e.code === 'Space') tapped.drop = tapped.roll = true;
     if (e.code === 'Tab') hud.plan(heist);
     if (e.code === 'KeyT') tapped.torch = true;
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
       run: held.has('ShiftLeft') || held.has('ShiftRight'),
       yaw, pitch, crouch, draw, arrow, ...tapped,
     });
-    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.ease = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = false;
     arrow = null;
     voice(heist, hud);
     if (heist.phase === 'playing') return;

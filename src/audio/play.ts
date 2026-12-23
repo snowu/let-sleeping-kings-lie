@@ -53,6 +53,8 @@ export function voice(h: Heist, hud: Hud): void {
         break;
       case 'hook': audio.play('hit', { volume: 0.5 * volume + 0.2, pan, rate: 1.5 }); break;
       case 'climb': break;
+      case 'roll': audio.play('soft_step', { volume: 0.7, rate: 0.6 }); break;
+      case 'pull': audio.play('takedown', { volume: 0.6 }); audio.play('soft_step', { volume: 0.8, rate: 0.7 }); break;
       case 'creak': audio.play('door', { volume: 0.22, rate: 1.9 }); break;
       case 'lower': audio.play('soft_step', { volume: 0.4 }); break;
       case 'fall': audio.play('blow', { volume: 0.5, rate: 1.3 }); break;

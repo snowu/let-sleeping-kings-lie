@@ -41,6 +41,9 @@ export class Guard {
   /** Metres walked, for footfalls and the bob of the sprite. */
   walked = 0;
   bodyFound = false;
+  /** Being dragged into the leaves, and then out of sight there for good. */
+  pulledTo: Vec | null = null;
+  stowed = false;
   /** Which of the level's lanterns they carry, or -1. */
   lantern = -1;
 
@@ -115,6 +118,10 @@ export class Guard {
   step(h: Heist, dt: number): void {
     this.px = this.x; this.pz = this.z; this.pyaw = this.yaw;
     if (this.state === 'down') {
+      if (this.pulledTo) {
+        const dx = this.pulledTo.x - this.x, dz = this.pulledTo.z - this.z, d = Math.hypot(dx, dz), s = 4 * dt;
+        if (d > 0.5) { this.x += (dx / d) * s; this.z += (dz / d) * s; } else { this.pulledTo = null; this.stowed = true; }
+      }
       // It goes out as they fall.
       if (this.lantern >= 0) h.light.lanterns[this.lantern].lit = false;
       if (this.asleep <= 0) return;
@@ -158,10 +165,13 @@ export class Guard {
     const p = h.player;
     const cone = this.state === 'chase' ? CONFIG.guard.chaseCone : CONFIG.guard.cone;
     let rate = 0;
+    // Leaves hide you, unless they watched you go in. Moving about in them shows a little.
+    const g = CONFIG.guard, leaves = h.inLeaves(), d = Math.hypot(p.x - this.x, p.z - this.z);
+    const watched = this.state === 'chase' && !!this.lastKnown && Math.hypot(this.lastKnown.x - p.x, this.lastKnown.z - p.z) < 3;
+    const leavesFactor = watched ? +(d < g.leavesNear) : Math.hypot(p.vx, p.vz) > 0.3 ? g.bushFactor : 0;
     const consider = (at: Vec, light: number, weight: number) => {
       // People seldom look up, or down. And leaves are for hiding in.
-      const t = tileOf(p.x, p.z), leaves = p.crouched && p.y === 0 && h.map.isBush(t.x, t.y);
-      const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? CONFIG.guard.bushFactor : 1)
+      const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? leavesFactor : 1)
         * (p.hang && p.y === p.py ? CONFIG.guard.hangFactor : 1);
       const r = noticeRate(Math.hypot(at.x - this.x, at.z - this.z, p.y - this.y), this.offAngle(at), light, p.crouched, cone) * weight * other;
       if (r > rate && !h.map.hidden(this, 1.6, { x: at.x, y: p.y, z: at.z }, p.crouched ? 0.8 : 1.4)) rate = r;
@@ -184,7 +194,7 @@ export class Guard {
       }
     }
     for (const other of h.guards) {
-      if (other.state !== 'down' || other.bodyFound || !this.canSee(h, other, h.lightAt(other.x, other.z, other.floor))) continue;
+      if (other.state !== 'down' || other.stowed || other.bodyFound || !this.canSee(h, other, h.lightAt(other.x, other.z, other.floor))) continue;
       other.bodyFound = true;
       h.emit({ type: 'body', x: other.x, z: other.z, guard: this.name });
       // Someone only asleep gets shaken awake.

@@ -13,10 +13,22 @@ export const CONFIG = {
     lean: 0.45,
     leanTime: 0.16,
     reach: 1.7,
+    /** A roll: low, quick and a little loud, then a moment to get up. No faster than running, all told. */
+    rollSpeed: 5.6,
+    rollTime: 0.45,
+    rollRise: 0.25,
+    /** From the start of one roll to the next. */
+    rollEvery: 1.1,
+    /** From within the leaves, how far you can reach to pull someone in, and how long it takes. */
+    pullReach: 2.5,
+    pullTime: 0.6,
   },
 
   noise: {
     crouch: 1,
+    roll: 4,
+    /** Dragging someone into the leaves. */
+    pull: 3,
     walk: 5,
     run: 11,
     mossFactor: 0.5,
@@ -136,7 +148,9 @@ export const CONFIG = {
     otherFloorFactor: 0.5,
     /** Hanging quite still: a shape in the rafters, easily missed. */
     hangFactor: 0.4,
-    /** Crouched among leaves. */
+    /** Someone who watched you go into the leaves still sees you there from this near. */
+    leavesNear: 4,
+    /** Moving about among leaves. Keep still, and there is nothing to see. */
     bushFactor: 0.12,
     /** How far a shout brings the others. */
     shoutRadius: 34,
