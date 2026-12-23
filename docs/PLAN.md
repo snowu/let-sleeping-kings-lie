@@ -291,9 +291,9 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - Both read the guards' own light grid, fog included, so what looks dark is still dark. `src/render/style.ts` holds the drawing, `src/render/models.ts` the models, `src/render/dress.ts` the trim on buildings.
 - **They must sit still.** Flicker is measured; neither may be much worse than the old look.
 - The layout, the light and the guard's behaviour are the same. One thing is new to bump into: the spire, on a corner of the roof. It throws no moon shadow yet.
-- Guards become tall, robed and crowned: cream and lit eyes in front, all dark red cape behind, so you can tell which way they face from any side.
+- Guards become tall and gaunt, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape, so you can tell which way they face.
 - Window panes are drawn at a set, dim brightness. They light nothing, and guards ignore them.
-- Not settled: the rings of colour could hide a small difference in light. They should be tuned to how easily guards spot you.
+- Not settled: how it runs on a real graphics card, and the lettering and title screen, which are still the old ones.
 
 **The roll and the leaves** (asked for by the owner)
 
