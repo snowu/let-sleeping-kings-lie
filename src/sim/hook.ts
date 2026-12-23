@@ -96,10 +96,15 @@ export function aim(h: Heist, yaw: number, pitch: number): Climb | null {
   if (best || !bit || d < 0.8) return best;
 
   // Anywhere else: it holds, and you hang there.
-  const hit = at(d), back = at(Math.max(0, d - 0.35)), floor = floorAt(hit.y), spot = { x: back.x, y: hit.y - 0.7, z: back.z };
+  const hit = at(d);
+  // Nothing to bite on past the edge of the map.
+  if (hit.x <= 0 || hit.z <= 0 || hit.x >= map.width * TILE || hit.z >= map.height * TILE) return null;
+  const back = at(Math.max(0, d - 0.35)), floor = floorAt(hit.y), spot = { x: back.x, y: hit.y - 0.7, z: back.z };
   map.resolve(spot, CONFIG.player.radius, true, floor);
   if (Math.hypot(spot.x - back.x, spot.z - back.z) > 0.6 || map.solidAt(spot.x, spot.z, floor)) return null;
   spot.y = clamp(spot.y, map.ground(spot.x, spot.z, hit.y), ceilingFor(map, spot.x, spot.z, floor));
+  // All of you has to get there, not only your eye.
+  if (map.hidden(p, 0.3, spot, 0.3)) return null;
   return { points: [spot], kind: 'cling', anchor: hit };
 }
 

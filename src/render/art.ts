@@ -21,8 +21,13 @@ export class Art {
     const art = new Art(), loader = new THREE.TextureLoader();
     await Promise.all(Object.entries(FILES).flatMap(([dir, names]) => names.map(async (name) => {
       const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${dir}/${name}.png`);
-      t.magFilter = t.minFilter = THREE.NearestFilter;
-      t.generateMipmaps = false;
+      // Hard pixels up close. Far off, smaller copies: without them distant bricks
+      // flicker as you move. Sprites with glowing texels must not be blended.
+      const far = dir === 'textures' || name === 'tree' || name === 'bush';
+      t.magFilter = THREE.NearestFilter;
+      t.minFilter = far ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter;
+      t.generateMipmaps = far;
+      t.anisotropy = far ? 4 : 1;
       t.colorSpace = THREE.NoColorSpace;
       art.textures.set(name, t);
     })));

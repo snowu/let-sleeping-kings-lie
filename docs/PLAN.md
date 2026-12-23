@@ -164,7 +164,7 @@ Step the sim at a fixed 60 Hz and interpolate when drawing.
 
 1. **The old lights shine through walls.** Looting Simulator's shader has no shadows, so a torch lights the next room too. Here that would make the screen lie. Fix: for each wall torch, work out which spots on a fine floor grid (about 0.25 m) it can reach, and store that as a texture. The shader and the guards both read it. Snuffing a torch only turns off its layer. Do the same for the player's torch, or cast rays against the map in the shader.
 2. **Guards have no back.** Enemy sprites are front views only, so nobody can tell which way a guard is looking. The skeleton needs back and side views, chosen by the angle between camera and facing. Mirror one side for the other. Draw placeholders and list them in `docs/art-todo.md`.
-3. **The retro wobble will be worse here.** The shader snaps vertices to a coarse grid (`uSnap`) and warps textures (`uAffine`, 0.45). That was tuned for tile steps. With free movement and leaning it may swim, so start `uAffine` near 0.1 and judge it by eye.
+3. **The distance must sit still** (asked for by the owner). The vertex snapping is gone, far textures are blended, every pixel is the mean of four, and each covers a whole number of the screen's own. Pixels that jump one way and back fell by 72% creeping in the court, 60% on the keep's roof and 51% turning. Near things keep their hard pixels.
 4. **Collision is continuous.** Move a circle against the tile grid, one axis at a time, so that you slide along walls.
 
 ### What to take from Looting Simulator
@@ -283,6 +283,8 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Three guards carry lanterns** (court, chapel, stores), which light 7 m around them, rafters included. A water arrow puts one out.
 - **Hanging is safe only while you keep still.** The rope creaks to 3.5 m for every 0.8 m you move on it, and a still shape is noticed 0.4 times as fast. Measured in the chapel over 30 s, ten tries each: still in the dark, never seen; still by lantern light, 2; moving, 4 by lantern light and 3 without.
 - **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
+
+**Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**
 

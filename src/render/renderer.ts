@@ -9,8 +9,10 @@ import type { Art } from './art';
 import { LevelMesh } from './level-mesh';
 import { PS1Material, PostPass, createLowResTarget, createShared, ps1Material } from './ps1';
 
-/** Lines of picture. Low enough to look old, high enough to read a guard across the hall. */
-const LINES = 300;
+/** About how many lines of picture. Low enough to look old, high enough to read a guard across the hall. */
+const LINES = 360;
+/** Each pixel of the picture is the mean of this many squared, so that edges do not crawl. */
+const FINE = 2;
 
 const ARROW_ART: Record<ArrowKind, string> = { water: 'proj_arrow_frost', moss: 'proj_arrow_moss', noise: 'proj_arrow_holy', fire: 'proj_arrow_fire', sleep: 'proj_arrow_shadow' };
 
@@ -69,14 +71,15 @@ export class Renderer {
   }
 
   private resize(): void {
-    const w = window.innerWidth, h = window.innerHeight, wide = Math.round((LINES * w) / h);
-    this.gl.setSize(w, h, false);
-    this.canvas.style.width = '100%';
-    this.canvas.style.height = '100%';
+    // Every pixel of the picture covers the same whole number of the screen's own.
+    // Uneven ones crawl across the view as you turn.
+    const dpr = window.devicePixelRatio || 1, each = Math.max(1, Math.round((window.innerHeight * dpr) / LINES));
+    const w = Math.ceil((window.innerWidth * dpr) / each), h = Math.ceil((window.innerHeight * dpr) / each);
+    this.gl.setSize(w * each, h * each, false);
+    this.canvas.style.width = `${(w * each) / dpr}px`;
+    this.canvas.style.height = `${(h * each) / dpr}px`;
     this.target.dispose();
-    this.target = createLowResTarget(wide, LINES);
-    // Twice as fine as the picture: at one to one, slow creeping makes the walls swim.
-    this.shared.uSnap.value.set(wide * 2, LINES * 2);
+    this.target = createLowResTarget(w * FINE, h * FINE);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.handCamera.left = -w / h / 2;
@@ -215,7 +218,7 @@ export class Renderer {
     }
     this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
     this.post.material.uniforms.uFlash.value.set(0.45, 0.02, 0.02, this.flash);
-    this.post.render(this.gl, this.target);
+    this.post.render(this.gl, this.target, FINE);
   }
 
   /** From your hand to where the hook bites. */
@@ -309,7 +312,7 @@ export class Renderer {
     }
     const stars = new THREE.Points(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)),
-      new THREE.PointsMaterial({ color: 0x8890b0, size: 1, sizeAttenuation: false }),
+      new THREE.PointsMaterial({ color: 0x8890b0, size: FINE, sizeAttenuation: false }),
     );
     stars.frustumCulled = false;
     const { x, z } = CONFIG.light.moonFrom;

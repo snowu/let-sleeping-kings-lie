@@ -315,8 +315,10 @@ export class Heist {
     if (p.y <= ground && p.vy === 0) return;
     p.vy -= CONFIG.gravity * dt;
     p.y += p.vy * dt;
-    if (p.y > this.map.ground(p.x, p.z, p.y)) return;
-    p.y = this.map.ground(p.x, p.z, p.y);
+    // Against the floor you were above, not the one you are at now: in one step of
+    // a fast fall you can pass right through the boards.
+    if (p.y > ground) return;
+    p.y = ground;
     const hard = p.vy < -4, storeys = Math.max(1, Math.round((p.vy * p.vy) / (2 * CONFIG.gravity) / STOREY));
     p.vy = 0;
     if (!hard) return;

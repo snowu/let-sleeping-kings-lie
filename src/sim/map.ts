@@ -102,7 +102,9 @@ export class VaultMap {
   }
 
   at(x: number, y: number, floor: Floor = 0): string {
-    return floor < this.floors ? this.layers[floor][y]?.[x] ?? '#' : this.sky ? '_' : '#';
+    if (floor < this.floors) return this.layers[floor][y]?.[x] ?? '#';
+    // The edge of the map is solid all the way up.
+    return this.sky && x >= 0 && y >= 0 && x < this.width && y < this.height ? '_' : '#';
   }
   /** Is there nothing over this tile on this storey? The top of a wall is something. */
   isOpen(x: number, y: number, floor: Floor = 0): boolean {

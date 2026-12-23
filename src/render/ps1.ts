@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * From snowu/looting-simulator @ ab71db6f14cdf10bffc6668a82819f97965f1bc9
- * (src/render/ps1.ts). The snapping, warp, emissive texels (alpha 250) and post
+ * (src/render/ps1.ts). The snapping is gone: it made the distance shimmer. The warp, emissive texels (alpha 250) and post
  * pass are as they were. The lights are new: they read the same baked grid as
  * the guards (src/sim/light.ts), so they stop at walls.
  *
@@ -22,7 +22,6 @@ export interface Shared {
   uAmbient: { value: THREE.Color };
   uWarm: { value: THREE.Color };
   uMoon: { value: THREE.Color };
-  uSnap: { value: THREE.Vector2 };
   uAffine: { value: number };
   /** 1 draws the light value itself, in grey: what the guards use. */
   uShowLight: { value: number };
@@ -38,14 +37,12 @@ export function createShared(): Shared {
     uAmbient: { value: new THREE.Color(0.15, 0.18, 0.28) },
     uWarm: { value: new THREE.Color(1.75, 1.3, 0.85) },
     uMoon: { value: new THREE.Color(0.8, 1.15, 1.75) },
-    uSnap: { value: new THREE.Vector2(320, 240) },
     uAffine: { value: 0.1 },
     uShowLight: { value: 0 },
   };
 }
 
 const VERT = /* glsl */ `
-  uniform vec2 uSnap;
   uniform float uSprite;
   varying vec2 vUv;
   varying vec3 vUvw;
@@ -59,12 +56,6 @@ const VERT = /* glsl */ `
     vec4 world = modelMatrix * vec4(position, 1.0);
     vec4 view = viewMatrix * world;
     vec4 clip = projectionMatrix * view;
-    if (clip.w > 0.05) {
-      vec2 hs = uSnap * 0.5;
-      vec2 ndc = clip.xy / clip.w;
-      ndc = floor(ndc * hs + 0.5) / hs;
-      clip.xy = ndc * clip.w;
-    }
     gl_Position = clip;
     float w = max(clip.w, 0.05);
     vUv = uv;
@@ -111,7 +102,8 @@ const FRAG = /* glsl */ `
 
   void main() {
     vec2 uv = mix(vUv, vUvw.xy / vUvw.z, uAffine);
-    vec4 tex = texture2D(map, uv);
+    // A little softer far off than strictly needed: distant bricks should sit still.
+    vec4 tex = texture2D(map, uv, 1.0);
     if (tex.a < 0.5) discard;
     // Only sprites may glow. The throne room's mortar would shine in a dark hall.
     float emissive = (uSprite > 0.5 && tex.a > 0.96 && tex.a < 0.99) ? 1.0 : 0.0;
@@ -234,9 +226,9 @@ export class PostPass {
     this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material));
   }
 
-  render(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): void {
+  render(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, fine = 1): void {
     this.material.uniforms.tDiffuse.value = target.texture;
-    this.material.uniforms.uRes.value.set(target.width, target.height);
+    this.material.uniforms.uRes.value.set(target.width / fine, target.height / fine);
     renderer.setRenderTarget(null);
     renderer.render(this.scene, this.camera);
   }
@@ -244,8 +236,9 @@ export class PostPass {
 
 export function createLowResTarget(w: number, h: number): THREE.WebGLRenderTarget {
   const t = new THREE.WebGLRenderTarget(w, h, {
-    magFilter: THREE.NearestFilter,
-    minFilter: THREE.NearestFilter,
+    // The post pass reads where four texels meet, which gives their mean.
+    magFilter: THREE.LinearFilter,
+    minFilter: THREE.LinearFilter,
     depthBuffer: true,
     generateMipmaps: false,
   });
