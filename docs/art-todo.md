@@ -19,9 +19,9 @@ These are placeholders, drawn by `scripts/placeholder-art.py`. The script never 
 | `icons/ic_boots` | 16 × 16 | The soft boots from the secret room |
 | `viewmodels/vm_bow` | 48 × 48 | Your bow, upright, bulging right. The game turns it to point at the crosshair and draws the string and arrow |
 
-The two art directions on trial share 20 surfaces in `public/art/style/`, 512 px or so, painted by `scripts/style-art.py`. Those that cover walls and floors must tile: `stone`, `ashlar`, `flags`, `slates`, `plaster`, `grass`, `moss`, `gravel`, `boards`, `timber`, `panel`, `ceiling`, `drape`, `brush`. Shown once each: `door`, `sealed`, `cracked`, `glass`, `rose`, `mural`.
+Shadow and mist uses 19 surfaces in `public/art/style/`, 512 px or so, painted by `scripts/style-art.py`. Those that cover walls and floors must tile: `stone`, `ashlar`, `flags`, `slates`, `plaster`, `grass`, `moss`, `gravel`, `boards`, `timber`, `ceiling`, `drape`, `brush`. Shown once each: `door`, `sealed`, `cracked`, `glass`, `rose`, `mural`.
 
-Guards, trees, brush, barrels, the torch and the bow are models with no picture: `src/render/models.ts`. So are the arches, ribs, buttresses and spire: `src/render/chapel.ts`.
+Guards, trees, brush, barrels, the torch and the bow are models with no picture: `src/render/models.ts`. So are the chapel's arches and spire (`chapel.ts`), the trim on walls (`dress.ts`) and the towers and chimneys (`landmarks.ts`).
 
 Pixels with alpha 250 glow in the dark on sprites, such as the guards' eyes. On walls and floors they do not: a glowing floor would look lit when it is not.
 

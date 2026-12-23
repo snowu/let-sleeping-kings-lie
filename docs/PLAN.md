@@ -287,13 +287,14 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 **Art direction** (asked for by the owner: look less like Looting Simulator)
 
 - The illuminated page and its chapel sample were tried and dropped: the owner wants a properly different style, not new shapes drawn the old way.
-- **On trial, side by side:** A, shadow and mist (near-black shapes against glowing fog, red kept for guards' eyes), and B, painterly (brushwork, warm light against blue shadow). Both draw at full resolution, with solid models in place of flat sprites. Start either from the title screen; `B` switches where you stand.
-- Both read the guards' own light grid, fog included, so what looks dark is still dark. `src/render/style.ts` holds the drawing, `src/render/models.ts` the models, `src/render/dress.ts` the trim on buildings.
-- **They must sit still.** Flicker is measured; neither may be much worse than the old look.
-- The layout, the light and the guard's behaviour are the same. One thing is new to bump into: the spire, on a corner of the roof. It throws no moon shadow yet.
-- Guards become tall and gaunt, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape, so you can tell which way they face.
-- Window panes are drawn at a set, dim brightness. They light nothing, and guards ignore them.
-- Not settled: how it runs on a real graphics card, and the lettering and title screen, which are still the old ones.
+- **Shadow and mist** is the look, chosen by the owner over a painterly one: near-black shapes against glowing fog, soft light, red kept for guards' eyes and danger. The whole game has it: both heists, the title, the map and the lettering.
+- It reads the guards' own light grid, fog included, so what looks dark is still dark. Near things are never quite black, so you can find your way; that faint light is the same everywhere and says nothing about how hidden you are.
+- `src/render/style.ts` holds the drawing, `models.ts` the guards and things, `dress.ts` the trim on walls and ceilings, `landmarks.ts` the towers and chimneys.
+- **Landmarks:** the keep's great tower can be seen from everywhere. Towers and chimneys are props of the level, so you bump into them. They throw no moon shadow yet, nor do they stop the hook.
+- Guards are tall and gaunt, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape.
+- **It must sit still.** Flicker is measured, and should stay near or below the old look.
+- `B` still shows the old pixel look. Take it out, with the copied art only it uses, once the owner lets it go.
+- Not settled: how it runs on a real graphics card. The estate draws about 400,000 triangles, nearly ten times the old look.
 
 **The roll and the leaves** (asked for by the owner)
 

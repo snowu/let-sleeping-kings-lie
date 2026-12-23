@@ -14,8 +14,8 @@ const FILES = {
   icons: ['ic_key', 'ic_boots', 'ic_idol', 'ic_chalice', 'ic_ring', 'ic_amulet', 'ic_candelabra', 'ic_tome', 'ic_gold', 'ic_gem'],
 };
 
-/** The painted surfaces of the art direction try-outs. */
-const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'panel', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush'];
+/** The surfaces of shadow and mist. */
+const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush'];
 
 /** Every sprite, loaded straight from public/art with hard pixels. */
 export class Art {

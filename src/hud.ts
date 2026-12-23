@@ -82,23 +82,23 @@ export class Hud {
     const { map, level } = h, s = 10, g = el.getContext('2d')!;
     el.width = map.width * s;
     el.height = map.height * s;
-    g.fillStyle = '#17140f';
+    g.fillStyle = '#0d1214';
     g.fillRect(0, 0, el.width, el.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
       const c = map.at(x, y);
-      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#8d7f63' : c === 'P' ? '#6d624c' : c === '+' || c === 'D' ? '#c08a3e' : c === 'T' || c === '"' ? '#2c4228' : c === ':' ? '#2b251b' : '#1f1b14';
+      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#6f8088' : c === 'P' ? '#4d5b62' : c === '+' || c === 'D' ? '#d8c49a' : c === 'T' || c === '"' ? '#24312f' : c === ':' ? '#1e272b' : '#141b1e';
       g.fillRect(x * s, y * s, s, s);
     }
     g.textAlign = 'center';
-    g.font = 'bold 15px ui-monospace, monospace';
-    const label = (text: string, x: number, y: number, ink = '#f3e6c4') => {
-      g.lineWidth = 4; g.strokeStyle = '#100d09'; g.fillStyle = ink;
+    g.font = '500 17px Spectral, serif';
+    const label = (text: string, x: number, y: number, ink = '#dfe6e4') => {
+      g.lineWidth = 4; g.strokeStyle = '#0a0e10'; g.fillStyle = ink;
       const half = g.measureText(text).width / 2 + 8, at = Math.min(Math.max(x * s, half), el.width - half);
       g.strokeText(text, at, y * s); g.fillText(text, at, y * s);
     };
     if (level.id === 'estate') for (const b of BUILDINGS) if (b.name) label(b.name, (b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1) / 2 + (b.name === 'The keep' ? 3 : 1));
-    label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#ffd24a');
-    level.exits.forEach((e, i) => { if (i !== 2) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#9fd0ff'); });
+    label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#e8563f');
+    level.exits.forEach((e, i) => { if (i !== 2) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#a9c2cc'); });
   }
 
   hush(): void { $('says').replaceChildren(); }
@@ -113,33 +113,22 @@ export function card(html: string, kind = ''): void {
 
 /** One button for each handcrafted heist. */
 function heists(): string {
-  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}<button data-level="mist"><strong>Art A: shadow and mist</strong>The estate, starting by the chapel. Press B to switch style.</button><button data-level="paint"><strong>Art B: painterly</strong>The same place, painted. Press B to switch style.</button></div>`;
+  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
 }
 
-export const TITLE = `<div>
-  <h1>Let Sleeping Kings Lie</h1>
-  <p>Find the crown, take it, and get out. There are more ways in than doors. Look up.</p>
-  <p>If a place looks dark to you, it is dark to the guards.</p>
-  ${heists()}
-  <dl class="keys">
-    <dt><b>W A S D</b></dt><dd>Move</dd>
-    <dt><b>Shift</b></dt><dd>Run (loud)</dd>
-    <dt><b>C</b></dt><dd>Creep, or stand up</dd>
-    <dt><b>Q</b><b>E</b></dt><dd>Lean</dd>
-    <dt><b>F</b></dt><dd>Use, snuff, take down from behind, or pull in from the leaves</dd>
-    <dt><b>T</b></dt><dd>Your torch</dd>
-    <dt><b>Click</b></dt><dd>Hold to draw the bow, let go to shoot. Right click eases it</dd>
-    <dt><b>1 – 4</b></dt><dd>Water, moss, noise, fire. Or the mouse wheel</dd>
-    <dt><b>G</b></dt><dd>Grappling hook: climb a ledge, hang from anything else, or go down over an edge</dd>
-    <dt><b>Space</b></dt><dd>Roll the way you are moving</dd>
-    <dt><b>W</b><b>S</b><b>Space</b></dt><dd>While you hang: up, down, let go</dd>
-    <dt><b>Tab</b></dt><dd>Hold to look at your map</dd>
-    <dt><b>R</b></dt><dd>Start again, at once</dd>
-    <dt><b>M</b></dt><dd>Sound on or off</dd>
-  </dl>
-</div>`;
+const KEYS = `<dl class="keys">${[
+  ['W A S D', 'Move'], ['Shift', 'Run (loud)'], ['C', 'Creep, or stand up'], ['Q E', 'Lean'], ['Space', 'Roll. While you hang: let go'],
+  ['F', 'Use, snuff, take down from behind'], ['Click', 'Hold to draw the bow. Right click eases it'], ['1 – 4', 'Water, moss, noise, fire'],
+  ['G', 'Grappling hook: up, over, or hang'], ['T', 'Your torch'], ['Tab', 'Hold to see your map'], ['R', 'Start again'], ['M', 'Sound on or off'],
+].map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 
-export const PAUSED = `<div><h1>Paused</h1><p class="go">Click to go on</p><p>Or start another heist:</p>${heists()}</div>`;
+export const TITLE = `<div>
+  <h1>Let Sleeping<br>Kings Lie</h1>
+  <p>Find the crown, take it, and get out.<br>Where it looks dark to you, it is dark to the guards.</p>
+  ${heists()}
+</div>${KEYS}`;
+
+export const PAUSED = `<div><h1>Paused</h1><p class="go">Click to go on</p><p>Or start another heist:</p>${heists()}</div>${KEYS}`;
 export const CAUGHT = '<div><h1>Caught</h1><p><b>R</b>Try again</p></div>';
 
 export function result(h: Heist): string {

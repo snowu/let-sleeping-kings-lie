@@ -1,3 +1,6 @@
+import '@fontsource/grenze-gotisch/latin-400.css';
+import '@fontsource/spectral/latin-400.css';
+import '@fontsource/spectral/latin-500.css';
 import './style.css';
 import { audio } from './audio/sfx';
 import { voice } from './audio/play';
@@ -13,8 +16,8 @@ import { clamp, wrap } from './sim/math';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const SENSITIVITY = 0.0022;
-/** On the lane, looking up at the chapel's spire. */
-const CHAPEL_START = { x: 42, z: 39, px: 42, pz: 39, yaw: 0.75 };
+/** Behind the title: the lane by the keep, and someone standing in it. */
+const TITLE_VIEW = { x: 43, z: 66, px: 43, pz: 66 };
 
 async function main(): Promise<void> {
   const hud = new Hud();
@@ -22,8 +25,8 @@ async function main(): Promise<void> {
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
   let level = LEVELS[0];
-  /** An art direction on trial, and where to start looking at it. */
-  let style: Style = 'old', sample = false;
+  /** `B` still shows the old look, until the owner lets it go. */
+  let style: Style = 'mist', begun = false;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
@@ -33,7 +36,6 @@ async function main(): Promise<void> {
   /** A fresh attempt, with no loading and no questions. */
   const restart = () => {
     heist = new Heist(level.make());
-    if (sample) Object.assign(heist.player, CHAPEL_START);
     yaw = heist.player.yaw;
     pitch = 0;
     crouch = false;
@@ -46,9 +48,8 @@ async function main(): Promise<void> {
   };
 
   const choose = (id: string) => {
-    sample = id === 'mist' || id === 'paint';
-    style = sample ? (id as Style) : 'old';
-    level = LEVELS.find((l) => l.id === (sample ? 'estate' : id))!;
+    begun = true;
+    level = LEVELS.find((l) => l.id === id)!;
     restart();
   };
 
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
       const chosen = (e.target as HTMLElement).closest<HTMLElement>('[data-level]')?.dataset.level;
       if (chosen) choose(chosen);
+      else if (!begun) choose(LEVELS[0].id);
       else if (heist.phase !== 'playing') restart();
     } else if (e.button === 0) draw = true;
     else if (e.button === 2) tapped.ease = true;
@@ -109,7 +111,7 @@ async function main(): Promise<void> {
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
-    if (e.code === 'KeyB' && sample) view.show(heist, style = style === 'mist' ? 'paint' : style === 'paint' ? 'old' : 'mist');
+    if (e.code === 'KeyB') view.show(heist, style = style === 'mist' ? 'old' : 'mist');
     if (e.code === 'KeyM') audio.toggleMute();
   });
   window.addEventListener('keyup', (e) => {
@@ -134,16 +136,20 @@ async function main(): Promise<void> {
     card(heist.phase === 'won' ? result(heist) : CAUGHT, heist.phase === 'won' ? 'light' : 'light bad');
   };
 
-  // The preview page opens the game straight into one of the styles.
-  const asked = location.hash.slice(1);
-  if (asked === 'mist' || asked === 'paint') choose(asked); else restart();
-  card(TITLE);
+  level = LEVELS.find((l) => l.id === 'estate')!;
+  restart();
+  Object.assign(heist!.player, TITLE_VIEW);
+  Object.assign(heist!.guards.find((g) => g.name === 'lane')!, { x: 41.7, px: 41.7, z: 59, pz: 59, yaw: 2.9, pyaw: 2.9 });
+  yaw = 0.32;
+  pitch = 0.13;
+  card(TITLE, 'title');
   if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - last) / 1000);
+    // The first frame can be stamped before the clock was read: time must never run backwards.
+    const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
     if (playing && heist.phase === 'playing') {
       left += dt;

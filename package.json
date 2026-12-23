@@ -14,6 +14,8 @@
     "three": "^0.185.1"
   },
   "devDependencies": {
+    "@fontsource/grenze-gotisch": "^5.3.1",
+    "@fontsource/spectral": "^5.3.1",
     "@types/three": "^0.185.0",
     "typescript": "^6.0.3",
     "vite": "^8.1.0",

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { LIGHT_GLSL, Shared } from './ps1';
 
-/** The art directions on trial. `old` is the pixel look the game still ships with. */
-export type Style = 'old' | 'mist' | 'paint';
+/** Shadow and mist is how the game looks. `old` is the pixel look it had, kept to compare with until the owner lets it go. */
+export type Style = 'old' | 'mist';
 
 /** Which painted surface stands in for each of the old pictures, and how many metres one covers. 0: it keeps its own place. */
 const SURFACES: Record<string, [string, number]> = {
-  wall_crypt: ['stone', 3], wall_crypt_b: ['stone', 3], wall_throne: ['panel', 0], floor_throne: ['flags', 4], ceil_throne: ['boards', 3],
+  wall_crypt: ['stone', 3], wall_crypt_b: ['stone', 3], wall_throne: ['ashlar', 3], floor_throne: ['flags', 4], ceil_throne: ['boards', 3],
   floor_crypt: ['flags', 4], ceil_crypt: ['stone', 4], floor_cave_moss: ['moss', 3], floor_cave: ['grass', 4], floor_mine: ['gravel', 3], floor_boards: ['boards', 2.5],
   door_wood: ['door', 0], door_locked: ['door', 0], wall_mine: ['timber', 0], wall_mine_set: ['timber', 0], wall_emberworks: ['slates', 3], lead: ['slates', 3],
   wall_catacombs: ['plaster', 5], wall_crypt_cracked: ['cracked', 0], wall_crypt_sealed: ['sealed', 0], wall_throne_split: ['sealed', 0], sealed: ['sealed', 0],
@@ -36,12 +36,10 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   uniform sampler2D map;
-  uniform sampler2D uBrush;
   uniform float uModel;
   uniform float uMetres;
   uniform float uPane;
   uniform float uFixed;
-  uniform float uMist;
   uniform float uShowLight;
   varying vec3 vWorld;
   varying vec3 vNormalW;
@@ -75,27 +73,16 @@ const FRAG = /* glsl */ `
     vec3 view = normalize(cameraPosition - vWorld);
     float rim = pow(1.0 - max(dot(normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0), view), 0.0), 3.0);
 
-    vec3 c;
-    if (uMist > 0.5) {
-      // Shadow and mist: things are nearly black. What you see of them is the light on their edges.
-      float paint = 0.45 + 0.8 * lum;
-      vec3 amber = vec3(0.96, 0.8, 0.58), steel = vec3(0.4, 0.5, 0.56);
-      vec3 light = mix(amber, steel, moon) * L * (0.32 + 0.4 * max(facing, 0.0));
-      c = paint * (vec3(0.018, 0.023, 0.03) + light * (uModel > 0.5 ? 0.16 : 0.62));
-      if (uModel > 0.5) c += rim * mix(amber, steel, moon) * L * 0.4;
-      if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
-    } else {
-      // Painterly: warm light, cool shadow, and brushwork where one meets the other.
-      float stroke = texture2D(uBrush, flat2 / 2.6).r - 0.5, wide = texture2D(uBrush, flat2 / 9.0 + 0.3).r - 0.5;
-      float s = clamp(L * (0.62 + 0.5 * facing) * (1.0 + stroke * 0.7 + wide * 0.3), 0.0, 1.0);
-      vec3 shadow = vec3(0.105, 0.13, 0.215), mid = mix(vec3(0.72, 0.36, 0.24), vec3(0.28, 0.44, 0.6), moon), high = mix(vec3(1.3, 0.98, 0.62), vec3(0.62, 0.86, 1.02), moon);
-      vec3 light = s < 0.35 ? mix(shadow, mid, s / 0.35) : mix(mid, high, (s - 0.35) / 0.65);
-      vec3 own = tex.rgb * (1.0 + wide * 0.4);
-      c = own * light * 1.45;
-      // The turned edge of a shape catches a little of the sky.
-      if (uModel > 0.5) c += rim * (mix(vec3(0.9, 0.55, 0.3), vec3(0.35, 0.55, 0.75), moon) * L * 0.5 + vec3(0.03, 0.045, 0.075));
-      if (uPane > 0.5) c = tex.rgb * vec3(0.3, 0.36, 0.5);
-    }
+    // Things are nearly black. What you see of them is the light on their edges.
+    float paint = 0.45 + 0.8 * lum, off = length(cameraPosition - vWorld);
+    vec3 amber = vec3(0.96, 0.8, 0.58), steel = vec3(0.4, 0.5, 0.56);
+    vec3 light = mix(amber, steel, moon) * L * (0.32 + 0.4 * max(facing, 0.0));
+    // Your eyes get used to the dark: what is near is never quite black. It says nothing
+    // about how well you are hidden, so it is cold, faint, and the same everywhere.
+    vec3 eyes = vec3(0.09, 0.117, 0.138) * exp(-off / 11.0) * (0.75 + 0.35 * n.y + 0.2 * a.x);
+    vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uModel > 0.5 ? 0.16 : 0.62));
+    if (uModel > 0.5) c += rim * mix(amber, steel, moon) * L * 0.4;
+    if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
     if (glow) c = tex.rgb * 1.15;
     gl_FragColor = vec4(c, 1.0);
   }
@@ -120,7 +107,6 @@ const FLAME = /* glsl */ `
 `;
 
 export class Stylist {
-  readonly uMist = { value: 0 };
   readonly uTime = { value: 0 };
   constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) {}
 
@@ -136,7 +122,7 @@ export class Stylist {
   private make(map: THREE.Texture, o: { metres?: number; pane?: boolean; model?: boolean; fixed?: number }): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
-        ...this.shared, uMist: this.uMist, map: { value: map }, uBrush: { value: this.get('style/brush') },
+        ...this.shared, map: { value: map },
         uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uFixed: { value: o.fixed ?? -1 },
       },
       vertexShader: VERT, fragmentShader: FRAG, side: o.model ? THREE.DoubleSide : THREE.FrontSide,
@@ -154,27 +140,19 @@ export class Stylist {
   /** The night: brighter low down, so that roofs and trees stand out against it. */
   sky(moonAt: THREE.Vector3): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uMist: this.uMist, uMoonAt: { value: moonAt.clone().normalize() }, uBrush: { value: this.get('style/brush') } },
+      uniforms: { uMoonAt: { value: moonAt.clone().normalize() }, uBrush: { value: this.get('style/brush') } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
-        uniform float uMist; uniform vec3 uMoonAt; uniform sampler2D uBrush; varying vec3 vDir;
+        uniform vec3 uMoonAt; uniform sampler2D uBrush; varying vec3 vDir;
         void main() {
           vec3 d = normalize(vDir);
           float up = max(d.y, 0.0), m = dot(d, uMoonAt), disc = smoothstep(0.99845, 0.9988, m);
           vec2 q = d.xz / (up + 0.22);
           float cloud = texture2D(uBrush, q * 0.11).r * 0.65 + texture2D(uBrush, q * 0.29 + 0.4).r * 0.35;
-          vec3 c;
-          if (uMist > 0.5) {
-            c = mix(vec3(0.36, 0.42, 0.44), vec3(0.06, 0.075, 0.088), smoothstep(-0.02, 0.55, up));
-            c += vec3(0.5, 0.56, 0.58) * (pow(max(m, 0.0), 26.0) * 0.32 + pow(max(m, 0.0), 220.0) * 0.4);
-            c *= 0.82 + 0.4 * smoothstep(0.3, 0.7, cloud);
-            c = mix(c, vec3(0.86, 0.89, 0.87), disc);
-          } else {
-            c = mix(vec3(0.235, 0.3, 0.38), vec3(0.055, 0.075, 0.17), smoothstep(0.0, 0.6, up));
-            c = mix(c, vec3(0.34, 0.34, 0.43), smoothstep(0.47, 0.68, cloud) * (0.75 - up * 0.5));
-            c += vec3(0.5, 0.46, 0.34) * pow(max(m, 0.0), 40.0) * 0.5;
-            c = mix(c, vec3(0.98, 0.93, 0.76) * (0.85 + 0.3 * texture2D(uBrush, d.xy * 3.0).r), disc);
-          }
+          vec3 c = mix(vec3(0.36, 0.42, 0.44), vec3(0.06, 0.075, 0.088), smoothstep(-0.02, 0.55, up));
+          c += vec3(0.5, 0.56, 0.58) * (pow(max(m, 0.0), 26.0) * 0.32 + pow(max(m, 0.0), 220.0) * 0.4);
+          c *= 0.82 + 0.4 * smoothstep(0.3, 0.7, cloud);
+          c = mix(c, vec3(0.86, 0.89, 0.87), disc);
           gl_FragColor = vec4(c, 1.0);
         }`,
       side: THREE.BackSide, depthWrite: false,
@@ -184,13 +162,12 @@ export class Stylist {
   /** The far towers, sunk in the haze at their feet. */
   far(): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uMist: this.uMist },
-      vertexShader: 'varying float vY; varying float vN; void main() { vY = position.y; vN = normal.x * 0.6 + normal.z * 0.4; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
-        uniform float uMist; varying float vY; varying float vN;
+        varying float vY;
         void main() {
           float t = smoothstep(2.0, 48.0, vY);
-          vec3 c = uMist > 0.5 ? mix(vec3(0.33, 0.385, 0.405), vec3(0.12, 0.145, 0.16), t) : mix(vec3(0.21, 0.27, 0.35), vec3(0.085, 0.11, 0.19), t) * (1.0 + 0.3 * vN);
+          vec3 c = mix(vec3(0.33, 0.385, 0.405), vec3(0.12, 0.145, 0.16), t);
           gl_FragColor = vec4(c, 1.0);
         }`,
       side: THREE.DoubleSide,
@@ -209,7 +186,6 @@ const AIR = /* glsl */ `
   uniform sampler2D tDepth;
   uniform mat4 uBack;
   uniform vec3 uEye;
-  uniform float uMist;
   uniform float uOpen;
   uniform float uTime;
   varying vec2 vUv;
@@ -223,7 +199,7 @@ const AIR = /* glsl */ `
     float through = 1.0, last = 0.0;
     // Offset by a fixed pattern, so that the steps never show as bands or crawl.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float thick = uMist > 0.5 ? 0.085 : 0.016;
+    float thick = 0.085;
     for (int i = 0; i < 36; i++) {
       float t = pow((float(i) + jitter) / 36.0, 1.6) * len, dt = pow((float(i) + 1.0) / 36.0, 1.6) * len - last;
       last += dt;
@@ -232,13 +208,11 @@ const AIR = /* glsl */ `
       bool inside = p.x > 0.0 && p.z > 0.0 && p.x < uGrid.x && p.z < uGrid.y;
       vec2 lit = grid(clamp(p.xz, vec2(0.3), uGrid - 0.3), inside ? floor((max(p.y, 0.0) + 0.05) / 3.0) : uFloors - 1.0);
       // Your own torch lights the air less than it should, or you would see nothing else.
-      lit.r += (uMist > 0.5 ? 0.16 : 0.5) * falloff(length(vec2(length(uHand.xy - p.xz), max(0.0, max(uHandY - p.y, p.y - uHandY - 2.4)))), uHand.z) * uHand.w;
+      lit.r += 0.16 * falloff(length(vec2(length(uHand.xy - p.xz), max(0.0, max(uHandY - p.y, p.y - uHandY - 2.4)))), uHand.z) * uHand.w;
       float roll = 0.75 + 0.35 * sin(p.x * 0.31 + uTime * 0.11) * sin(p.z * 0.27 - uTime * 0.08) + 0.2 * sin(p.x * 0.13 - p.z * 0.17 + uTime * 0.05);
       float low = exp(-max(p.y - 0.4, 0.0) * 0.2), dens = thick * low * roll;
       float warm = max(lit.r - lit.g, 0.0);
-      vec3 glow = uMist > 0.5
-        ? vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + vec3(1.0, 0.8, 0.55) * (1.0 - exp(-warm * 1.1)) * 2.1 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7
-        : vec3(0.02, 0.028, 0.05) + uOpen * vec3(0.05, 0.075, 0.12) + vec3(1.25, 0.72, 0.36) * warm * 1.3 + vec3(0.3, 0.46, 0.64) * lit.g;
+      vec3 glow = vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + vec3(1.0, 0.8, 0.55) * (1.0 - exp(-warm * 1.2)) * 1.75 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7;
       float keep = exp(-dens * dt);
       sum += through * (1.0 - keep) * glow;
       through *= keep;
@@ -255,10 +229,11 @@ const MERGE = /* glsl */ `
   float away(vec2 uv) { return 0.1 / max(1.0 - texture2D(tDepth, uv).x, 1e-5); }
   void main() {
     vec2 at = vUv / uHalf - 0.5, base = floor(at), f = at - base;
+    // Four across: that is what it takes to hide the pattern the steps are offset by.
     float here = away(vUv), sum = 0.0;
     vec4 air = vec4(0.0);
-    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-      vec2 o = vec2(float(i), float(j)), uv = (base + o + 0.5) * uHalf, k = mix(1.0 - f, f, o);
+    for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) {
+      vec2 o = vec2(float(i), float(j)), uv = (base + o + 0.5) * uHalf, k = max(1.0 - abs(o - f) * 0.45, 0.0);
       float w = (k.x * k.y + 0.02) / (0.02 + abs(away(uv) - here) / here);
       air += texture2D(tAir, uv) * w; sum += w;
     }
@@ -276,27 +251,13 @@ const BLUR = /* glsl */ `
 `;
 
 const FINAL = /* glsl */ `
-  uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec2 uPx; uniform float uMist; uniform vec4 uFlash; varying vec2 vUv;
-  // Kuwahara: each spot leans to the calmest patch beside it, as a loaded brush would. It leans
-  // rather than picks, because picking flips from one frame to the next.
-  vec3 brushed(vec2 uv) {
-    vec3 sum = vec3(0.0); float all = 0.0;
-    for (int q = 0; q < 4; q++) {
-      vec2 way = vec2(q == 0 || q == 3 ? -1.0 : 1.0, q < 2 ? -1.0 : 1.0);
-      vec3 m = vec3(0.0), s = vec3(0.0);
-      for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 c = texture2D(tMap, uv + way * vec2(float(i), float(j)) * uPx).rgb; m += c; s += c * c; }
-      m /= 16.0; s = abs(s / 16.0 - m * m);
-      float w = 0.004 / (0.004 + s.r + s.g + s.b);
-      w *= w; sum += m * w; all += w;
-    }
-    return sum / all;
-  }
+  uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec4 uFlash; varying vec2 vUv;
   void main() {
-    vec3 c = uMist > 0.5 ? texture2D(tMap, vUv).rgb : brushed(vUv);
-    c += texture2D(tBloom, vUv).rgb * (uMist > 0.5 ? 0.85 : 0.5);
+    vec3 c = texture2D(tMap, vUv).rgb;
+    c += texture2D(tBloom, vUv).rgb * 0.85;
     c = c / (1.0 + max(c - 0.75, 0.0) * 0.6);
     vec2 q = vUv - 0.5;
-    c *= 1.0 - dot(q, q) * (uMist > 0.5 ? 0.85 : 0.45);
+    c *= 1.0 - dot(q, q) * 0.85;
     c = mix(c, uFlash.rgb, uFlash.a);
     // Just enough grain to keep dark gradients from banding.
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
@@ -324,10 +285,10 @@ export class Finish {
     this.soft = [target(w / 4, h / 4, half), target(w / 4, h / 4, half)];
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ vertexShader: PASS_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
     this.mats = {
-      air: mat(AIR, { ...shared, uMist: stylist.uMist, uTime: stylist.uTime, tDepth: { value: this.scene.depthTexture }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uOpen: { value: 0 } }),
+      air: mat(AIR, { ...shared, uTime: stylist.uTime, tDepth: { value: this.scene.depthTexture }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uOpen: { value: 0 } }),
       merge: mat(MERGE, { tScene: { value: this.scene.texture }, tAir: { value: this.air.texture }, tDepth: { value: this.scene.depthTexture }, uHalf: { value: new THREE.Vector2(1 / this.air.width, 1 / this.air.height) } }),
       blur: mat(BLUR, { tMap: { value: null }, uStep: { value: new THREE.Vector2() }, uFloor: { value: 0 } }),
-      final: mat(FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uPx: { value: new THREE.Vector2(1.15 / w, 1.15 / h) }, uMist: stylist.uMist, uFlash: { value: new THREE.Vector4() } }),
+      final: mat(FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uFlash: { value: new THREE.Vector4() } }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.air);
     this.stage.add(this.quad);

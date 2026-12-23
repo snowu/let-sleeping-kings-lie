@@ -46,6 +46,17 @@ export function estate(): Level {
   stand('urn', 1, -1, k(20, 1), { x: 18, y: 5 }, { x: 57, y: 4 }, { x: 65, y: 4 });
   stand('urn', 1, 1, k(6, 11), { x: 18, y: 14 }, { x: 65, y: 12 });
   stand('urn', -1, -1, k(17, 1));
+  // What stands on the roofs. You bump into all of it, but for the posts of the watch roofs.
+  const roof = (kind: string, y: number, half: number, ...at: [number, number][]) => { for (const [x, z] of at) map.props.push({ kind, x, y, z, half }); };
+  roof('spire', 6, 0.85, [39, 31]);
+  roof('turret', 6, 1.05, [49, 37], [95, 37], [49, 61], [95, 61], [63, 89], [81, 89]);
+  roof('tower', 6, 1.5, [89, 43]);
+  roof('stair', 6, 1.05, [133, 7], [101, 27]);
+  roof('cupola', 6, 1.2, [115, 13], [121, 89]);
+  roof('stack', 6, 0.9, [109, 37], [115, 51]);
+  roof('chimney', 6, 0.55, [127, 21]);
+  roof('chimney', 3, 0.55, [23, 43], [13, 61], [129, 71], [19, 75], [15, 89], [35, 93]);
+  roof('watch', 6, 0, [5, 5], [139, 5], [5, 97], [139, 97]);
   const find = (at: Tile, floor: Floor, kind: Find['kind'], name: string, art: string, more: Partial<Find> = {}): Find =>
     ({ ...centre(at), y: floor * STOREY, kind, name, art, taken: false, ...more });
   const keepTorch = (x: number, y: number, nx: number, nz: number, floor = 0) => hang(KEEP.x + x, KEEP.y + y, nx, nz, floor);

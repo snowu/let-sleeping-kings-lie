@@ -209,9 +209,9 @@ export function bush(kind: number): THREE.BufferGeometry {
   });
 }
 
-/** A bent old tree. In the mist it is nearly bare; painted, it is in leaf. */
-export function tree(kind: number, leafy: boolean): THREE.BufferGeometry {
-  return made(`tree${kind}${leafy}`, (s) => {
+/** A bent old tree, nearly bare. */
+export function tree(kind: number): THREE.BufferGeometry {
+  return made(`tree${kind}`, (s) => {
     const rng = new Rng(90 + kind);
     const grow = (from: P3, dir: P3, len: number, r: number, left: number) => {
       const line: P3[] = [from], radii = [r];
@@ -226,7 +226,7 @@ export function tree(kind: number, leafy: boolean): THREE.BufferGeometry {
         radii.push(r * (1 - (i / 4) * (left ? 0.38 : 0.95)));
       }
       s.tube(line, radii, 'bark', left > 2 ? 9 : 5);
-      if (left <= 1) for (let i = 0; i < (leafy ? 9 : 2); i++) { const q = line[1 + Math.floor(rng.next() * 4)]; leaf(s, [q[0] + (rng.next() - 0.5) * 0.4, q[1] + (rng.next() - 0.5) * 0.3, q[2] + (rng.next() - 0.5) * 0.4], [rng.next() - 0.5, rng.next() * 0.7 - 0.2, rng.next() - 0.5], leafy ? 0.5 + rng.next() * 0.35 : 0.22, GREENS[Math.floor(rng.next() * 2.99)], rng); }
+      if (left <= 1) for (let i = 0; i < 2; i++) { const q = line[1 + Math.floor(rng.next() * 4)]; leaf(s, [q[0] + (rng.next() - 0.5) * 0.4, q[1] + (rng.next() - 0.5) * 0.3, q[2] + (rng.next() - 0.5) * 0.4], [rng.next() - 0.5, rng.next() * 0.7 - 0.2, rng.next() - 0.5], 0.22, GREENS[Math.floor(rng.next() * 2.99)], rng); }
       if (!left) return;
       for (let i = 0, n = left > 3 ? 4 : 3; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rng.next() * 1.2, wide = 0.55 + rng.next() * 0.5;

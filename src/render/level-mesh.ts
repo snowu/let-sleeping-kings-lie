@@ -5,6 +5,7 @@ import { DOOR_HALF, Door, PILLAR_HALF, floorAt, ROOM, STOREY, Secret, TILE, Zone
 import { approach } from '../sim/math';
 import { buildChapel } from './chapel';
 import { dress } from './dress';
+import { buildLandmarks } from './landmarks';
 
 /** Makes the surface for a picture, in whichever way the game is being drawn. */
 export type Paint = (tex: string) => THREE.Material;
@@ -140,7 +141,7 @@ export class LevelMesh {
     }
     for (const { tex, b } of builders.values()) this.root.add(new THREE.Mesh(b.build(), paint(tex)));
 
-    if (styled) this.root.add(new THREE.Mesh(dress(heist), paint('palette')));
+    if (styled) this.root.add(new THREE.Mesh(dress(heist), paint('palette')), new THREE.Mesh(buildLandmarks(map.props), paint('palette')));
     if (styled === 'estate') this.root.add(buildChapel(paint));
 
     const leaf = new THREE.BoxGeometry(TILE - 0.04, DOOR_H, DOOR_HALF * 2);

@@ -1,20 +1,20 @@
 import * as THREE from 'three';
-import { PILLAR_HALF, Prop } from '../sim/map';
+import { PILLAR_HALF } from '../sim/map';
 import type { Paint } from './level-mesh';
 import { P3, Solid } from './solid';
 
-/** The spire's foot, on the corner of the roof. You bump into it. */
-export const SPIRE: Prop = { kind: 'spire', x: 39, y: 6, z: 31, half: 0.85 };
+/** The spire's foot, on the corner of the roof: a prop of the level, so you bump into it. */
+const SPIRE = { x: 39, z: 31 };
 
 /** One face of a wall: `o` on the ground, `t` along it, `n` out of it. */
-interface Face { o: [number, number]; t: [number, number]; n: [number, number] }
-const at = (f: Face, s: number, y: number, d: number): P3 => [f.o[0] + f.t[0] * s + f.n[0] * d, y, f.o[1] + f.t[1] * s + f.n[1] * d];
+export interface Face { o: [number, number]; t: [number, number]; n: [number, number] }
+export const at = (f: Face, s: number, y: number, d: number): P3 => [f.o[0] + f.t[0] * s + f.n[0] * d, y, f.o[1] + f.t[1] * s + f.n[1] * d];
 // `s` is the x or z of the world, so windows are given by where they stand.
 const OUT = { n: { o: [0, 8], t: [1, 0], n: [0, -1] }, s: { o: [0, 32], t: [1, 0], n: [0, 1] }, w: { o: [12, 0], t: [0, 1], n: [-1, 0] }, e: { o: [40, 0], t: [0, 1], n: [1, 0] } } satisfies Record<string, Face>;
 const IN = { n: { o: [0, 10], t: [1, 0], n: [0, 1] }, s: { o: [0, 30], t: [1, 0], n: [0, -1] }, w: { o: [14, 0], t: [0, 1], n: [1, 0] }, e: { o: [38, 0], t: [0, 1], n: [-1, 0] } } satisfies Record<string, Face>;
 
 /** A pointed arch `w` wide, from its left foot over the point to its right foot. */
-function pointed(w: number, y0: number, spring: number, steps = 6): [number, number][] {
+export function pointed(w: number, y0: number, spring: number, steps = 6): [number, number][] {
   const left: [number, number][] = [[-w / 2, y0]];
   for (let i = 0; i <= steps; i++) { const a = (Math.PI / 3) * (i / steps); left.push([w / 2 - Math.cos(a) * w, spring + Math.sin(a) * w]); }
   return [...left, ...left.slice(0, -1).reverse().map(([s, y]): [number, number] => [-s, y])];

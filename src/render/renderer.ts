@@ -6,7 +6,7 @@ import type { Heist } from '../sim/heist';
 import { centre, floorAt } from '../sim/map';
 import { Rng, approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from '../sim/math';
 import type { Art } from './art';
-import { SPIRE } from './chapel';
+import { isLandmark } from './landmarks';
 import { LevelMesh, Paint } from './level-mesh';
 import { Warden, bush, model, skyline, tree } from './models';
 import { Finish, Style, Stylist } from './style';
@@ -148,17 +148,14 @@ export class Renderer {
   }
 
   /** Points the renderer at a new attempt. */
-  show(heist: Heist, style: Style = 'old'): void {
+  show(heist: Heist, style: Style = 'mist'): void {
     if (style !== this.style) {
       this.style = style;
-      this.stylist.uMist.value = +(style === 'mist');
       this.flames = [];
       this.resize();
       this.restyleHands();
     }
-    const styled = style !== 'old', { props } = heist.map, spire = props.indexOf(SPIRE);
-    // What you see is what you bump into.
-    if (styled && heist.level.id === 'estate') { if (spire < 0) props.push(SPIRE); } else if (spire >= 0) props.splice(spire, 1);
+    const styled = style !== 'old';
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.style) (o.material as THREE.Material).dispose(); });
     this.level?.dispose();
     for (const s of [...this.guards.flatMap((g) => (g.lantern ? [g.sprite, g.lantern] : [g.sprite])), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
@@ -198,7 +195,7 @@ export class Renderer {
       this.still.push({ sprite: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
       return { torch, sprite: add('flame_0', t.x + t.nx * 0.04, t.y + 1.36, t.z + t.nz * 0.04, 0.5, { fixed: 1 }) };
     });
-    for (const p of heist.map.props) if (p.kind !== 'pedestal' && p !== SPIRE) this.still.push({ sprite: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
+    for (const p of heist.map.props) if (p.kind !== 'pedestal' && !isLandmark(p.kind)) this.still.push({ sprite: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     this.still.push(
       { sprite: add('crown', crown.x, 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
@@ -220,7 +217,7 @@ export class Renderer {
         m.rotation.y = ((x * 7 + y * 3) % 4) * (Math.PI / 2);
         this.brush.push({ mesh: m, x, y });
       }
-      heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(tree(i % 3, style === 'paint'), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; });
+      heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(tree(i % 3), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; });
     } else {
     for (let y = 0; y < heist.map.height; y++) for (let tx = 0; tx < heist.map.width; tx++) {
       if (!heist.map.isBush(tx, y)) continue;

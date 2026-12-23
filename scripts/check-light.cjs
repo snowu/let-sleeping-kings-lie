@@ -24,10 +24,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['estate: under the trees', 27, 14.5, 0, { level: 'estate' }],
   ['estate: by the gate', 36, 42, 180, { level: 'estate' }],
   ['estate: chapel, by lantern', 11, 10, -90, { level: 'estate' }],
-  ['shadow and mist: nave', 11, 10, -90, { level: 'mist' }],
-  ['shadow and mist: outside', 21, 18, 40, { level: 'mist' }],
-  ['painterly: nave', 11, 10, -90, { level: 'paint' }],
-  ['painterly: outside', 21, 18, 40, { level: 'paint' }],
+  ['estate: chapel nave', 11, 10, -90, { level: 'estate' }],
+  ['estate: chapel, outside', 21, 18, 40, { level: 'estate' }],
   ['estate: ruined hall', 35, 39.4, -80, { level: 'estate' }],
   ['estate: barracks roof', 14, 27, 45, { level: 'estate', up: true }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
@@ -38,9 +36,10 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   const page = await browser.newPage({ viewport: { width: 1120, height: 630 } });
   await page.goto(process.argv[2] ?? 'http://localhost:5173/');
   await page.waitForFunction(() => window.game);
-  let worst = 0, at = 'vault-01';
+  let worst = 0, at = '';
   for (const [name, x, y, degrees, extra] of SPOTS) {
-    if ((extra.level ?? 'vault-01') !== at) await page.evaluate((id) => window.game.start(id), at = extra.level);
+    const level = extra.level ?? 'vault-01';
+    if (level !== at) await page.evaluate((id) => window.game.start(id), at = level);
     const r = await page.evaluate(([x, y, degrees, extra]) => {
       const { heist: h, view } = window.game, p = h.player, yaw = (degrees * Math.PI) / 180;
       Object.assign(p, { x: x * 2, px: x * 2, y: 3 * extra.up || 0, py: 3 * extra.up || 0, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
@@ -52,7 +51,7 @@ const SPOTS = [ // tile x, tile y, degrees, extras
       view.shared.uShowLight.value = 1;
       view.draw(1, 0, yaw, -0.35, 0);
       const floor = +extra.up || 0, blocked = (a, b, c, d) => h.map.blocked(a, b, c, d, true, floor);
-      const diffs = [];
+      const leaves = view.brush.map((b) => b.mesh.position), diffs = [];
       for (let fx = 0.1; fx < h.map.width * 2; fx += 0.23) for (let fz = 0.1; fz < h.map.height * 2; fz += 0.23) {
         const d = Math.hypot(fx - p.x, fz - p.z);
         // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
@@ -60,9 +59,9 @@ const SPOTS = [ // tile x, tile y, degrees, extras
         if (floor && [0.3, -0.3].some((o) => h.map.isOpen(Math.floor((fx + o) / 2), Math.floor(fz / 2), floor - 1) || h.map.isOpen(Math.floor(fx / 2), Math.floor((fz + o) / 2), floor - 1))) continue;
         if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz, floor) || h.map.solidAt(fx, fz + o, floor) || blocked(p.x, p.z, fx + o, fz + o))) continue;
         // Props, and the flames of a fire, stand between you and some of the floor behind them.
-        const hidden = [...(floor ? [] : h.map.props), ...(floor ? h.level.finds : []), ...(floor ? [] : view.leaves.map((l) => l.mesh.position)), ...(extra.fire ? [h.light.fire] : [])].some((q) => {
+        const hidden = [...h.map.props.filter((q) => (q.y ?? 0) === floor * 3), ...(floor ? h.level.finds : [...h.map.trees, ...leaves]), ...(extra.fire ? [h.light.fire] : [])].some((q) => {
           const k = Math.max(0, Math.min(1, ((q.x - p.x) * (fx - p.x) + (q.z - p.z) * (fz - p.z)) / (d * d)));
-          return Math.hypot(p.x + (fx - p.x) * k - q.x, p.z + (fz - p.z) * k - q.z) < (q.y === 0 && view.leaves.some((l) => l.mesh.position === q) ? 1 : 0.7);
+          return Math.hypot(p.x + (fx - p.x) * k - q.x, p.z + (fz - p.z) * k - q.z) < (leaves.includes(q) ? 1.4 : Math.max(0.7, (q.half ?? 0) * 1.6));
         });
         if (hidden || h.light.sources.some((t) => t.y === floor * 3 && Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
         const drawn = view.drawnLight(fx, fz, floor * 3);

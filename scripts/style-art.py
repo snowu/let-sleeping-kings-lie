@@ -1,4 +1,4 @@
-"""Paints the placeholder textures for the art direction try-outs. Needs Pillow.
+"""Paints the placeholder textures for shadow and mist. Needs Pillow.
 
 Each is laid out flat, then painted over with thousands of brush strokes that take
 their colour from the layout. All of them tile. It never overwrites a file.
@@ -90,9 +90,9 @@ def scatter(base, colours, seed, count, lo, hi):
 
 level, upright = lambda x, y: 0.05, lambda x, y: math.pi / 2
 if __name__ == '__main__':
-    save(paint(blocks(5, 4, (122, 116, 122), (62, 56, 66), 1), 1, lay=level), 'stone')
-    save(paint(blocks(4, 3, (178, 164, 146), (128, 114, 106), 2, 12, 0.18, 3), 2, lay=level), 'ashlar')
-    save(paint(blocks(3, 3, (108, 100, 104), (52, 46, 56), 3, 16, 0.3, 6), 3, lay=lambda x, y: x * 0.012), 'flags')
+    save(paint(blocks(5, 4, (122, 116, 122), (62, 56, 66), 1), 1, ((8, 2600), (4, 8000)), level, 9), 'stone')
+    save(paint(blocks(4, 3, (178, 164, 146), (128, 114, 106), 2, 12, 0.18, 3), 2, ((8, 2600), (4, 8000)), level, 8), 'ashlar')
+    save(paint(blocks(3, 3, (108, 100, 104), (52, 46, 56), 3, 16, 0.3, 6), 3, ((8, 2600), (4, 8000)), lambda x, y: x * 0.012, 9), 'flags')
     save(paint(blocks(9, 6, (74, 78, 98), (38, 38, 56), 4, 14, 0.1, 3), 4, lay=upright), 'slates')
     save(paint(scatter((186, 166, 134), [(198, 180, 148), (172, 150, 120), (160, 138, 112)], 5, 60, 30, 90), 5, lay=lambda x, y: y * 0.01), 'plaster')
     save(paint(scatter((42, 66, 48), [(54, 84, 52), (34, 54, 50), (70, 92, 50), (30, 46, 44)], 6, 260, 14, 46), 6, ((16, 2600), (6, 9000)), upright, 14), 'grass')
@@ -119,15 +119,7 @@ if __name__ == '__main__':
         d.rectangle((0, y - 20, N, y + 20), fill=(78, 52, 42))
     d.line((22, int(N * 0.6), N // 2 - 22, 22), fill=(74, 48, 40), width=34)
     d.line((N // 2 + 22, 22, N - 22, int(N * 0.6)), fill=(74, 48, 40), width=34)
-    save(paint(im, 10), 'timber')
-
-    # Dark panels with a gilt moulding, for the king's own rooms.
-    im, d = new((58, 40, 46))
-    for x in range(0, N, 128):
-        d.rectangle((x + 12, 26, x + 116, N - 60), fill=(44, 34, 48), outline=(170, 122, 58), width=5)
-        d.rectangle((x + 28, 44, x + 100, N - 78), fill=(74, 40, 50))
-    d.rectangle((0, N - 44, N, N - 30), fill=(176, 128, 60))
-    save(paint(im, 11, ((14, 2600), (6, 6000)), upright), 'panel')
+    save(paint(im, 10, ((7, 2600), (3, 9000)), by=9), 'timber')
 
     im, d = new((38, 42, 78))
     r = random.Random(4)
