@@ -1,0 +1,248 @@
+import { describe, expect, test } from 'vitest';
+import { CONFIG } from '../src/sim/config';
+import { Guard, noticeRate } from '../src/sim/guard';
+import { Heist, idle } from '../src/sim/heist';
+import { Vec, centre } from '../src/sim/map';
+import { yawTo } from '../src/sim/math';
+import { vault01 } from '../src/sim/vault-01';
+
+/** A vault with one guard, standing where you say and looking at `at`. */
+function scene(guard: [number, number], at: [number, number], you: [number, number]): { h: Heist; g: Guard } {
+  const h = new Heist(vault01());
+  h.guards.splice(1);
+  const g = h.guards[0];
+  place(g, centre({ x: guard[0], y: guard[1] }));
+  const t = centre({ x: at[0], y: at[1] });
+  g.yaw = g.pyaw = yawTo(t.x - g.x, t.z - g.z);
+  place(h.player, centre({ x: you[0], y: you[1] }));
+  return { h, g };
+}
+const place = (e: Vec, p: Vec) => { e.x = p.x; e.z = p.z; };
+/** Steps with the guard nailed to the spot, facing the same way, until it is chasing. */
+function secondsToNotice(h: Heist, g: Guard, crouch = false, limit = 20): number {
+  const at = { x: g.x, z: g.z }, yaw = g.yaw;
+  for (let t = 0; t < limit; t += CONFIG.step) {
+    h.step({ ...idle(), crouch });
+    if (g.state === 'chase') return t;
+    place(g, at); g.yaw = yaw;
+  }
+  return Infinity;
+}
+
+describe('light', () => {
+  test('falls off, casts pillar shadows and stops at walls', () => {
+    const { light, map } = new Heist();
+    const at = (x: number, y: number) => { const c = centre({ x, y }); return light.at(c.x, c.z); };
+    expect(at(8, 1)).toBeGreaterThan(0.9);
+    expect(at(10, 3)).toBeLessThan(at(10, 2));
+    expect(at(8, 3)).toBeLessThan(0.1); // behind the pillar at (8, 2)
+    expect(at(2, 2)).toBe(0); // the start, next door
+    expect(at(18, 5)).toBeGreaterThan(0); // guardroom has its own
+    expect(map.crackBroken).toBe(false);
+  });
+
+  test('a torch does not shine into the next room', () => {
+    const { light } = new Heist();
+    light.torches.forEach((t, i) => { t.lit = i === 1; }); // hall, east: 7 m from the vault
+    for (let y = 1; y <= 3; y++) for (let x = 17; x <= 20; x++) {
+      const c = centre({ x, y });
+      expect(light.at(c.x, c.z)).toBe(0);
+    }
+  });
+
+  test('a door lets light out only while it is open', () => {
+    const h = new Heist();
+    h.guards.length = 0;
+    // The guardroom's torch and the corridor outside its door.
+    h.light.torches.forEach((t, i) => { t.lit = i === 3; });
+    const door = h.map.doorAt(16, 7)!, inside = { x: 31.5, z: 14.2 };
+    const shut = h.light.at(inside.x, inside.z);
+    door.open = true;
+    for (let i = 0; i < 60; i++) h.step(idle());
+    expect(shut).toBe(0);
+    expect(h.light.at(inside.x, inside.z)).toBeGreaterThan(0.02);
+    door.open = false;
+    for (let i = 0; i < 60; i++) h.step(idle());
+    expect(h.light.at(inside.x, inside.z)).toBe(0);
+  });
+
+  test('snuffing a torch darkens the floor and what guards see', () => {
+    const { h, g } = scene([10, 1], [8, 1], [8, 1]);
+    const lit = h.lightOnBody(), before = secondsToNotice(h, g);
+    const two = scene([10, 1], [8, 1], [8, 1]);
+    // Out, and already seen to be out, so that only the light differs.
+    Object.assign(two.h.light.torches[0], { lit: false, noticed: true });
+    expect(two.h.lightOnBody()).toBeLessThan(lit * 0.3);
+    expect(secondsToNotice(two.h, two.g)).toBeGreaterThan(before * 3);
+  });
+
+  test('your own torch lights you up', () => {
+    const { h } = scene([14, 1], [15, 1], [2, 2]);
+    expect(h.gem()).toBe(0);
+    h.step({ ...idle(), torch: true });
+    expect(h.gem()).toBe(1);
+  });
+});
+
+describe('sight', () => {
+  test('matches the plan at four metres', () => {
+    expect(1 / noticeRate(4, 0, 1, false)).toBeCloseTo(0.5);
+    expect(1 / noticeRate(4, 0, 0, false)).toBeCloseTo(4);
+    expect(noticeRate(4, 0, 0.3, true)).toBeLessThan(noticeRate(4, 0, 0.3, false));
+    expect(noticeRate(4, 50, 1, false)).toBeLessThan(noticeRate(4, 20, 1, false));
+    expect(noticeRate(4, 60, 1, false)).toBe(0);
+  });
+
+  test('the dark hides you far longer than the light', () => {
+    const lit = scene([10, 1], [8, 1], [8, 1]);
+    const dark = scene([12, 5], [10, 5], [10, 5]);
+    expect(dark.h.lightOnBody()).toBeLessThan(0.02);
+    expect(secondsToNotice(dark.h, dark.g)).toBeGreaterThan(5 * secondsToNotice(lit.h, lit.g));
+  });
+
+  test('stops at walls and shut doors', () => {
+    const wall = scene([6, 1], [4, 1], [4, 1]);
+    wall.h.player.torch = true;
+    expect(secondsToNotice(wall.h, wall.g)).toBe(Infinity);
+    const door = scene([7, 2], [4, 2], [4, 2]);
+    door.h.player.torch = true;
+    expect(secondsToNotice(door.h, door.g)).toBe(Infinity);
+    const open = scene([7, 2], [4, 2], [4, 2]);
+    open.h.player.torch = true;
+    Object.assign(open.h.map.doorAt(5, 2)!, { open: true, t: 1 });
+    expect(secondsToNotice(open.h, open.g)).toBeLessThan(2);
+  });
+
+  test('nobody sees behind them', () => {
+    const { h, g } = scene([10, 1], [12, 1], [9, 1]);
+    expect(secondsToNotice(h, g)).toBe(Infinity);
+  });
+});
+
+describe('sound', () => {
+  test('carries half as far through a wall', () => {
+    const h = new Heist();
+    const from = centre({ x: 4, y: 1 });
+    expect(h.carries(from, centre({ x: 2, y: 1 }), 5)).toBe(5);
+    expect(h.carries(from, centre({ x: 6, y: 1 }), 5)).toBe(2.5);
+    // A pillar hides you but does not muffle you.
+    expect(h.carries(centre({ x: 7, y: 2 }), centre({ x: 10, y: 2 }), 5)).toBe(5);
+    const near = scene([10, 5], [12, 5], [8, 5]), far = scene([6, 1], [8, 1], [4, 1]);
+    near.h.makeNoise(near.h.player, 5, 'step');
+    far.h.makeNoise(far.h.player, 5, 'step');
+    expect(near.g.awareness).toBeGreaterThan(0);
+    expect(far.g.awareness).toBe(0);
+  });
+
+  test('moss halves your steps, crouching nearly silences them', () => {
+    const loudest = (tile: [number, number], crouch: boolean) => {
+      const h = new Heist(vault01());
+      h.guards.length = 0;
+      place(h.player, centre({ x: tile[0], y: tile[1] }));
+      let max = 0;
+      for (let i = 0; i < 120; i++) { h.step({ ...idle(-Math.PI / 2), ahead: 1, crouch }); max = Math.max(max, h.noise.radius); }
+      return max;
+    };
+    expect(loudest([7, 1], false)).toBe(5);
+    expect(loudest([9, 3], false)).toBe(2.5);
+    expect(loudest([7, 1], true)).toBe(1);
+  });
+
+  test('a pebble draws a guard to where it fell, not to you', () => {
+    const { h, g } = scene([10, 5], [14, 5], [7, 5]);
+    h.makeNoise(centre({ x: 12, y: 5 }), CONFIG.noise.pebble, 'pebble');
+    h.step(idle());
+    expect(g.state).toBe('search');
+    expect(g.lastKnown!.x).toBeCloseTo(25);
+  });
+});
+
+describe('guards', () => {
+  test('never use your true position after losing you', () => {
+    const { h, g } = scene([10, 1], [8, 1], [8, 1]);
+    for (let i = 0; i < 600 && g.state !== 'chase'; i++) h.step(idle());
+    expect(g.state).toBe('chase');
+    // Vanish to the far end of the map; the guard must go on to the old spot.
+    const old = { ...g.lastKnown! };
+    place(h.player, centre({ x: 1, y: 11 }));
+    let nearest = Infinity;
+    const seen = new Set<string>();
+    for (let i = 0; i < 60 * 40; i++) {
+      h.step({ ...idle(), crouch: true });
+      seen.add(g.state);
+      if (g.lastKnown) expect(g.lastKnown).toEqual(old);
+      nearest = Math.min(nearest, Math.hypot(g.x - old.x, g.z - old.z));
+    }
+    expect(nearest).toBeLessThan(0.5);
+    expect([...seen]).toEqual(['chase', 'search', 'patrol']);
+  });
+
+  test('a chase tells the other guard, and being reached ends the heist', () => {
+    const h = new Heist(vault01());
+    place(h.player, centre({ x: 9, y: 1 }));
+    for (let i = 0; i < 600 && h.phase === 'playing'; i++) {
+      h.step(idle());
+      if (h.guards[0].state === 'chase') expect(h.guards[1].state).toBe('search');
+    }
+    expect(h.phase).toBe('caught');
+    expect(h.timesSeen).toBeGreaterThan(0);
+  });
+
+  test('fall only from behind, and only when not chasing', () => {
+    const c = centre({ x: 10, y: 5 });
+    const at = (dx: number) => {
+      const { h, g } = scene([10, 5], [12, 5], [10, 5]);
+      h.player.x = c.x + dx;
+      h.player.yaw = dx < 0 ? -Math.PI / 2 : Math.PI / 2;
+      return { h, g };
+    };
+    expect(at(-1).h.action()?.kind).toBe('takedown');
+    expect(at(1).h.action()).toBeNull();
+    expect(at(-1.4).h.action()).toBeNull();
+    const chasing = at(-1);
+    chasing.g.state = 'chase';
+    expect(chasing.h.action()).toBeNull();
+  });
+
+  test('a body raises the alarm, once', () => {
+    const h = new Heist(vault01());
+    const [a, b] = h.guards;
+    place(b, centre({ x: 10, y: 1 }));
+    b.takeDown();
+    place(a, centre({ x: 7, y: 1 }));
+    a.yaw = -Math.PI / 2;
+    h.step(idle());
+    expect(a.state).toBe('search');
+    expect(b.bodyFound).toBe(true);
+  });
+
+  test('a snuffed torch is noticed, searched and lit again', () => {
+    const h = new Heist(vault01());
+    h.guards.splice(1);
+    h.light.torches[1].lit = false;
+    let searched = false;
+    for (let i = 0; i < 60 * 60; i++) { h.step(idle()); searched ||= h.guards[0].state === 'search'; }
+    expect(searched).toBe(true);
+    expect(h.light.torches[1].lit).toBe(true);
+  });
+
+  test('keep to their rounds for ten minutes, shutting doors behind them', () => {
+    const h = new Heist(vault01());
+    const near = new Set<string>();
+    for (let i = 0; i < 60 * 600; i++) {
+      h.step(idle());
+      for (const g of h.guards) { expect(g.state).toBe('patrol'); near.add(`${g.name}${Math.floor(g.x / 2)},${Math.floor(g.z / 2)}`); }
+    }
+    for (const p of ['A7,1', 'A14,1', 'A14,5', 'A7,5', 'B18,5', 'B18,7', 'B9,7', 'B9,5']) expect(near).toContain(p);
+  });
+});
+
+test('the same moves give the same heist', () => {
+  const run = () => {
+    const h = new Heist(vault01(), 7);
+    place(h.player, centre({ x: 6, y: 5 }));
+    for (let i = 0; i < 1500; i++) h.step({ ...idle(-Math.PI / 2 + i * 0.001), ahead: 1, run: true });
+    return JSON.stringify([h.player, h.guards.map((g) => [g.x, g.z, g.state])]);
+  };
+  expect(run()).toBe(run());
+});

@@ -1,0 +1,53 @@
+import { CONFIG } from '../src/sim/config';
+import { Action, Heist, Input, idle } from '../src/sim/heist';
+import { centre } from '../src/sim/map';
+import { yawTo } from '../src/sim/math';
+import { vault01 } from '../src/sim/vault-01';
+
+/** One thing for the bot to do. Tiles are map tiles; `ox`, `oz` shift within one, in metres. */
+export type Order =
+  | { go: [number, number]; ox?: number; oz?: number; gait?: 'crouch' | 'walk' | 'run' }
+  | { use: Action['kind']; at: [number, number] }
+  | { wait: number }
+  | { torch: true };
+
+/** A vault with its guards sent home, for checking routes on their own. */
+export function emptyVault(): Heist {
+  const h = new Heist(vault01());
+  h.guards.length = 0;
+  return h;
+}
+
+/** Plays through the same Input a person uses. Returns false if it gets stuck or caught. */
+export function play(h: Heist, orders: Order[], watch?: (h: Heist) => boolean): boolean {
+  let crouch = h.player.crouched, yaw = h.player.yaw;
+  const step = (input: Partial<Input>): boolean => {
+    h.step({ ...idle(yaw), crouch, ...input });
+    return h.phase !== 'caught' && (!watch || watch(h));
+  };
+  for (const o of orders) {
+    if ('wait' in o) {
+      for (let i = Math.round(o.wait / CONFIG.step); i > 0; i--) if (!step({})) return false;
+    } else if ('torch' in o) {
+      if (!step({ torch: true })) return false;
+    } else if ('go' in o) {
+      const c = centre({ x: o.go[0], y: o.go[1] }), to = { x: c.x + (o.ox ?? 0), z: c.z + (o.oz ?? 0) };
+      const gait = o.gait ?? 'crouch';
+      crouch = gait === 'crouch';
+      let ticks = 0;
+      while (Math.hypot(to.x - h.player.x, to.z - h.player.z) > 0.12) {
+        yaw = yawTo(to.x - h.player.x, to.z - h.player.z);
+        if (!step({ ahead: 1, run: gait === 'run' }) || ++ticks > 60 * 60) return false;
+      }
+    } else {
+      const c = centre({ x: o.at[0], y: o.at[1] });
+      yaw = yawTo(c.x - h.player.x, c.z - h.player.z);
+      if (!step({})) return false;
+      if (h.action()?.kind !== o.use) return false;
+      if (!step({ use: true })) return false;
+      // A door takes a moment to swing and an arm a moment to draw back.
+      for (let i = 0; i < 45 && h.phase === 'playing'; i++) if (!step({})) return false;
+    }
+  }
+  return true;
+}

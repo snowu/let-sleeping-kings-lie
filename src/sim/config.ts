@@ -1,0 +1,71 @@
+/** Every number worth tuning. Distances in metres, times in seconds, angles in degrees. */
+export const CONFIG = {
+  step: 1 / 60,
+
+  player: {
+    radius: 0.3,
+    crouchSpeed: 1.4,
+    walkSpeed: 2.8,
+    runSpeed: 4.6,
+    accelTime: 0.12,
+    eyeStand: 1.6,
+    eyeCrouch: 0.9,
+    lean: 0.45,
+    leanTime: 0.16,
+    pebbles: 3,
+    reach: 1.7,
+  },
+
+  noise: {
+    crouch: 1,
+    walk: 5,
+    run: 11,
+    mossFactor: 0.5,
+    wallFactor: 0.5,
+    door: 5,
+    pebble: 8,
+    blow: 20,
+    /** Distance covered between footfalls. */
+    strideCrouch: 1.0,
+    strideWalk: 1.5,
+    strideRun: 2.0,
+  },
+
+  light: {
+    /** Size of a cell in the baked light grid. */
+    cell: 0.25,
+    torchHeight: 1.6,
+    torchRadius: 9,
+    torchPower: 1.6,
+    handRadius: 7.5,
+    handPower: 1.5,
+  },
+
+  guard: {
+    radius: 0.3,
+    patrolSpeed: 1.3,
+    searchSpeed: 2.0,
+    chaseSpeed: 4.2,
+    sightLit: 14,
+    /** How far a guard can make you out in total darkness. */
+    sightDark: 5.5,
+    cone: 110,
+    fullCone: 60,
+    chaseCone: 160,
+    /** Awareness per second at 4 m, in front: noticed in 0.5 s lit, 4 s dark. */
+    rateLit: 2,
+    rateDark: 0.25,
+    crouchFactor: 0.6,
+    suspiciousAt: 0.35,
+    calmAt: 0.2,
+    searchAt: 0.65,
+    decay: 0.1,
+    decayDelay: 1,
+    pause: 2,
+    searchTime: 15,
+    loseTime: 4,
+    catchReach: 0.85,
+    takedownReach: 1.2,
+    takedownArc: 120,
+  },
+};
