@@ -7,7 +7,6 @@ import { voice } from './audio/play';
 import { CAUGHT, Hud, PAUSED, TITLE, card, result } from './hud';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
-import type { Style } from './render/style';
 import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import { Heist } from './sim/heist';
@@ -25,8 +24,7 @@ async function main(): Promise<void> {
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
   let level = LEVELS[0];
-  /** `B` still shows the old look, until the owner lets it go. */
-  let style: Style = 'mist', begun = false;
+  let begun = false;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
@@ -42,7 +40,7 @@ async function main(): Promise<void> {
     left = 0;
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = draw = false;
     arrow = null;
-    view.show(heist, style);
+    view.show(heist);
     hud.hush();
     if (playing) card('');
   };
@@ -111,7 +109,6 @@ async function main(): Promise<void> {
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
-    if (e.code === 'KeyB') view.show(heist, style = style === 'mist' ? 'old' : 'mist');
     if (e.code === 'KeyM') audio.toggleMute();
   });
   window.addEventListener('keyup', (e) => {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PILLAR_HALF } from '../sim/map';
 import type { Paint } from './level-mesh';
 import { P3, Solid } from './solid';
+import type { Surface } from './style';
 
 /** The spire's foot, on the corner of the roof: a prop of the level, so you bump into it. */
 const SPIRE = { x: 39, z: 31 };
@@ -173,7 +174,7 @@ export function buildChapel(paint: Paint): THREE.Object3D {
   const q = r * 0.7;
   for (const x of [19, 25]) { vault(x + q, 15 + q, x + 6 - q, 25 - q, 'wine'); vault(x + 6 - q, 15 + q, x + q, 25 - q, 'wine'); }
 
-  const add = (s: Solid, tex: string) => root.add(new THREE.Mesh(s.build(), paint(tex)));
-  add(stone, 'palette'); add(drape, 'drape'); add(shaft, 'column'); add(mural, 'mural'); add(glass, 'glass'); add(rose, 'rose');
+  const add = (s: Solid, tex: Surface) => root.add(new THREE.Mesh(s.build(), paint(tex)));
+  add(stone, 'palette'); add(drape, 'drape'); add(shaft, 'ashlar'); add(mural, 'mural'); add(glass, 'glass'); add(rose, 'rose');
   return root;
 }

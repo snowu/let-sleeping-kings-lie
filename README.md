@@ -2,7 +2,7 @@
 
 A first-person stealth game about robbing the Ashen King while he sleeps. His monsters are the night watch, and your torch is your worst enemy.
 
-Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world, art and retro look with [Looting Simulator](https://github.com/snowu/looting-simulator).
+Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
 **Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with seventeen guards. It asks one question: **is creeping past a guard in the dark tense?**
 
@@ -39,7 +39,7 @@ Then open the address it prints, usually http://localhost:5173.
 | M | Sound on or off |
 | Esc | Pause |
 
-The gem at the bottom shows how lit you are, and the bar beside it how much noise you just made. If a place looks dark to you, it is dark to the guards.
+The lamp at the bottom shows how lit you are, and the line beside it how much noise you just made. If a place looks dark to you, it is dark to the guards.
 
 | Arrow | Does |
 |---|---|

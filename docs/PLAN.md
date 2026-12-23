@@ -169,6 +169,8 @@ Step the sim at a fixed 60 Hz and interpolate when drawing.
 
 ### What to take from Looting Simulator
 
+How the prototype began. The code for sound is still in use; the art and the retro material are not.
+
 Copy from commit `ab71db6f14cdf10bffc6668a82819f97965f1bc9` of `snowu/looting-simulator`, which is public. Record that commit where you copy to.
 
 **Code**
@@ -293,7 +295,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Landmarks:** the keep's great tower can be seen from everywhere. Towers and chimneys are props of the level, so you bump into them. They throw no moon shadow yet, nor do they stop the hook.
 - Guards are tall and gaunt, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape.
 - **It must sit still.** Flicker is measured, and should stay near or below the old look.
-- `B` still shows the old pixel look. Take it out, with the copied art only it uses, once the owner lets it go.
+- **The old pixel look is gone**, and with it every picture copied from Looting Simulator and the placeholders drawn to match. The originals are in that repository. `src/render/light.ts` keeps the light the shaders read.
 - Not settled: how it runs on a real graphics card. The estate draws about 400,000 triangles, nearly ten times the old look.
 
 **The roll and the leaves** (asked for by the owner)

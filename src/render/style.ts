@@ -1,18 +1,15 @@
 import * as THREE from 'three';
-import { LIGHT_GLSL, Shared } from './ps1';
+import { LIGHT_GLSL, Shared } from './light';
 
-/** Shadow and mist is how the game looks. `old` is the pixel look it had, kept to compare with until the owner lets it go. */
-export type Style = 'old' | 'mist';
-
-/** Which painted surface stands in for each of the old pictures, and how many metres one covers. 0: it keeps its own place. */
-const SURFACES: Record<string, [string, number]> = {
-  wall_crypt: ['stone', 3], wall_crypt_b: ['stone', 3], wall_throne: ['ashlar', 3], floor_throne: ['flags', 4], ceil_throne: ['boards', 3],
-  floor_crypt: ['flags', 4], ceil_crypt: ['stone', 4], floor_cave_moss: ['moss', 3], floor_cave: ['grass', 4], floor_mine: ['gravel', 3], floor_boards: ['boards', 2.5],
-  door_wood: ['door', 0], door_locked: ['door', 0], wall_mine: ['timber', 0], wall_mine_set: ['timber', 0], wall_emberworks: ['slates', 3], lead: ['slates', 3],
-  wall_catacombs: ['plaster', 5], wall_crypt_cracked: ['cracked', 0], wall_crypt_sealed: ['sealed', 0], wall_throne_split: ['sealed', 0], sealed: ['sealed', 0],
-  chapel_out: ['ashlar', 3], chapel_ceil: ['ceiling', 4],
-  drape: ['drape', 0], column: ['ashlar', 3], mural: ['mural', 0], glass: ['glass', 0], rose: ['rose', 0], palette: ['', 0],
-};
+/** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
+const SURFACES = {
+  stone: ['stone', 3], ceil_stone: ['stone', 4], ashlar: ['ashlar', 3], plaster: ['plaster', 5], timber: ['timber', 0],
+  flags: ['flags', 4], boards: ['boards', 2.5], ceil_boards: ['boards', 3], ceiling: ['ceiling', 4], slates: ['slates', 3],
+  grass: ['grass', 4], moss: ['moss', 3], gravel: ['gravel', 3],
+  door: ['door', 0], cracked: ['cracked', 0], sealed: ['sealed', 0], drape: ['drape', 0], mural: ['mural', 0], glass: ['glass', 0], rose: ['rose', 0],
+  palette: ['', 0],
+} satisfies Record<string, [string, number]>;
+export type Surface = keyof typeof SURFACES;
 
 const VERT = /* glsl */ `
   attribute float aTall;
@@ -110,10 +107,9 @@ export class Stylist {
   readonly uTime = { value: 0 };
   constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) {}
 
-  /** The surface that takes the place of one of the old pictures. */
-  surface(tex: string): THREE.ShaderMaterial {
-    const [name, metres] = SURFACES[tex] ?? ['stone', 3];
-    return this.make(name ? this.get(`style/${name}`) : this.get('palette'), { metres, pane: tex === 'glass' || tex === 'rose' });
+  surface(tex: Surface): THREE.ShaderMaterial {
+    const [name, metres] = SURFACES[tex];
+    return this.make(name ? this.get(name) : this.get('palette'), { metres, pane: tex === 'glass' || tex === 'rose' });
   }
 
   /** For models, which take their colours from the palette. */
@@ -140,7 +136,7 @@ export class Stylist {
   /** The night: brighter low down, so that roofs and trees stand out against it. */
   sky(moonAt: THREE.Vector3): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uMoonAt: { value: moonAt.clone().normalize() }, uBrush: { value: this.get('style/brush') } },
+      uniforms: { uMoonAt: { value: moonAt.clone().normalize() }, uBrush: { value: this.get('brush') } },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `
         uniform vec3 uMoonAt; uniform sampler2D uBrush; varying vec3 vDir;
@@ -265,7 +261,7 @@ const FINAL = /* glsl */ `
   }
 `;
 
-/** Everything between the drawn scene and the screen, for the new styles. */
+/** Everything between the drawn scene and the screen, light in the air and all. */
 export class Finish {
   readonly scene: THREE.WebGLRenderTarget;
   private readonly air: THREE.WebGLRenderTarget;

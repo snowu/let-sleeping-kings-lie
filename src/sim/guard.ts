@@ -38,7 +38,7 @@ export class Guard {
   /** Where they last saw or heard you. The only thing they act on. */
   lastKnown: Vec | null = null;
   sees = false;
-  /** Metres walked, for footfalls and the bob of the sprite. */
+  /** Metres walked, for footfalls and the stride. */
   walked = 0;
   bodyFound = false;
   /** Being dragged into the leaves, and then out of sight there for good. */

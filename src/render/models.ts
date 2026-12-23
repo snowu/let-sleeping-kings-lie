@@ -140,14 +140,15 @@ function head(s: Solid): void {
   crown(s, 0.27, 0.132, 9, (i) => 0.3 + 0.2 * Math.abs(Math.sin(i * 2.4)) + (i === 0 ? 0.12 : 0), 'gold', 0.75);
 }
 
-/** Things that stand about, by the name of the sprite they take the place of. One unit tall or so; the game scales them. */
-export function model(name: string): THREE.BufferGeometry | null {
+/** Things that stand about, by name. One unit tall or so; the game scales them. */
+export function model(name: string): THREE.BufferGeometry {
   const make = MODELS[name];
-  return make ? made(name, make) : null;
+  if (!make) throw new Error(`No model called ${name}`);
+  return made(name, make);
 }
 
 const cup = (s: Solid) => s.turned(0, 0, 14, [[0.2, 0], [0.18, 0.05, 'gold'], [0.04, 0.14, 'gold'], [0.04, 0.36, 'gold'], [0.09, 0.4, 'gold'], [0.04, 0.44, 'gold'], [0.2, 0.56, 'gold'], [0.24, 0.85, 'gold'], [0.2, 0.85, 'gold'], [0.05, 0.6, 'wine']]);
-/** Drawn in the plane of the old picture, pointing up and to the right. */
+/** Drawn flat to the view, pointing up and to the right. */
 const arrow = (head: Colour, wide: number) => (s: Solid) => {
   const p = (t: number): P3 => [-0.42 + t * 0.84, 0.08 + t * 0.84, 0];
   s.tube([p(0), p(0.86)], [0.014, 0.014], 'wood', 6);
