@@ -12,7 +12,7 @@ import { MAX_TORCHES, PS1Material, PostPass, createLowResTarget, createShared, p
 /** Lines of picture. Low enough to look old, high enough to read a guard across the hall. */
 const LINES = 300;
 
-const ARROW_ART: Record<ArrowKind, string> = { water: 'proj_arrow_frost', moss: 'proj_arrow_moss', noise: 'proj_arrow_holy', fire: 'proj_arrow_fire' };
+const ARROW_ART: Record<ArrowKind, string> = { water: 'proj_arrow_frost', moss: 'proj_arrow_moss', noise: 'proj_arrow_holy', fire: 'proj_arrow_fire', sleep: 'proj_arrow_shadow' };
 
 interface Sprite { mesh: THREE.Mesh; mat: PS1Material }
 
@@ -43,6 +43,7 @@ export class Renderer {
   private readonly hand: Sprite;
   private readonly heldTorch: Sprite;
   private readonly heldFlame: Sprite;
+  private readonly rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial());
   private torchUp = 0;
   private flash = 0;
 
@@ -100,8 +101,8 @@ export class Renderer {
     if (light.sources.length > MAX_TORCHES) throw new Error(`The shader holds ${MAX_TORCHES} lights`);
     this.reach.forEach((r) => r.texture.dispose());
     this.reach = [0, 1].map(() => {
-      const data = new Uint8Array(light.cols * light.rows * 4);
-      const texture = new THREE.DataTexture(data, light.cols, light.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+      const data = new Uint8Array(light.cols * light.rows * 8);
+      const texture = new THREE.DataTexture(data, light.cols, light.rows * 2, THREE.RGBAFormat, THREE.UnsignedByteType);
       texture.magFilter = texture.minFilter = THREE.LinearFilter;
       return { data, texture };
     });
@@ -121,19 +122,21 @@ export class Renderer {
     this.still = [];
     const always = () => true;
     this.flames = light.torches.map((t, torch) => {
-      this.still.push({ sprite: add('sconce', t.x - t.nx * 0.03, 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
-      return { torch, sprite: add('flame_0', t.x + t.nx * 0.04, 1.36, t.z + t.nz * 0.04, 0.5, { fixed: 1 }) };
+      this.still.push({ sprite: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
+      return { torch, sprite: add('flame_0', t.x + t.nx * 0.04, t.y + 1.36, t.z + t.nz * 0.04, 0.5, { fixed: 1 }) };
     });
-    for (const p of heist.map.props) if (p.kind !== 'pedestal') this.still.push({ sprite: add(p.kind, p.x, 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
+    for (const p of heist.map.props) if (p.kind !== 'pedestal') this.still.push({ sprite: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     this.still.push(
       { sprite: add('crown', crown.x, 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
       { sprite: add('ic_key', key.x, 1.2, key.z, 0.32), shown: () => !heist.player.key },
       { sprite: add('chest', prize.x, 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
-    this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, 0, guard.z, 1.95), hop: 0, state: guard.state }));
+    for (const f of heist.level.finds) this.still.push({ sprite: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
+    this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, guard.y, guard.z, 1.95), hop: 0, state: guard.state }));
     this.arrows = [];
-    this.scene.add(this.fire.mesh);
+    this.scene.add(this.fire.mesh, this.rope);
+    this.rope.frustumCulled = false;
     this.flash = 0;
   }
 
@@ -143,7 +146,7 @@ export class Renderer {
     const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha), lean = lerp(p.plean, p.lean, alpha);
     const speed = Math.hypot(p.vx, p.vz);
     const bob = Math.sin(p.walked * (p.crouched ? 5.2 : 4.2)) * 0.018 * clamp(speed / 2, 0, 1.4);
-    cam.position.set(x + Math.cos(yaw) * lean, lerp(p.peye, p.eye, alpha) + bob - Math.abs(lean) * 0.12, z - Math.sin(yaw) * lean);
+    cam.position.set(x + Math.cos(yaw) * lean, lerp(p.py, p.y, alpha) + lerp(p.peye, p.eye, alpha) + bob - Math.abs(lean) * 0.12, z - Math.sin(yaw) * lean);
     cam.rotation.set(pitch, yaw, -lean * 0.3);
 
     this.uploadLight(x, z);
@@ -158,9 +161,10 @@ export class Renderer {
     for (const s of this.still) { s.sprite.mesh.visible = s.shown(); face(s.sprite); }
     for (const g of this.guards) this.poseGuard(g, alpha, dt, yaw);
     this.drawArrows(alpha, yaw);
+    this.drawRope(yaw);
     const { fire } = h.light;
     this.fire.mesh.visible = fire.lit;
-    this.fire.mesh.position.set(fire.x, 0, fire.z);
+    this.fire.mesh.position.set(fire.x, fire.y, fire.z);
     this.fire.mesh.scale.setScalar(0.8);
     this.fire.mat.uniforms.map.value = this.art.get(`fx_flame_${Math.floor(now * 8) % 2}`);
     face(this.fire);
@@ -191,6 +195,18 @@ export class Renderer {
     this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
     this.post.material.uniforms.uFlash.value.set(0.45, 0.02, 0.02, this.flash);
     this.post.render(this.gl, this.target);
+  }
+
+  /** From your hand to where the hook bites. */
+  private drawRope(yaw: number): void {
+    const { climb } = this.heist.player, cam = this.camera.position;
+    this.rope.visible = !!climb;
+    if (!climb) return;
+    const pos = this.rope.geometry.getAttribute('position') as THREE.BufferAttribute, lit = 0.12 + this.heist.gem() * 0.6;
+    pos.setXYZ(0, cam.x + Math.cos(yaw) * 0.12 + forwardX(yaw) * 0.2, cam.y - 0.25, cam.z - Math.sin(yaw) * 0.12 + forwardZ(yaw) * 0.2);
+    pos.setXYZ(1, climb.anchor.x, climb.anchor.y + 0.02, climb.anchor.z);
+    pos.needsUpdate = true;
+    (this.rope.material as THREE.LineBasicMaterial).color.setRGB(lit, lit * 0.85, lit * 0.6);
   }
 
   private drawArrows(alpha: number, yaw: number): void {
@@ -248,9 +264,10 @@ export class Renderer {
 
   private uploadLight(x: number, z: number): void {
     const { light } = this.heist, hand = this.heist.handLight();
-    light.sources.forEach((t, i) => this.shared.uTorch.value[i].set(t.x, CONFIG.light.torchHeight, t.z, t.lit ? CONFIG.light.torchPower : 0));
+    light.sources.forEach((t, i) => this.shared.uTorch.value[i].set(t.x, t.y + CONFIG.light.torchHeight, t.z, t.lit ? CONFIG.light.torchPower : 0));
     for (let i = light.sources.length; i < MAX_TORCHES; i++) this.shared.uTorch.value[i].set(0, 0, 0, 0);
     this.shared.uHand.value.set(x, z, hand.radius, hand.power);
+    this.shared.uHandY.value = this.heist.player.y;
     if (this.lightVersion === light.version) return;
     this.lightVersion = light.version;
     light.layers.forEach((layer, i) => {
@@ -265,8 +282,16 @@ export class Renderer {
     const { guard, sprite: { mesh, mat } } = g, cam = this.camera.position;
     const x = lerp(guard.px, guard.x, alpha), z = lerp(guard.pz, guard.z, alpha);
     const yaw = guard.pyaw + wrap(guard.yaw - guard.pyaw) * alpha;
-    mesh.position.set(x, 0, z);
+    mesh.position.set(x, guard.y, z);
     mesh.rotation.set(0, camYaw, 0);
+    if (guard.state === 'down' && guard.asleep > 0) {
+      // Flat on their back, but whole: this one will get up.
+      mat.uniforms.map.value = this.art.get('skeleton_0');
+      mesh.scale.set(1.95, 1.95, 1);
+      mesh.rotation.z = Math.PI / 2;
+      mesh.position.set(x + Math.cos(camYaw) * 0.95, guard.y + 0.35, z - Math.sin(camYaw) * 0.95);
+      return;
+    }
     if (guard.state === 'down') {
       mat.uniforms.map.value = this.art.get('bones');
       mesh.scale.set(1.3, 1.3, 1);
@@ -287,7 +312,7 @@ export class Renderer {
     const chase = guard.state === 'chase', size = 1.95;
     mesh.scale.set(view === 'side_' && right < 0 ? -size : size, guard.state === 'suspicious' ? size * 1.04 : size, 1);
     const stride = Math.sin(guard.walked * (chase ? 3.4 : 4.6));
-    mesh.position.y = Math.abs(stride) * (chase ? 0.1 : 0.04) + Math.sin(g.hop * Math.PI) * 0.14;
+    mesh.position.y = guard.y + Math.abs(stride) * (chase ? 0.1 : 0.04) + Math.sin(g.hop * Math.PI) * 0.14;
     // The blow: drawn back, then brought down. Your cue to step away.
     const blow = guard.swing > 0 ? 1 - guard.swing / CONFIG.guard.swingTime : 0;
     if (blow > 0) mesh.scale.multiplyScalar(1 + blow * 0.12);
@@ -295,8 +320,8 @@ export class Renderer {
   }
 
   /** For the check that the screen never lies: the light value drawn at a spot, 0 … 1, or null if off screen. */
-  drawnLight(x: number, z: number): number | null {
-    const v = new THREE.Vector3(x, 0, z).project(this.camera);
+  drawnLight(x: number, z: number, y = 0): number | null {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
     if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) return null;
     const px = new Uint8Array(4);
     this.gl.readRenderTargetPixels(this.target, Math.floor((v.x * 0.5 + 0.5) * this.target.width), Math.floor((v.y * 0.5 + 0.5) * this.target.height), 1, 1, px);

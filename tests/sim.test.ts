@@ -257,7 +257,7 @@ describe('the way out', () => {
     const h = lifted();
     hide(h);
     run(h, CONFIG.pedestalTime - 0.5);
-    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol']);
+    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol', 'patrol']);
     run(h, 1);
     expect(h.guards.filter((g) => g.state === 'search')).toHaveLength(1);
     expect(h.raised).toBe(false);
@@ -312,7 +312,7 @@ describe('the way out', () => {
     expect(h.breachSeen.crack).toBe(true);
     expect(went).toBe(true);
     expect(h.raised).toBe(false);
-    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol']);
+    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol', 'patrol']);
   });
 
   test('the crown chinks unless you creep, even on moss', () => {

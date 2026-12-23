@@ -9,7 +9,9 @@ export type Order =
   | { go: [number, number]; ox?: number; oz?: number; gait?: 'crouch' | 'walk' | 'run' }
   | { use: Action['kind']; at: [number, number] }
   | { wait: number }
-  | { torch: true };
+  | { torch: true }
+  /** Throw the hook at an upper tile's edge, or let yourself down into an opening. */
+  | { hook: [number, number] } | { lower: [number, number] };
 
 /** A vault with its guards sent home, for checking routes on their own. */
 export function emptyVault(): Heist {
@@ -30,6 +32,15 @@ export function play(h: Heist, orders: Order[], watch?: (h: Heist) => boolean): 
       for (let i = Math.round(o.wait / CONFIG.step); i > 0; i--) if (!step({})) return false;
     } else if ('torch' in o) {
       if (!step({ torch: true })) return false;
+    } else if ('hook' in o || 'lower' in o) {
+      const down = 'lower' in o, to = down ? o.lower : o.hook, c = centre({ x: to[0], y: to[1] });
+      yaw = yawTo(c.x - h.player.x, c.z - h.player.z);
+      // Where the edge is: a metre short of the middle of the tile.
+      const d = Math.max(0.3, Math.hypot(c.x - h.player.x, c.z - h.player.z) - 1);
+      const pitch = down ? -0.9 : Math.atan2(3 - h.player.y - h.player.eye, d);
+      crouch = true;
+      if (!step({ hook: true, pitch }) || !h.player.climb) return false;
+      while (h.player.climb) if (!step({})) return false;
     } else if ('go' in o) {
       const c = centre({ x: o.go[0], y: o.go[1] }), to = { x: c.x + (o.ox ?? 0), z: c.z + (o.oz ?? 0) };
       const gait = o.gait ?? 'crouch';

@@ -23,6 +23,7 @@ export interface Shared {
   uTorchRadius: { value: number };
   /** The torch in your hand: x, z, radius, power. What you can see, it can reach. */
   uHand: { value: THREE.Vector4 };
+  uHandY: { value: number };
   uAmbient: { value: THREE.Color };
   uWarm: { value: THREE.Color };
   uSnap: { value: THREE.Vector2 };
@@ -39,6 +40,7 @@ export function createShared(): Shared {
     uTorch: { value: Array.from({ length: MAX_TORCHES }, () => new THREE.Vector4()) },
     uTorchRadius: { value: 9 },
     uHand: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uHandY: { value: 0 },
     uAmbient: { value: new THREE.Color(0.15, 0.18, 0.28) },
     uWarm: { value: new THREE.Color(1.75, 1.3, 0.85) },
     uSnap: { value: new THREE.Vector2(320, 240) },
@@ -69,7 +71,7 @@ const VERT = /* glsl */ `
     vUv = uv;
     vUvw = vec3(uv * w, w);
     // A sprite is lit as one thing, by the floor it stands on.
-    vLitAt = uSprite > 0.5 ? vec3(modelMatrix[3].x, 0.0, modelMatrix[3].z) : world.xyz;
+    vLitAt = uSprite > 0.5 ? vec3(modelMatrix[3].x, step(2.9, modelMatrix[3].y) * 3.0, modelMatrix[3].z) : world.xyz;
     vNormalW = normalize(mat3(modelMatrix) * normal);
   }
 `;
@@ -82,6 +84,7 @@ const FRAG = /* glsl */ `
   uniform vec4 uTorch[${MAX_TORCHES}];
   uniform float uTorchRadius;
   uniform vec4 uHand;
+  uniform float uHandY;
   uniform vec3 uAmbient;
   uniform vec3 uWarm;
   uniform float uAffine;
@@ -110,8 +113,11 @@ const FRAG = /* glsl */ `
     float shaped = uSprite > 0.5 || n.y > 0.5 ? 0.0 : 0.45;
     // Read the grid just in front of a wall, not inside it.
     vec2 at = vLitAt.xz + (uSprite > 0.5 ? vec2(0.0) : n.xz * 0.14);
-    vec4 a = texture2D(uReachA, at / uGrid);
-    vec4 b = texture2D(uReachB, at / uGrid);
+    // The grid holds both floors, the upper one after the lower.
+    float storey = step(2.9, vLitAt.y - (n.y < -0.5 ? 0.2 : 0.0));
+    vec2 cell = vec2(at.x / uGrid.x, (clamp(at.y / uGrid.y, 0.01, 0.99) + storey) * 0.5);
+    vec4 a = texture2D(uReachA, cell);
+    vec4 b = texture2D(uReachB, cell);
     float reach[${MAX_TORCHES}];
     reach[0] = a.r; reach[1] = a.g; reach[2] = a.b; reach[3] = a.a;
     reach[4] = b.r; reach[5] = b.g; reach[6] = b.b; reach[7] = b.a;
@@ -124,7 +130,9 @@ const FRAG = /* glsl */ `
     }
     vec2 h = uHand.xy - vLitAt.xz;
     float hd = length(h);
-    L += falloff(hd, uHand.z) * uHand.w * (1.0 - shaped * (1.0 - max(dot(n.xz, h / max(hd, 0.001)), 0.0)));
+    // LightField's handDrop(), line for line.
+    float drop = max(0.0, max(uHandY - vLitAt.y, vLitAt.y - uHandY - 2.4));
+    L += falloff(length(vec2(hd, drop)), uHand.z) * uHand.w * (1.0 - shaped * (1.0 - max(dot(n.xz, h / max(hd, 0.001)), 0.0)));
     L = min(L, 1.0);
     if (uFixed >= 0.0) L = uFixed;
     if (uShowLight > 0.5) { gl_FragColor = vec4(vec3(L), 1.0); return; }

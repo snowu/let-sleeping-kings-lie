@@ -16,9 +16,12 @@ async function main(): Promise<void> {
   const hud = new Hud();
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
-  const tapped = { use: false, torch: false, ease: false };
+  const tapped = { use: false, torch: false, ease: false, hook: false };
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, begun = false, left = 0, endedAt = 0;
+
+  /** The arrows you know of. Sleep must be found first. */
+  const known = () => ARROWS.filter((k) => k !== 'sleep' || heist.level.finds.some((f) => f.kind === 'sleep' && f.taken));
 
   /** A fresh attempt, with no loading and no questions. */
   const restart = () => {
@@ -27,7 +30,7 @@ async function main(): Promise<void> {
     pitch = 0;
     crouch = false;
     left = 0;
-    tapped.use = tapped.torch = tapped.ease = draw = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.ease = draw = false;
     arrow = null;
     view.show(heist);
     hud.hush();
@@ -62,8 +65,8 @@ async function main(): Promise<void> {
   document.addEventListener('mouseup', (e) => { if (e.button === 0) draw = false; });
   document.addEventListener('wheel', (e) => {
     if (!playing || !e.deltaY) return;
-    const i = ARROWS.indexOf(arrow ?? heist.player.arrow);
-    arrow = ARROWS[(i + Math.sign(e.deltaY) + ARROWS.length) % ARROWS.length];
+    const all = known(), i = all.indexOf(arrow ?? heist.player.arrow);
+    arrow = all[(i + Math.sign(e.deltaY) + all.length) % all.length];
   });
   document.addEventListener('pointerlockchange', () => (document.pointerLockElement === canvas ? begin() : pause()));
   window.addEventListener('blur', pause);
@@ -81,8 +84,9 @@ async function main(): Promise<void> {
     if (e.repeat) return;
     held.add(e.code);
     if (e.code === 'KeyF') tapped.use = true;
+    if (e.code === 'KeyG') tapped.hook = true;
     if (e.code === 'KeyT') tapped.torch = true;
-    if (/^Digit[1-4]$/.test(e.code)) arrow = ARROWS[+e.code[5] - 1];
+    if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
     if (e.code === 'KeyM') audio.toggleMute();
@@ -98,7 +102,7 @@ async function main(): Promise<void> {
       run: held.has('ShiftLeft') || held.has('ShiftRight'),
       yaw, pitch, crouch, draw, arrow, ...tapped,
     });
-    tapped.use = tapped.torch = tapped.ease = false;
+    tapped.use = tapped.torch = tapped.hook = tapped.ease = false;
     arrow = null;
     voice(heist, hud);
     if (heist.phase === 'playing') return;
@@ -119,7 +123,7 @@ async function main(): Promise<void> {
       left += dt;
       while (left >= CONFIG.step && heist.phase === 'playing') { step(); left -= CONFIG.step; }
     } else if (playing && heist.phase === 'caught' && now - endedAt > 2500) restart();
-    hud.update(heist);
+    hud.update(heist, heist.phase === 'playing' ? heist.hookAim(yaw, pitch) : null);
     view.draw(heist.phase === 'playing' ? left / CONFIG.step : 1, dt, yaw, pitch, now / 1000);
   };
   requestAnimationFrame(frame);

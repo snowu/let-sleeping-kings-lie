@@ -42,6 +42,9 @@ In the prototype, guard B's route ends inside the hall at (9, 5), so guard A is 
 - **The King stirs:** each alarm wakes him a little. Fully awake, he hunts you himself.
 - **The bell** (decided): a bell hangs by the way out, and a full sack may brush it. If it rings, the King murmurs "Is it day?" and you get one chance to answer. The right answer is "No, sleep on." It comes from the [Welsh legend of Craig-y-Ddinas](https://d.lib.rochester.edu/camelot/text/morganwg-popular-tale-in-glamorgan.html), where a man overloaded with gold bumps the bell in the cave of Arthur's sleeping warriors.
 - **The Hand of Glory:** in folklore, a burglar's candle made from a hanged man's hand, and in some versions only its holder sees the light. Here, a light guards can't see, which burns down.
+- **Two ways to play** (decided):
+  - **The heists:** a few handcrafted levels, magnificent, each with many ways through, played in order. They are the same every time, guards and all, so you can learn one and perfect it. This is the heart of the game, and this vault is the first.
+  - **The daily challenge:** one randomly generated vault a day. It comes after the heists. Proposed: the date is the seed, so everyone gets the same one, and nothing is offered until a search proves each way in can be done unseen.
 - **Movement tools:** slide, mantle and one short blink.
 
 ## The prototype
@@ -253,7 +256,20 @@ Blindly walking back from the crown now fails nearly every time by the door or t
 - They act on each other: water puts out a floor fire, and fire burns moss away.
 - Each has a price. A torch put out is still missed by the guards, a floor fire brings them, and a fire arrow on the string lights you up.
 - You can't run, or hold your torch, while the bow is drawn.
-- The shader holds eight lights. The floor fire takes one, so a vault can have seven torches.
+- The shader holds eight lights. The floor fire takes one, so a vault can have seven torches, and this one now does.
+
+**Upstairs, vents and secrets** (asked for by the owner)
+
+- **Two real floors.** `docs/vault-01-upper.txt` lies over the first map: `_` is open to below, `v` is a vent. `VaultMap.hidden` is the one rule for what stands between two points on either floor, and light, sight, sound, arrows and the hook all use it.
+- **The hall** is two storeys high, with a balcony at each end and a bridge down the middle. You can walk under the bridge or over it. The boards creak: 1.4 times as loud as stone.
+- **Guard C** walks the loft, the east balcony and half the bridge, or all of it once the crown is missed. Guards never change floor. They are half as quick to notice someone on the other one.
+- **The hook** reaches 9 m and catches a ledge the throw passes within 1.1 m of. Going up makes a 6 m noise. Going down is silent. Creeping, you never step off an edge; walking, you fall, and land loudly.
+- **Dropping or roping down onto a guard** takes them down.
+- **A fourth way in:** through the loft and down a hatch into the vault.
+- **Vents:** from the west corridor to the hall, from the guardroom to the old tunnel, from the storeroom up to the west balcony, and from the east balcony to over the guardroom.
+- **Two secret rooms** behind false walls that look a little wrong: sleep arrows and an idol off the storeroom, soft boots and a chalice off the west balcony. You start from nothing each run.
+
+Each of the four ways can be done unseen with the alarm raised. The wall and the roof runs both get home by a vent.
 
 **Known flaws, in the order to take them**
 

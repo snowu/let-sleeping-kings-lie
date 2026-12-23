@@ -1,6 +1,10 @@
 import text from '../../docs/vault-01.txt?raw';
+import upper from '../../docs/vault-01-upper.txt?raw';
 import { WallTorch, hang } from './light';
-import { Tile, VaultMap, centre } from './map';
+import { Floor, STOREY, Tile, Vec, VaultMap, centre } from './map';
+
+/** Something worth finding. `treasure` counts on the result screen; the others are of use. */
+export interface Find extends Vec { kind: 'sleep' | 'boots' | 'treasure'; name: string; art: string; taken: boolean }
 
 export interface Level {
   map: VaultMap;
@@ -9,7 +13,8 @@ export interface Level {
    * One patrol per guard, walked in order. `loop` goes round; otherwise it goes
    * back the way it came. `raised` is walked there and back once the crown is missed.
    */
-  patrols: { name: string; loop: boolean; points: Tile[]; raised: Tile[] }[];
+  patrols: { name: string; loop: boolean; points: Tile[]; raised: Tile[]; floor?: Floor }[];
+  finds: Find[];
   /** The far end of the tunnel, where guards wait if that must be how you got in. */
   tunnelMouth: Tile;
   /** The small extra prize. */
@@ -18,7 +23,7 @@ export interface Level {
 
 /** The first vault. The map file holds its shape; what stands in it is here. */
 export function vault01(): Level {
-  const map = new VaultMap(text);
+  const map = new VaultMap(text, upper);
   const crown = centre(map.crown);
   map.props.push({ ...crown, kind: 'pedestal', half: 0.28 });
   const corner = (x: number, y: number, ox: number, oz: number, kind: string) => {
@@ -35,14 +40,25 @@ export function vault01(): Level {
   corner(20, 1, 1, -1, 'urn');
   corner(17, 1, -1, -1, 'urn');
   corner(4, 1, 1, -1, 'barrel');
+  const find = (x: number, y: number, floor: Floor, kind: Find['kind'], name: string, art: string): Find =>
+    ({ ...centre({ x, y }), y: floor * STOREY, kind, name, art, taken: false });
   return {
     map,
-    torches: [hang(8, 0, 0, 1), hang(13, 0, 0, 1), hang(12, 6, 0, 1), hang(18, 9, 0, -1), hang(17, 0, 0, 1)],
+    torches: [hang(8, 0, 0, 1), hang(13, 0, 0, 1), hang(12, 6, 0, 1), hang(18, 9, 0, -1), hang(17, 0, 0, 1), hang(19, 0, 0, 1, 1), hang(16, 4, -1, 0, 1)],
     patrols: [
       { name: 'A', loop: true, points: [{ x: 7, y: 1 }, { x: 14, y: 1 }, { x: 14, y: 5 }, { x: 7, y: 5 }],
         raised: [{ x: 14, y: 3 }, { x: 7, y: 3 }, { x: 3, y: 2 }] },
       { name: 'B', loop: false, points: [{ x: 18, y: 5 }, { x: 18, y: 7 }, { x: 9, y: 7 }, { x: 9, y: 5 }],
         raised: [{ x: 18, y: 6 }, { x: 9, y: 7 }, { x: 5, y: 10 }] },
+      // The loft over the vault, the east balcony, and half way over the bridge.
+      { name: 'C', loop: false, floor: 1, points: [{ x: 18, y: 1 }, { x: 15, y: 3 }, { x: 11, y: 3 }],
+        raised: [{ x: 19, y: 3 }, { x: 15, y: 3 }, { x: 6, y: 3 }] },
+    ],
+    finds: [
+      find(1, 7, 0, 'sleep', 'two sleep arrows', 'proj_arrow_shadow'),
+      find(1, 6, 0, 'treasure', 'the old king\'s idol', 'ic_idol'),
+      find(3, 3, 1, 'boots', 'the soft boots', 'ic_boots'),
+      find(2, 3, 1, 'treasure', 'a gold chalice', 'ic_chalice'),
     ],
     tunnelMouth: { x: 15, y: 9 },
     prize: { x: 12, y: 11 },

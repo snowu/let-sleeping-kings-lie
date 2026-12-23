@@ -4,7 +4,7 @@ A first-person stealth game about robbing the Ashen King while he sleeps. His mo
 
 Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world, art and retro look with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
-**Status:** a playable prototype: one vault, two guards, one crown and three ways in. It asks one question: **is creeping past a guard in the dark tense?**
+**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. It asks one question: **is creeping past a guard in the dark tense?**
 
 ## Play it
 
@@ -30,7 +30,8 @@ Then open the address it prints, usually http://localhost:5173.
 | T | Your torch, on or off |
 | Click | Hold to draw the bow, let go to shoot |
 | Right click | Ease the bow without shooting |
-| 1 – 4, or the wheel | Water, moss, noise or fire arrow |
+| 1 – 5, or the wheel | Choose an arrow |
+| G | Grappling hook: up to a ledge, or quietly down over one. Again to let go |
 | R | Start again at once |
 | M | Sound on or off |
 | Esc | Pause |
@@ -42,6 +43,7 @@ The gem at the bottom shows how lit you are, and the bar beside it how much nois
 | Water ×3 | Puts out a torch or a fire |
 | Moss ×2 | Grows a quiet patch of floor |
 | Noise ×2 | Rattles where it lands and draws guards. You can pick it up again |
+| Sleep | Hidden somewhere. Its smoke puts guards under for a while |
 | Fire ×1 | Takes a guard down, lights a torch, or burns on the floor. It is loud, and it lights you up while you draw it |
 
 ## Work on it

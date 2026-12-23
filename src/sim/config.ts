@@ -20,6 +20,14 @@ export const CONFIG = {
     walk: 5,
     run: 11,
     mossFactor: 0.5,
+    boardFactor: 1.4,
+    /** What the boots from the secret room do to your footsteps. */
+    bootFactor: 0.5,
+    /** Dropping a floor, standing or crouched; the hook biting a ledge; pushing a false wall. */
+    fall: 9,
+    fallCrouched: 6,
+    hook: 6,
+    secret: 4,
     wallFactor: 0.5,
     door: 5,
     blow: 20,
@@ -35,8 +43,18 @@ export const CONFIG = {
   /** Seconds the pedestal takes to grind up once the crown is off it. Then a guard comes. */
   pedestalTime: 4,
 
+  hook: {
+    range: 9,
+    /** How near a ledge the throw must pass to catch it. */
+    grab: 1.1,
+    speed: 5.5,
+    /** Letting yourself down. It is silent. */
+    lowerSpeed: 3,
+  },
+  gravity: 16,
+
   bow: {
-    quiver: { water: 3, moss: 2, noise: 2, fire: 1 },
+    quiver: { water: 3, moss: 2, noise: 2, fire: 1, sleep: 0 },
     /** Seconds to full draw. Let go before `least` and nothing flies. */
     drawTime: 0.6,
     least: 0.15,
@@ -48,10 +66,12 @@ export const CONFIG = {
     mossRadius: 1.6,
     /** Noise radius: letting go, and landing by kind. */
     twang: 2,
-    lands: { water: 3, moss: 1, noise: 9, fire: 10 },
+    lands: { water: 3, moss: 1, noise: 9, fire: 10, sleep: 2 },
     rattleTime: 3,
     rattleEvery: 0.75,
     fireTime: 14,
+    sleepRadius: 2.2,
+    sleepTime: 25,
     /** A nocked fire arrow is a small torch. */
     nockRadius: 5,
     nockPower: 0.8,
@@ -95,6 +115,8 @@ export const CONFIG = {
     rateLit: 2,
     rateDark: 0.25,
     crouchFactor: 0.6,
+    /** Guards seldom look at another floor. */
+    otherFloorFactor: 0.5,
     suspiciousAt: 0.35,
     calmAt: 0.2,
     searchAt: 0.65,

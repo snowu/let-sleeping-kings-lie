@@ -21,7 +21,8 @@ export function flee(h: Heist, seconds = 60): 'caught' | 'away' | 'hunted' {
     think -= CONFIG.step;
     if (think <= 0) {
       think = chased ? 0.6 : 2;
-      const mine = flood(map, tileOf(p.x, p.z), 16), theirs = awake.map((g) => flood(map, tileOf(g.x, g.z)));
+      // The guard upstairs cannot come down.
+      const mine = flood(map, tileOf(p.x, p.z), 16), theirs = awake.filter((g) => !g.floor).map((g) => flood(map, tileOf(g.x, g.z)));
       let best = -Infinity, to: Vec | null = null;
       for (const [k, v] of mine) {
         const c = centre({ x: k % map.width, y: Math.floor(k / map.width) });

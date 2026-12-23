@@ -2,12 +2,13 @@ import * as THREE from 'three';
 
 const FILES = {
   textures: ['wall_throne', 'wall_throne_b', 'wall_throne_s', 'wall_throne_arms', 'floor_throne', 'ceil_throne', 'wall_crypt', 'wall_crypt_b',
-    'wall_crypt_cracked', 'floor_crypt', 'ceil_crypt', 'floor_cave_moss', 'door_wood', 'door_locked'],
+    'wall_crypt_cracked', 'floor_crypt', 'ceil_crypt', 'floor_cave_moss', 'door_wood', 'door_locked',
+    'floor_boards', 'wall_crypt_sealed', 'wall_throne_split'],
   props: ['sconce', 'flame_0', 'flame_1', 'flame_2', 'barrel', 'urn', 'chest', 'bones', 'crown',
-    'proj_arrow_fire', 'proj_arrow_frost', 'proj_arrow_holy', 'proj_arrow_moss', 'fx_flame_0', 'fx_flame_1'],
+    'proj_arrow_fire', 'proj_arrow_frost', 'proj_arrow_holy', 'proj_arrow_moss', 'proj_arrow_shadow', 'fx_flame_0', 'fx_flame_1'],
   enemies: ['skeleton_0', 'skeleton_atk', 'skeleton_back_0', 'skeleton_back_atk', 'skeleton_side_0', 'skeleton_side_atk'],
   viewmodels: ['vm_hand', 'vm_torch', 'vm_bow'],
-  icons: ['ic_key'],
+  icons: ['ic_key', 'ic_boots', 'ic_idol', 'ic_chalice'],
 };
 
 /** Every sprite, loaded straight from public/art with hard pixels. */

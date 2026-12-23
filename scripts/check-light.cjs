@@ -17,6 +17,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['corridor', 9.6, 7.5, -90, {}],
   ['guardroom', 17.4, 7.4, -45, {}],
   ['vault', 17.3, 2.8, -70, {}],
+  ['bridge over the hall', 8, 3.5, -90, { up: true }],
+  ['loft, by your own torch', 18.2, 2, 0, { up: true, torch: true }],
   ['start room, door open', 1.5, 2.5, -90, { open: [5, 2] }],
 ];
 
@@ -29,7 +31,7 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   for (const [name, x, y, degrees, extra] of SPOTS) {
     const r = await page.evaluate(([x, y, degrees, extra]) => {
       const { heist: h, view } = window.game, p = h.player, yaw = (degrees * Math.PI) / 180;
-      Object.assign(p, { x: x * 2, px: x * 2, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
+      Object.assign(p, { x: x * 2, px: x * 2, y: extra.up ? 3 : 0, py: extra.up ? 3 : 0, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
       h.light.fire.lit = false;
       if (extra.fire) h.light.burn(extra.fire[0] * 2, extra.fire[1] * 2);
       h.guards.forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
@@ -37,25 +39,27 @@ const SPOTS = [ // tile x, tile y, degrees, extras
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
       view.shared.uShowLight.value = 1;
       view.draw(1, 0, yaw, -0.35, 0);
+      const floor = extra.up ? 1 : 0, blocked = (a, b, c, d) => h.map.blocked(a, b, c, d, true, floor);
       const diffs = [];
       for (let fx = 0.1; fx < h.map.width * 2; fx += 0.23) for (let fz = 0.1; fz < h.map.height * 2; fz += 0.23) {
         const d = Math.hypot(fx - p.x, fz - p.z);
         // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
-        if (d > 9 || h.map.blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz)) continue;
-        if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz) || h.map.solidAt(fx, fz + o) || h.map.blocked(p.x, p.z, fx + o, fz + o))) continue;
+        if (d > 9 || blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz, floor)) continue;
+        if (floor && [0.3, -0.3].some((o) => h.map.isOpen(Math.floor((fx + o) / 2), Math.floor(fz / 2)) || h.map.isOpen(Math.floor(fx / 2), Math.floor((fz + o) / 2)))) continue;
+        if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz, floor) || h.map.solidAt(fx, fz + o, floor) || blocked(p.x, p.z, fx + o, fz + o))) continue;
         // Props, and the flames of a fire, stand between you and some of the floor behind them.
-        const hidden = [...h.map.props, ...(extra.fire ? [h.light.fire] : [])].some((q) => {
+        const hidden = [...(floor ? [] : h.map.props), ...(floor ? h.level.finds : []), ...(extra.fire ? [h.light.fire] : [])].some((q) => {
           const k = Math.max(0, Math.min(1, ((q.x - p.x) * (fx - p.x) + (q.z - p.z) * (fz - p.z)) / (d * d)));
           return Math.hypot(p.x + (fx - p.x) * k - q.x, p.z + (fz - p.z) * k - q.z) < 0.7;
         });
-        if (hidden || h.light.sources.some((t) => Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
-        const drawn = view.drawnLight(fx, fz);
-        if (drawn !== null) diffs.push(Math.abs(drawn - h.lightAt(fx, fz)));
+        if (hidden || h.light.sources.some((t) => t.y === floor * 3 && Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
+        const drawn = view.drawnLight(fx, fz, floor * 3);
+        if (drawn !== null) diffs.push(Math.abs(drawn - h.lightAt(fx, fz, floor)));
       }
       view.shared.uShowLight.value = 0;
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 0; h.light.changed(d); }
       diffs.sort((a, b) => a - b);
-      return { n: diffs.length, mean: diffs.reduce((a, b) => a + b, 0) / diffs.length, max: diffs.at(-1), here: h.lightAt(p.x, p.z) };
+      return { n: diffs.length, mean: diffs.reduce((a, b) => a + b, 0) / diffs.length, max: diffs.at(-1), here: h.lightAt(p.x, p.z, floor) };
     }, [x, y, degrees, extra]);
     worst = Math.max(worst, r.max);
     console.log(`${name.padEnd(26)} ${String(r.n).padStart(4)} spots   mean off by ${r.mean.toFixed(3)}   worst ${r.max.toFixed(3)}   you stand in ${r.here.toFixed(2)}`);

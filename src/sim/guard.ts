@@ -1,8 +1,8 @@
 import { CONFIG } from './config';
 import type { Heist } from './heist';
-import { Vec, centre, tileOf } from './map';
+import { Floor, STOREY, Vec, centre, floorAt, tileOf } from './map';
 import { approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from './math';
-import { findPath, flood, walkClear } from './path';
+import { findPath, flood, guardCanEnter, walkClear } from './path';
 
 export type GuardState = 'patrol' | 'suspicious' | 'search' | 'chase' | 'down';
 export type NoiseKind = 'step' | 'door' | 'rattle' | 'blow';
@@ -31,6 +31,8 @@ export function noticeRate(distance: number, degreesOff: number, light: number, 
 export class Guard {
   x: number; z: number; yaw = 0;
   px: number; pz: number; pyaw = 0;
+  /** They keep to one floor: nothing in the vault has stairs. */
+  readonly y: number;
   state: GuardState = 'patrol';
   awareness = 0;
   /** Where they last saw or heard you. The only thing they act on. */
@@ -55,6 +57,8 @@ export class Guard {
   private spots: Vec[] = [];
   private errand = -1;
   private stride = 0;
+  /** Seconds of sleep left, for a guard who is down but will get up. */
+  asleep = 0;
   /** Seconds left of standing and shouting; of a blow on its way; of getting over a miss; of fumbling at a door. */
   private shout = 0;
   swing = 0;
@@ -62,7 +66,8 @@ export class Guard {
   private fumble = 0;
   private pace = 0;
 
-  constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[]) {
+  constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[], readonly floor: Floor = 0) {
+    this.y = floor * STOREY;
     this.x = this.px = points[0].x;
     this.z = this.pz = points[0].z;
     this.yaw = this.pyaw = yawTo(points[1].x - points[0].x, points[1].z - points[0].z);
@@ -101,21 +106,37 @@ export class Guard {
     if (this.state === 'patrol') { this.goal = null; this.wait = 0; }
   }
 
-  takeDown(): void { this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
+  /** `sleep` seconds, or for good. */
+  takeDown(sleep = 0): void { this.asleep = sleep; this.bodyFound = false; this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
 
   step(h: Heist, dt: number): void {
     this.px = this.x; this.pz = this.z; this.pyaw = this.yaw;
-    if (this.state === 'down') return;
+    if (this.state === 'down') {
+      if (this.asleep <= 0) return;
+      this.asleep -= dt;
+      if (this.asleep <= 0) { this.asleep = -1; this.wake(h); }
+      return;
+    }
     this.look(h, dt);
     this.decide(h, dt);
     this.act(h, dt);
   }
 
+  /** Up again, and sure that someone did this. */
+  wake(h: Heist): void {
+    if (this.state !== 'down' || this.asleep === 0) return;
+    this.asleep = 0;
+    this.state = 'patrol';
+    this.goal = null;
+    this.path = [];
+    this.alarm(h, this);
+  }
+
   /** Can this guard see a spot, given its light? Used for bodies and torches. */
   private canSee(h: Heist, at: Vec, light: number): boolean {
-    const d = Math.hypot(at.x - this.x, at.z - this.z);
+    const d = Math.hypot(at.x - this.x, at.z - this.z, (at.y ?? 0) - this.y);
     return this.offAngle(at) < CONFIG.guard.cone / 2 && d < lerp(CONFIG.guard.sightDark, CONFIG.guard.sightLit, light)
-      && !h.map.blocked(this.x, this.z, at.x, at.z);
+      && !h.map.hidden(this, 1.6, at, 0.6);
   }
 
   private offAngle(at: Vec): number {
@@ -127,14 +148,15 @@ export class Guard {
     const cone = this.state === 'chase' ? CONFIG.guard.chaseCone : CONFIG.guard.cone;
     let rate = 0;
     const consider = (at: Vec, light: number, weight: number) => {
-      const r = noticeRate(Math.hypot(at.x - this.x, at.z - this.z), this.offAngle(at), light, p.crouched, cone) * weight;
-      if (r > rate && !h.map.blocked(this.x, this.z, at.x, at.z)) rate = r;
+      const other = floorAt(p.y) === this.floor ? 1 : CONFIG.guard.otherFloorFactor;
+      const r = noticeRate(Math.hypot(at.x - this.x, at.z - this.z, p.y - this.y), this.offAngle(at), light, p.crouched, cone) * weight * other;
+      if (r > rate && !h.map.hidden(this, 1.6, { x: at.x, y: p.y, z: at.z }, p.crouched ? 0.8 : 1.4)) rate = r;
     };
     consider(p, h.lightOnBody(), 1);
     // Leaning out shows only your head.
     if (Math.abs(p.lean) > 0.1) consider(h.head(), h.lightOnHead(), 0.5);
     const touching = Math.hypot(p.x - this.x, p.z - this.z) < CONFIG.guard.radius + CONFIG.player.radius + 0.06
-      && !h.map.blocked(this.x, this.z, p.x, p.z);
+      && Math.abs(p.y - this.y) < 1.2 && !h.map.blocked(this.x, this.z, p.x, p.z, true, this.floor);
     if (touching) this.awareness = 1;
     this.sees = rate > 0 || touching;
     if (this.sees) {
@@ -148,9 +170,11 @@ export class Guard {
       }
     }
     for (const other of h.guards) {
-      if (other.state !== 'down' || other.bodyFound || !this.canSee(h, other, h.lightAt(other.x, other.z))) continue;
+      if (other.state !== 'down' || other.bodyFound || !this.canSee(h, other, h.lightAt(other.x, other.z, other.floor))) continue;
       other.bodyFound = true;
       h.emit({ type: 'body', x: other.x, z: other.z, guard: this.name });
+      // Someone only asleep gets shaken awake.
+      if (other.asleep > 0 && other.floor === this.floor) other.wake(h);
       for (const g of h.guards) g.alarm(h, other);
     }
     if (this.state === 'chase') return;
@@ -171,7 +195,7 @@ export class Guard {
     }
     h.light.torches.forEach((t) => {
       // A torch that should be burning is missed from as far as eight metres.
-      if (t.lit || t.noticed || Math.hypot(t.x - this.x, t.z - this.z) > 8 || !this.canSee(h, t, 1)) return;
+      if (t.lit || t.noticed || Math.hypot(t.x - this.x, t.z - this.z, t.y - this.y) > 8 || !this.canSee(h, t, 1)) return;
       t.noticed = true;
       h.emit({ type: 'dark', x: t.x, z: t.z, guard: this.name });
       this.alarm(h, t);
@@ -241,8 +265,8 @@ export class Guard {
     const g = CONFIG.guard, at = this.lastKnown!, p = h.player;
     const face = (speed: number) => this.turn(yawTo(at.x - this.x, at.z - this.z), speed, dt);
     if (this.shout > 0) { this.shout -= dt; face(7); return; }
-    const d = Math.hypot(p.x - this.x, p.z - this.z), t = tileOf(p.x, p.z);
-    const reach = h.map.isTunnel(t.x, t.y) ? g.tunnelReach : g.swingReach;
+    const d = Math.hypot(p.x - this.x, p.z - this.z, (p.y - this.y) * 2), t = tileOf(p.x, p.z);
+    const reach = h.map.isTunnel(t.x, t.y, this.floor) ? g.tunnelReach : g.swingReach;
     if (this.swing > 0) {
       this.swing -= dt;
       if (this.swing > 0) return;
@@ -264,7 +288,7 @@ export class Guard {
   private patrol(h: Heist, dt: number): void {
     const g = CONFIG.guard;
     if (this.errand < 0) {
-      this.errand = h.light.torches.findIndex((t, i) => !t.lit && t.noticed && !h.guards.some((o) => o !== this && o.state !== 'down' && o.errand === i));
+      this.errand = h.light.torches.findIndex((t, i) => !t.lit && t.noticed && t.y === this.y && !h.guards.some((o) => o !== this && o.state !== 'down' && o.errand === i));
     }
     if (this.errand >= 0) {
       const t = h.light.torches[this.errand];
@@ -316,11 +340,11 @@ export class Guard {
   /** Nearby corners worth a look: the more walls around a tile, the likelier. */
   private pickSpots(h: Heist): void {
     const map = h.map, options: { at: Vec; score: number }[] = [];
-    for (const k of flood(map, tileOf(this.x, this.z), 5).keys()) {
+    for (const k of flood(map, tileOf(this.x, this.z), 5, this.floor).keys()) {
       const t = { x: k % map.width, y: Math.floor(k / map.width) }, at = centre(t);
       const d = Math.hypot(at.x - this.x, at.z - this.z);
       if (d < 2.5) continue;
-      const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => '#P'.includes(map.at(t.x + x, t.y + y))).length;
+      const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => '#P'.includes(map.at(t.x + x, t.y + y, this.floor))).length;
       options.push({ at, score: walls + h.random.next() * 2.5 });
     }
     options.sort((a, b) => b.score - a.score);
@@ -343,17 +367,17 @@ export class Guard {
     this.repath -= dt;
     if (!this.goal || (Math.hypot(this.goal.x - to.x, this.goal.z - to.z) > 0.4 && this.repath <= 0)) {
       this.goal = { x: to.x, z: to.z };
-      this.path = findPath(map, this, to);
+      this.path = findPath(map, this, to, this.floor);
       this.repath = 0.25;
       this.held = 0;
     }
-    while (this.path.length > 1 && walkClear(map, this, this.path[1])) this.path.shift();
+    while (this.path.length > 1 && walkClear(map, this, this.path[1], this.floor)) this.path.shift();
     const next = this.path[0];
     if (!next) return true;
     const dx = next.x - this.x, dz = next.z - this.z, d = Math.hypot(dx, dz);
     if (d < 0.12) { this.path.shift(); return this.path.length === 0; }
     this.turn(yawTo(dx, dz), this.state === 'chase' ? 9 : 4.5, dt);
-    for (const door of map.doors) {
+    if (!this.floor) for (const door of map.doors) {
       if ((door.locked && !map.guardsUnlock) || door.t >= 0.5) continue;
       const c = centre(door), ahead = (c.x - this.x) * dx + (c.z - this.z) * dz;
       if (ahead > 0 && Math.hypot(c.x - this.x, c.z - this.z) < 1.5) {
@@ -375,18 +399,20 @@ export class Guard {
     this.z += (dz / d) * s;
     for (const o of h.guards) {
       const ox = this.x - o.x, oz = this.z - o.z, od = Math.hypot(ox, oz);
-      if (o === this || o.state === 'down' || od > 0.7) continue;
+      if (o === this || o.state === 'down' || o.floor !== this.floor || od > 0.7) continue;
       // Step round each other, both to their own right.
       this.x += (-dz / d) * dt * 0.8 + (od > 0.01 ? (ox / od) * dt * 0.4 : 0);
       this.z += (dx / d) * dt * 0.8 + (od > 0.01 ? (oz / od) * dt * 0.4 : 0);
     }
-    map.resolve(this, CONFIG.guard.radius, false);
+    map.resolve(this, CONFIG.guard.radius, false, this.floor);
+    // Nobody walks off a balcony.
+    if (this.floor && !guardCanEnter(map, tileOf(this.x, this.z).x, tileOf(this.x, this.z).y, 1)) { this.x = from.x; this.z = from.z; }
     const moved = Math.hypot(this.x - from.x, this.z - from.z);
     this.walked += moved;
     this.stride += moved;
     if (this.stride > (this.state === 'chase' ? 1.3 : 0.85)) {
       this.stride = 0;
-      h.emit({ type: 'guardStep', x: this.x, z: this.z, guard: this.name });
+      h.emit({ type: 'guardStep', x: this.x, y: this.y, z: this.z, guard: this.name });
     }
     // Wedged on something: think again.
     this.held = facing > 0.9 && moved < speed * dt * 0.2 ? this.held + dt : 0;

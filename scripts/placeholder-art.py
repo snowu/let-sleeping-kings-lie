@@ -146,6 +146,53 @@ save(side(True), 'enemies/skeleton_side_atk.png')
 save(grid(CROWN, {'0': (28, 16, 8, 255), 'g': (222, 172, 52, 255), 'h': (255, 230, 130, 255), 'd': (150, 98, 28, 255),
                   'r': (196, 40, 44, 255), 'b': (70, 120, 210, 255)}), 'props/crown.png')
 
+BOOTS = """
+................
+..000...000.....
+..0l0...0l0.....
+..0l0...0l0.....
+..0l0...0l0.....
+..0ld0..0ld0....
+..0ld0..0ld0....
+..0ld0..0ld0....
+..0ld00.0ld00...
+..0lldd00lldd0..
+..0llldd0llldd0.
+..0000000000000.
+..0ff0000ff0000.
+................
+................
+................
+"""
+save(grid(BOOTS, {'0': (24, 18, 22, 255), 'l': (104, 74, 96, 255), 'd': (70, 48, 66, 255), 'f': (150, 130, 110, 255)}), 'icons/ic_boots.png')
+
+
+def boards():
+    """Four planks, nailed, with their ends staggered. Tiles in both directions."""
+    im = Image.new('RGBA', (32, 32), BLANK)
+    tones = [(92, 60, 34), (82, 52, 30), (98, 66, 38), (86, 56, 32)]
+    for y in range(32):
+        for x in range(32):
+            plank, row = y // 8, y % 8
+            end = (plank * 13 + 5) % 32
+            r, g, b = tones[plank]
+            if row == 7:
+                r, g, b = 34, 22, 16
+            elif x == end:
+                r, g, b = 40, 26, 18
+            elif row == 0:
+                r, g, b = r + 22, g + 14, b + 8
+            elif (x * 7 + y * 13 + plank * 5) % 29 < 3 and row not in (1, 6):
+                r, g, b = r - 20, g - 14, b - 8
+            if row in (2, 5) and x in ((end + 2) % 32, (end - 2) % 32):
+                r, g, b = 128, 128, 138
+            im.putpixel((x, y), (r, g, b, 255))
+    return im
+
+
+save(boards(), 'textures/floor_boards.png')
+
+
 def moss_arrow():
     """The frost arrow with a green head."""
     im = Image.open(ART / 'props/proj_arrow_frost.png').convert('RGBA')

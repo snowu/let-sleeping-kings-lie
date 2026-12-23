@@ -1,11 +1,12 @@
 import { CONFIG } from './config';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
-import { LightField, falloff } from './light';
-import { Door, VaultMap, Vec, centre, tileOf } from './map';
+import { Climb, Edge, aim, overEdge } from './hook';
+import { LightField, falloff, handDrop } from './light';
+import { Door, Floor, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
 import { Rng, approach, forwardX, forwardZ, wrap, yawTo } from './math';
 import { flood } from './path';
-import { Level, vault01 } from './vault-01';
+import { Find, Level, vault01 } from './vault-01';
 
 export interface Input {
   /** -1 … 1: right, and forward. */
@@ -20,14 +21,21 @@ export interface Input {
   ease: boolean;
   /** Held to draw the bow; letting go looses. */
   draw: boolean;
+  /** Throw the grappling hook, or let yourself down. For one step only. */
+  hook: boolean;
   /** Change to this arrow. */
   arrow: ArrowKind | null;
 }
 export const idle = (yaw = 0): Input =>
-  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, arrow: null });
+  ({ right: 0, ahead: 0, yaw, pitch: 0, run: false, crouch: false, lean: 0, use: false, torch: false, ease: false, draw: false, hook: false, arrow: null });
 
 export interface Player extends Vec {
-  px: number; pz: number;
+  /** The height of your feet. */
+  y: number;
+  px: number; py: number; pz: number;
+  /** How fast you are falling, upwards positive. */
+  vy: number;
+  climb: Climb | null;
   vx: number; vz: number;
   yaw: number;
   crouched: boolean;
@@ -40,23 +48,27 @@ export interface Player extends Vec {
   /** 0 at rest … 1 at full draw. */
   drawn: number;
   key: boolean; crown: boolean; prize: boolean;
+  /** Soft boots, from a secret room. */
+  boots: boolean;
   /** Metres walked, for the bob of the view. */
   walked: number;
 }
 
-export type HeistEvent = { x: number; z: number } & (
+export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'step'; loudness: number; clink: boolean; moss: boolean; crouched: boolean }
   | { type: 'guardStep' | 'body' | 'dark' | 'breach'; guard: string }
   | { type: 'fire' | 'swing'; guard: string }
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'secret' }
+  | { type: 'find'; name: string }
 );
 
 export type Action =
   | { kind: 'takedown'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
-  | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number };
+  | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
+  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find };
 
 /** One attempt at one vault. Rules only: no three.js, no DOM, no clock. */
 export class Heist {
@@ -65,6 +77,8 @@ export class Heist {
   readonly guards: Guard[];
   readonly player: Player;
   readonly arrows: Arrow[] = [];
+  /** Every ledge the hook can catch. The hook works them out once. */
+  edges?: Edge[];
   /** Arrows shot, for the result. */
   loosed = 0;
   private eased = false;
@@ -92,18 +106,18 @@ export class Heist {
     this.map = level.map;
     this.light = new LightField(level.map, level.torches);
     this.random = new Rng(seed);
-    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, p.raised.map(centre)));
+    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, p.raised.map(centre), p.floor));
     const s = centre(level.map.start);
     this.player = {
-      x: s.x, z: s.z, px: s.x, pz: s.z, vx: 0, vz: 0, yaw: -Math.PI / 2, crouched: false,
+      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, vx: 0, vz: 0, yaw: -Math.PI / 2, crouched: false,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
-      torch: false, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, walked: 0,
+      torch: false, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose', at: Vec): void {
-    this.emit({ type, x: at.x, z: at.z });
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'secret', at: Vec): void {
+    this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
   step(input: Input): void {
@@ -112,7 +126,8 @@ export class Heist {
     if (this.phase !== 'playing') return;
     this.time += dt;
     this.swing -= dt;
-    this.move(input, dt);
+    if (this.player.climb) this.haul(input, dt); else this.move(input, dt);
+    if (input.hook) this.throwHook(input);
     if (input.torch) this.toggleTorch();
     this.bow(input, dt);
     if (input.use) this.use();
@@ -141,7 +156,7 @@ export class Heist {
     // The nearest on foot goes. The other keeps to their round, so the way out is never simply empty.
     const steps = flood(this.map, this.map.crown);
     const far = (g: Guard) => { const t = tileOf(g.x, g.z); return steps.get(t.y * this.map.width + t.x)?.steps ?? Infinity; };
-    const up = this.guards.filter((g) => g.state !== 'down' && g.state !== 'chase').sort((a, b) => far(a) - far(b));
+    const up = this.guards.filter((g) => !g.floor && g.state !== 'down' && g.state !== 'chase').sort((a, b) => far(a) - far(b));
     up[0]?.alarm(this, at);
   }
 
@@ -163,22 +178,24 @@ export class Heist {
     const tunnel = !this.map.crackBroken && !this.picked;
     const mouth = centre(this.level.tunnelMouth);
     this.emit({ type: 'raised', x: by.x, z: by.z, guard: by.name, tunnel });
-    this.guards.forEach((g, i) => {
-      if (g.state === 'down') return;
-      g.raise(tunnel && i === this.guards.length - 1 ? mouth : undefined);
-      if (tunnel && g !== by) g.alarm(this, mouth);
-    });
+    const last = this.guards.filter((g) => !g.floor).at(-1);
+    for (const g of this.guards) {
+      if (g.state === 'down') continue;
+      g.raise(tunnel && g === last ? mouth : undefined);
+      if (tunnel && g !== by && !g.floor) g.alarm(this, mouth);
+    }
     by.alarm(this, centre(this.map.crown));
   }
 
   // --- Light --------------------------------------------------------------
 
   /** All the light at a spot: wall torches plus the one in your hand. */
-  lightAt(x: number, z: number): number {
-    let l = this.light.at(x, z);
+  lightAt(x: number, z: number, floor: Floor = 0): number {
+    let l = this.light.at(x, z, floor);
     const p = this.player;
     const hand = this.handLight();
-    if (hand.power && !this.map.blocked(p.x, p.z, x, z)) l += falloff(Math.hypot(x - p.x, z - p.z), hand.radius) * hand.power;
+    const y = floor * STOREY;
+    if (hand.power && !this.map.hidden(p, 1.4, { x, y, z }, 0.01)) l += falloff(Math.hypot(x - p.x, z - p.z, handDrop(p.y, y)), hand.radius) * hand.power;
     return Math.min(1, l);
   }
   /** What you are holding that burns: your torch, or a fire arrow on the string. */
@@ -187,14 +204,15 @@ export class Heist {
     if (p.torch) return { radius: light.handRadius, power: light.handPower };
     return { radius: bow.nockRadius, power: p.arrow === 'fire' && p.drawn > 0 ? bow.nockPower : 0 };
   }
-  lightOnBody(): number { return this.lightAt(this.player.x, this.player.z); }
-  lightOnHead(): number { const h = this.head(); return this.lightAt(h.x, h.z); }
+  floor(): Floor { return floorAt(this.player.y); }
+  lightOnBody(): number { return this.lightAt(this.player.x, this.player.z, this.floor()); }
+  lightOnHead(): number { const h = this.head(); return this.lightAt(h.x, h.z, this.floor()); }
   /** What the gem shows: the brightest part of you. */
   gem(): number { return Math.max(this.lightOnBody(), this.lightOnHead()); }
 
-  head(): Vec {
+  head(): Required<Vec> {
     const p = this.player;
-    return { x: p.x + Math.cos(p.yaw) * p.lean, z: p.z - Math.sin(p.yaw) * p.lean };
+    return { x: p.x + Math.cos(p.yaw) * p.lean, y: p.y, z: p.z - Math.sin(p.yaw) * p.lean };
   }
 
   relight(i: number): void {
@@ -208,13 +226,13 @@ export class Heist {
 
   /** How far a noise carries towards a spot: half as far through a wall or a shut door. */
   carries(from: Vec, to: Vec, radius: number): number {
-    return this.map.blocked(from.x, from.z, to.x, to.z, false) ? radius * CONFIG.noise.wallFactor : radius;
+    return this.map.hidden(from, 0.5, to, 1, false) ? radius * CONFIG.noise.wallFactor : radius;
   }
 
   makeNoise(at: Vec, radius: number, kind: NoiseKind): void {
     this.noise = { radius, at: this.time };
     for (const g of this.guards) {
-      const r = this.carries(at, g, radius), d = Math.hypot(g.x - at.x, g.z - at.z);
+      const r = this.carries(at, g, radius), d = Math.hypot(g.x - at.x, g.z - at.z, g.y - (at.y ?? 0));
       if (d < r) g.hear(at, 1 - d / r, kind);
     }
   }
@@ -223,16 +241,16 @@ export class Heist {
 
   private move(input: Input, dt: number): void {
     const p = this.player, c = CONFIG.player;
-    p.px = p.x; p.pz = p.z; p.peye = p.eye; p.plean = p.lean;
+    p.px = p.x; p.py = p.y; p.pz = p.z; p.peye = p.eye; p.plean = p.lean;
     p.yaw = wrap(input.yaw);
-    const here = tileOf(p.x, p.z);
+    const here = tileOf(p.x, p.z), floor = this.floor();
     // The tunnel is too low to stand in, and that includes its lip.
     const low = [-1, 1].some((sx) => [-1, 1].some((sz) => {
       const t = tileOf(p.x + sx * c.radius, p.z + sz * c.radius);
-      return this.map.isTunnel(t.x, t.y);
+      return this.map.isTunnel(t.x, t.y, floor);
     }));
     p.crouched = input.crouch || low;
-    if (p.torch && this.map.isTunnel(here.x, here.y)) this.toggleTorch();
+    if (p.torch && this.map.isTunnel(here.x, here.y, floor)) this.toggleTorch();
     let r = input.right, a = input.ahead;
     const len = Math.hypot(r, a);
     if (len > 1) { r /= len; a /= len; }
@@ -242,9 +260,17 @@ export class Heist {
     const dvx = wx - p.vx, dvz = wz - p.vz, dv = Math.hypot(dvx, dvz);
     const gain = (Math.max(top, Math.hypot(p.vx, p.vz)) / c.accelTime) * dt;
     if (dv <= gain) { p.vx = wx; p.vz = wz; } else { p.vx += (dvx / dv) * gain; p.vz += (dvz / dv) * gain; }
+    const wasX = p.x, wasZ = p.z;
     p.x += p.vx * dt;
     p.z += p.vz * dt;
-    this.map.resolve(p, c.radius, p.crouched);
+    // Creeping, you never step off an edge by mistake. Walking, you do.
+    if (p.crouched && p.vy === 0 && overEdge(this, p.x, p.z, floor) && !overEdge(this, wasX, wasZ, floor)) {
+      if (!overEdge(this, wasX, p.z, floor)) p.x = wasX;
+      else if (!overEdge(this, p.x, wasZ, floor)) p.z = wasZ;
+      else { p.x = wasX; p.z = wasZ; }
+    }
+    this.map.resolve(p, c.radius, p.crouched, floor);
+    this.fall(dt);
     const moved = Math.hypot(p.x - p.px, p.z - p.pz);
     // Sliding along a wall is as slow as it looks.
     if (moved < Math.hypot(p.vx, p.vz) * dt * 0.98) { p.vx = (p.x - p.px) / dt; p.vz = (p.z - p.pz) / dt; }
@@ -256,7 +282,7 @@ export class Heist {
     const rx = Math.cos(p.yaw) * Math.sign(want), rz = -Math.sin(p.yaw) * Math.sign(want);
     for (; room < Math.abs(want); room += 0.05) {
       const at = { x: p.x + rx * (room + 0.05), z: p.z + rz * (room + 0.05) }, was = { ...at };
-      this.map.resolve(at, 0.16, p.crouched);
+      this.map.resolve(at, 0.16, p.crouched, floor);
       if (Math.hypot(at.x - was.x, at.z - was.z) > 0.001) break;
     }
     p.lean = approach(p.lean, Math.sign(want) * Math.min(room, Math.abs(want)), (c.lean / c.leanTime) * dt);
@@ -265,19 +291,87 @@ export class Heist {
     this.stride += moved;
     const kind = p.crouched ? [n.crouch, n.strideCrouch] : speed > c.walkSpeed * 1.15 ? [n.run, n.strideRun] : [n.walk, n.strideWalk];
     if (speed < 0.2) this.stride = Math.min(this.stride, kind[1] * 0.5);
-    if (this.stride >= kind[1]) {
+    if (this.stride >= kind[1] && p.vy === 0) {
       this.stride = 0;
-      const factor = this.map.stepFactor(p.x, p.z);
+      const factor = this.map.stepFactor(p.x, p.z, floor) * (p.boots ? n.bootFactor : 1);
       const clink = !p.crown || p.crouched ? 0 : kind[0] === n.run ? n.clinkRun : n.clinkWalk;
       const radius = Math.max(kind[0] * factor, clink);
       this.makeNoise(p, radius, 'step');
-      this.emit({ type: 'step', x: p.x, z: p.z, loudness: Math.min(1, radius / n.run), clink: clink > 0, moss: factor < 1, crouched: p.crouched });
+      this.emit({ type: 'step', x: p.x, y: p.y, z: p.z, loudness: Math.min(1, radius / n.run), clink: clink > 0, moss: factor < 1, crouched: p.crouched });
     }
+  }
+
+  /** Down through an opening. Land on a guard and they will not get up. */
+  private fall(dt: number): void {
+    const p = this.player, ground = this.map.ground(p.x, p.z, p.y);
+    if (p.y <= ground && p.vy === 0) return;
+    p.vy -= CONFIG.gravity * dt;
+    p.y += p.vy * dt;
+    if (p.y > this.map.ground(p.x, p.z, p.y)) return;
+    p.y = this.map.ground(p.x, p.z, p.y);
+    const hard = p.vy < -4;
+    p.vy = 0;
+    if (!hard) return;
+    const under = this.guards.find((g) => g.state !== 'down' && g.y === p.y && Math.hypot(g.x - p.x, g.z - p.z) < 0.9);
+    if (under) {
+      under.takeDown();
+      this.takedowns++;
+      this.say('takedown', under);
+    }
+    this.say('fall', p);
+    this.makeNoise(p, p.crouched || under ? CONFIG.noise.fallCrouched : CONFIG.noise.fall, 'door');
+  }
+
+  /** What the hook would do now. The HUD and the crosshair show it. */
+  hookAim(yaw: number, pitch: number): Climb | null { return this.player.vy === 0 ? aim(this, yaw, pitch) : null; }
+
+  private throwHook(input: Input): void {
+    const p = this.player;
+    // Again while on the rope: let go.
+    if (p.climb) { p.climb = null; p.vy = -0.01; return; }
+    const climb = this.hookAim(input.yaw, input.pitch);
+    if (!climb) return;
+    if (p.torch) this.toggleTorch();
+    p.climb = climb;
+    p.vx = p.vz = 0;
+    p.drawn = 0;
+    if (climb.down) { this.say('lower', p); return; }
+    this.say('hook', climb.anchor);
+    this.makeNoise(climb.anchor, CONFIG.noise.hook, 'door');
+    if (p.crown) this.makeNoise(p, CONFIG.noise.clinkWalk, 'step');
+  }
+
+  /** On the rope: hands full, and in plain view of anyone who looks. */
+  private haul(input: Input, dt: number): void {
+    const p = this.player, climb = p.climb!, c = CONFIG.player;
+    p.px = p.x; p.py = p.y; p.pz = p.z; p.peye = p.eye; p.plean = p.lean;
+    p.yaw = wrap(input.yaw);
+    p.lean = approach(p.lean, 0, (c.lean / c.leanTime) * dt);
+    p.crouched = true;
+    p.eye = approach(p.eye, c.eyeCrouch, dt * 5);
+    let left = (climb.down ? CONFIG.hook.lowerSpeed : CONFIG.hook.speed) * dt;
+    while (left > 0 && climb.points.length) {
+      const to = climb.points[0], dx = to.x - p.x, dy = to.y - p.y, dz = to.z - p.z, d = Math.hypot(dx, dy, dz);
+      const k = d <= left ? 1 : left / d;
+      p.x += dx * k; p.y += dy * k; p.z += dz * k;
+      left -= d;
+      if (k === 1) climb.points.shift();
+    }
+    // Down the rope onto a guard's head: as good as from behind, and quieter than jumping.
+    const under = climb.down && this.guards.find((g) => !g.floor && g.state !== 'down' && p.y < 1.9 && Math.hypot(g.x - p.x, g.z - p.z) < 0.7);
+    if (under) {
+      under.takeDown();
+      this.takedowns++;
+      this.say('takedown', under);
+    }
+    if (climb.points.length) return;
+    p.climb = null;
+    this.stride = 0;
   }
 
   private toggleTorch(): void {
     const p = this.player, t = tileOf(p.x, p.z);
-    if (!p.torch && this.map.isTunnel(t.x, t.y)) return;
+    if (!p.torch && this.map.isTunnel(t.x, t.y, this.floor())) return;
     p.torch = !p.torch;
     this.say('torch', p);
   }
@@ -288,20 +382,23 @@ export class Heist {
     const from = this.head();
     const reachable = (g: Guard) => {
       const d = Math.hypot(g.x - p.x, g.z - p.z);
-      if (g.state === 'down' || g.state === 'chase' || d > CONFIG.guard.takedownReach) return false;
+      if (g.floor !== this.floor() || g.state === 'down' || g.state === 'chase' || d > CONFIG.guard.takedownReach) return false;
       const behind = Math.abs(wrap(yawTo(p.x - g.x, p.z - g.z) - g.yaw - Math.PI));
-      return behind <= (CONFIG.guard.takedownArc / 2) * (Math.PI / 180) && !this.map.blocked(p.x, p.z, g.x, g.z);
+      return behind <= (CONFIG.guard.takedownArc / 2) * (Math.PI / 180) && !this.map.blocked(p.x, p.z, g.x, g.z, true, g.floor);
     };
+    if (p.climb) return null;
+    const floor = this.floor();
     const guard = this.guards.find(reachable);
     if (guard) return { kind: 'takedown', guard };
     let best: Action | null = null, score = Infinity;
     const offer = (at: Vec, action: Action, reach: number = CONFIG.player.reach) => {
+      if (floorAt((at.y ?? 0) + 0.1) !== floor) return;
       const dx = at.x - p.x, dz = at.z - p.z, d = Math.hypot(dx, dz);
       const facing = d < 0.3 ? 1 : (dx * forwardX(p.yaw) + dz * forwardZ(p.yaw)) / d;
       if (d > reach || facing < 0.55 || d - facing >= score) return;
       // Reach to just short of it, so that a door or a crack does not hide itself.
       const k = Math.max(0, 1 - 0.3 / Math.max(d, 0.3));
-      if (action.kind !== 'crack' && action.kind !== 'door' && this.map.blocked(from.x, from.z, p.x + dx * k, p.z + dz * k)) return;
+      if (action.kind !== 'crack' && action.kind !== 'door' && action.kind !== 'secret' && this.map.blocked(from.x, from.z, p.x + dx * k, p.z + dz * k, true, floor)) return;
       best = action;
       score = d - facing;
     };
@@ -312,7 +409,12 @@ export class Heist {
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
     this.light.torches.forEach((t, torch) => { if (t.lit) offer(t, { kind: 'snuff', torch }); });
     for (const arrow of this.arrows) if (arrow.rest) offer(arrow, { kind: 'arrow', arrow });
-    if (!best && p.crown) {
+    for (const find of this.level.finds) if (!find.taken) offer(find, { kind: 'find', find });
+    // A false wall only gives itself away to someone right in front of it.
+    for (const secret of this.map.secrets) {
+      if (!secret.open) offer({ ...centre(secret), y: secret.floor * STOREY }, { kind: 'secret', secret }, 1.6);
+    }
+    if (!best && p.crown && !floor) {
       const t = tileOf(p.x, p.z);
       if (t.x === this.map.start.x && t.y === this.map.start.y) best = { kind: 'exit' };
     }
@@ -339,6 +441,18 @@ export class Heist {
         this.say('pick', p);
         break;
       case 'prize': p.prize = true; this.say('prize', p); break;
+      case 'find':
+        a.find.taken = true;
+        if (a.find.kind === 'sleep') { p.quiver.sleep += 2; p.arrow = 'sleep'; }
+        if (a.find.kind === 'boots') p.boots = true;
+        this.emit({ type: 'find', x: p.x, y: p.y, z: p.z, name: a.find.name });
+        break;
+      case 'secret':
+        a.secret.open = true;
+        this.light.changed(a.secret);
+        this.say('secret', p);
+        this.makeNoise(p, CONFIG.noise.secret, 'door');
+        break;
       case 'exit': this.phase = 'won'; this.say('won', p); break;
       case 'snuff': {
         this.snuff(this.light.torches[a.torch]);
@@ -387,6 +501,7 @@ export class Heist {
   private inDoorway(d: Door): boolean {
     const c = centre(d);
     return [this.player, ...this.guards].some((e) => {
+      if (e.y >= STOREY) return false;
       const through = Math.abs(d.ns ? e.z - c.z : e.x - c.x), across = Math.abs(d.ns ? e.x - c.x : e.z - c.z);
       return through < 0.5 && across < 1.2;
     });
@@ -396,7 +511,7 @@ export class Heist {
     for (const d of this.map.doors) {
       if (d.open && d.autoClose > 0) {
         const c = centre(d);
-        const near = this.guards.some((g) => g.state !== 'down' && Math.hypot(g.x - c.x, g.z - c.z) < 1.3);
+        const near = this.guards.some((g) => !g.floor && g.state !== 'down' && Math.hypot(g.x - c.x, g.z - c.z) < 1.3);
         if (!near) d.autoClose -= dt;
         if (d.autoClose <= 0) {
           if (this.inDoorway(d)) d.autoClose = 0.5;
@@ -418,7 +533,7 @@ export class Heist {
     if (input.arrow && input.arrow !== p.arrow) { p.arrow = input.arrow; p.drawn = 0; }
     if (!input.draw) this.eased = false;
     if (input.ease) { p.drawn = 0; this.eased = true; }
-    if (input.draw && !this.eased && p.quiver[p.arrow] > 0) {
+    if (input.draw && !p.climb && !this.eased && p.quiver[p.arrow] > 0) {
       if (p.drawn === 0) {
         // It takes both hands.
         if (p.torch) this.toggleTorch();
@@ -435,7 +550,7 @@ export class Heist {
     const p = this.player, c = CONFIG.bow, h = this.head(), v = c.slow + (c.fast - c.slow) * p.drawn;
     p.quiver[p.arrow]--;
     this.loosed++;
-    const y = p.eye - 0.05;
+    const y = p.y + p.eye - 0.05;
     this.arrows.push({
       kind: p.arrow, x: h.x, y, z: h.z, px: h.x, py: y, pz: h.z,
       vx: forwardX(p.yaw) * Math.cos(pitch) * v, vy: Math.sin(pitch) * v, vz: forwardZ(p.yaw) * Math.cos(pitch) * v,
@@ -447,25 +562,26 @@ export class Heist {
 
   /** An arrow has hit something: the last clear point is where it is. */
   land(a: Arrow, guard: Guard | null): void {
-    const c = CONFIG.bow, near = (t: Vec) => Math.hypot(t.x - a.x, t.z - a.z, a.y - 1.45) < c.splash;
+    const c = CONFIG.bow, floor = floorAt(a.y);
+    const near = (t: Vec) => Math.hypot(t.x - a.x, t.z - a.z, a.y - (t.y ?? 0) - 1.45) < c.splash;
     a.gone = a.kind !== 'noise';
     this.emit({ type: 'land', x: a.x, z: a.z, y: a.y, kind: a.kind });
     switch (a.kind) {
       case 'water': {
         for (const t of this.light.torches) if (t.lit && near(t)) this.snuff(t);
         const { fire } = this.light;
-        if (fire.lit && Math.hypot(fire.x - a.x, fire.z - a.z) < 1.4) this.snuff(fire);
+        if (fire.lit && fire.y === floor * STOREY && Math.hypot(fire.x - a.x, fire.z - a.z) < 1.4) this.snuff(fire);
         this.makeNoise(a, c.lands.water, 'step');
         guard?.alarm(this, guard);
         break;
       }
       case 'moss':
-        this.map.moss.push({ x: a.x, z: a.z });
+        this.map.moss.push({ x: a.x, y: floor * STOREY, z: a.z });
         this.makeNoise(a, c.lands.moss, 'step');
         guard?.alarm(this, guard);
         break;
       case 'noise':
-        a.y = 0.06;
+        a.y = this.map.ground(a.x, a.z, a.y) + 0.06;
         a.vx = a.vy = a.vz = 0;
         a.rest = true;
         a.rattle = c.rattleTime;
@@ -481,14 +597,23 @@ export class Heist {
           this.relight(torch);
           break;
         }
-        this.light.burn(a.x, a.z);
+        this.light.burn(a.x, a.z, floor);
         this.fireLeft = c.fireTime;
         // Moss does not outlast a fire.
         for (let i = this.map.moss.length - 1; i >= 0; i--) {
-          if (Math.hypot(this.map.moss[i].x - a.x, this.map.moss[i].z - a.z) < c.mossRadius) this.map.moss.splice(i, 1);
+          if (this.map.moss[i].y === floor * STOREY && Math.hypot(this.map.moss[i].x - a.x, this.map.moss[i].z - a.z) < c.mossRadius) this.map.moss.splice(i, 1);
         }
         this.makeNoise(a, c.lands.fire, 'blow');
+        break;
       }
+      case 'sleep':
+        for (const g of this.guards) {
+          if (g.state === 'down' || g.floor !== floor || Math.hypot(g.x - a.x, g.z - a.z) > c.sleepRadius) continue;
+          if (g !== guard && this.map.blocked(a.x, a.z, g.x, g.z, true, floor)) continue;
+          g.takeDown(c.sleepTime);
+          this.say('takedown', g);
+        }
+        this.makeNoise(a, c.lands.sleep, 'step');
     }
   }
 
@@ -497,7 +622,7 @@ export class Heist {
     this.makeNoise(a, CONFIG.bow.lands.noise, 'rattle');
   }
 
-  private snuff(t: { x: number; z: number; lit: boolean; noticed: boolean }): void {
+  private snuff(t: { x: number; y: number; z: number; lit: boolean; noticed: boolean }): void {
     t.lit = false;
     t.noticed = false;
     this.say('snuff', t);

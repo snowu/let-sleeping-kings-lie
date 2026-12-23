@@ -30,3 +30,5 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 #card .go { margin-top: 18px; color: var(--gold); }
 #bag .on { color: #ffe9b0; } #bag .none { opacity: .4; }
 #cross.drawn { background: #ffe9b0; outline: 2px solid #0008; }
+#cross.hook { background: none; width: 13px; height: 13px; margin: -7px; border: 2px solid #ffe9b0; border-radius: 50%; }
+#says .find { color: #ffe9b0; }

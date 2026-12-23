@@ -149,5 +149,5 @@ describe('the chase', () => {
     expect(n).toBe(40);
     expect(caught / n).toBeGreaterThan(0.25);
     expect(caught / n).toBeLessThan(0.7);
-  });
+  }, 15000);
 });

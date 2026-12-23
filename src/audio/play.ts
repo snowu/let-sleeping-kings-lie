@@ -10,6 +10,8 @@ const LINES: Record<Exclude<GuardState, 'down'>, string[]> = {
   chase: ['Thief!', 'There you are!', 'Stop!'],
   patrol: ['Nothing. Just rats.', 'Must have been the wind.', 'Back to it, then.'],
 };
+/** What a find is good for, said once as you pick it up. */
+const FOUND: Record<string, string> = { 'the soft boots': ' Your steps are half as loud.', 'two sleep arrows': ' Press 5.' };
 const pick = (l: string[]): string => l[Math.floor(Math.random() * l.length)];
 
 /** Turns what happened in the last sim step into sound and words. */
@@ -47,7 +49,16 @@ export function voice(h: Heist, hud: Hud): void {
       case 'draw': audio.play('soft_step', { volume: 0.4, rate: 0.6 }); break;
       case 'loose': audio.play('shoot', { volume: 0.5 }); break;
       case 'land':
-        if (e.kind !== 'noise') audio.play(({ water: 'splash', moss: 'plop', fire: 'lava_burst' } as const)[e.kind], { volume, pan });
+        if (e.kind !== 'noise') audio.play(({ water: 'splash', moss: 'plop', fire: 'lava_burst', sleep: 'snuff' } as const)[e.kind], { volume, pan });
+        break;
+      case 'hook': audio.play('hit', { volume: 0.5 * volume + 0.2, pan, rate: 1.5 }); break;
+      case 'climb': break;
+      case 'lower': audio.play('soft_step', { volume: 0.4 }); break;
+      case 'fall': audio.play('blow', { volume: 0.5, rate: 1.3 }); break;
+      case 'secret': audio.play('secret', { volume: 0.8 }); break;
+      case 'find':
+        audio.play('chest', { volume: 0.7 });
+        hud.say(`You found ${e.name}.${FOUND[e.name] ?? ''}`, 'find', 0);
         break;
       case 'fire': hud.say('Fire!', 'search', pan); break;
       case 'swing': audio.play('swing', { volume: Math.max(0.5, volume), pan }); break;
@@ -61,8 +72,8 @@ export function voice(h: Heist, hud: Hud): void {
 
 /** Where a sound sits: to one side, quieter with distance, and dull through a wall. */
 function placed(h: Heist, e: HeistEvent): { pan: number; volume: number } {
-  const p = h.player, dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz);
+  const p = h.player, dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz, (e.y ?? 0) - p.y);
   const right = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
-  const wall = h.map.blocked(p.x, p.z, e.x, e.z, false) ? 0.45 : 1;
+  const wall = h.map.hidden(p, 1, e, 0.5, false) ? 0.45 : 1;
   return { pan: d < 0.5 ? 0 : clamp(right / d, -1, 1), volume: clamp(1.15 - d / 20, 0.03, 1) * wall };
 }
