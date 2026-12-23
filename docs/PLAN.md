@@ -284,9 +284,14 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Hanging is safe only while you keep still.** The rope creaks to 3.5 m for every 0.8 m you move on it, and a still shape is noticed 0.4 times as fast. Measured in the chapel over 30 s, ten tries each: still in the dark, never seen; still by lantern light, 2; moving, 4 by lantern light and 3 without.
 - **Five false walls** and nine treasures, chest included. Hold Tab for a map with no guards on it.
 
-**Art direction** (asked for by the owner: look less like Looting Simulator; not chosen yet)
+**Art direction** (asked for by the owner: look less like Looting Simulator)
 
-Three try-outs, drawn by the shader over the same art: `?look=1` engraving, `?look=2` illuminated page, `?look=3` ink wash. The normal look is still the default. Proposed: 2. Engraving flickers about 14 times as much as today when creeping. Once one is chosen, delete the others and the `look` switch.
+- The owner chose the illuminated page, then pointed out that recolouring alone is only a filter. So the shapes change first: buildings, guards, then surfaces. Colour comes last.
+- **The sample, to be judged before anything else is restyled:** the chapel, inside and out, and its lantern guard. Start it from the title screen. `B` switches between new and old where you stand.
+- The layout, the light and the guard's behaviour are the same. One thing is new to bump into: the spire, on a corner of the roof. It throws no moon shadow yet.
+- Guards become tall, robed and crowned: cream and lit eyes in front, all dark red cape behind, so you can tell which way they face from any side.
+- Window panes are drawn at a set, dim brightness. They light nothing, and guards ignore them.
+- Not settled: the rings of colour could hide a small difference in light. They should be tuned to how easily guards spot you.
 
 **The roll and the leaves** (asked for by the owner)
 

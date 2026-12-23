@@ -23,7 +23,7 @@ export interface Shared {
   uWarm: { value: THREE.Color };
   uMoon: { value: THREE.Color };
   uAffine: { value: number };
-  /** Which art direction to draw in: 0 as it was, 1 engraving, 2 illuminated page, 3 ink wash. */
+  /** 1 paints it as an illuminated page: see docs/PLAN.md. */
   uLook: { value: number };
   /** 1 draws the light value itself, in grey: what the guards use. */
   uShowLight: { value: number };
@@ -54,11 +54,9 @@ const VERT = /* glsl */ `
   attribute float aTall;
   varying float vTall;
   varying vec3 vNormalW;
-  varying vec3 vWorld;
   void main() {
     vTall = aTall;
     vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
     vec4 view = viewMatrix * world;
     vec4 clip = projectionMatrix * view;
     gl_Position = clip;
@@ -86,7 +84,7 @@ const FRAG = /* glsl */ `
   uniform float uFixed;
   uniform float uShowLight;
   uniform float uLook;
-  varying vec3 vWorld;
+  uniform float uModel;
   varying vec2 vUv;
   varying vec3 vUvw;
   varying vec3 vLitAt;
@@ -101,44 +99,22 @@ const FRAG = /* glsl */ `
     return texture2D(uLight, cell).rg;
   }
 
-  // Lines drawn on the thing itself, so they stay put as you move, and melt into
-  // an even grey before they get too fine to draw.
-  float hatch(float at, float ink) {
-    float w = fwidth(at), wave = abs(fract(at) - 0.5) * 2.0;
-    float line = 1.0 - smoothstep(ink - w * 1.5, ink + w * 1.5, wave);
-    return mix(line, ink, smoothstep(0.25, 0.6, w));
-  }
-
-  // Art directions. All of them only ever get brighter as the light does.
+  // The illuminated page: flat paint in a few tones, night blue up to gold leaf.
+  // It only ever gets brighter as the light does.
   vec3 look(vec3 tex, float L, float cool, float emissive, vec3 n) {
     float lum = dot(tex, vec3(0.35, 0.5, 0.15)), moon = L > 0.0 ? cool / L : 0.0;
-    float flame = max(emissive, step(0.99, uFixed) * uSprite);
-    if (uLook < 1.5) {
-      // Engraving: ink on paper, gold where there is fire.
-      float v = clamp((0.1 + L * 1.05) * (0.45 + lum * 1.5), 0.0, 1.0);
-      float along = abs(n.y) > 0.5 ? vWorld.x + vWorld.z : vWorld.y * 1.4 + (vWorld.x + vWorld.z) * 0.35;
-      float cross = abs(n.y) > 0.5 ? vWorld.x - vWorld.z : vWorld.y * 1.4 - (vWorld.x + vWorld.z) * 0.35;
-      float ink = uSprite > 0.5 ? 1.0 - v : max(hatch(along * 7.0, clamp(1.15 - v * 1.5, 0.0, 1.0)), hatch(cross * 7.0, clamp(0.75 - v * 2.2, 0.0, 1.0)));
-      ink = clamp(ink * 0.8 + (1.0 - v) * 0.3, 0.0, 0.97);
-      vec3 paper = mix(vec3(0.98, 0.84, 0.6), vec3(0.72, 0.8, 0.9), moon);
-      return mix(mix(paper, vec3(0.035, 0.035, 0.055), ink), tex * vec3(1.1, 0.95, 0.6), flame);
-    }
-    if (uLook < 2.5) {
-      // Illuminated page: flat paint in four tones, night blue up to gold leaf.
-      float s = L * 3.0, band = (floor(s) + smoothstep(0.35, 0.65, fract(s))) / 3.0;
-      vec3 warm = band < 0.34 ? mix(vec3(0.07, 0.08, 0.22), vec3(0.42, 0.14, 0.2), band * 3.0) : band < 0.67 ? mix(vec3(0.42, 0.14, 0.2), vec3(0.86, 0.42, 0.16), band * 3.0 - 1.0) : mix(vec3(0.86, 0.42, 0.16), vec3(1.0, 0.8, 0.38), band * 3.0 - 2.0);
-      vec3 cold = mix(vec3(0.07, 0.08, 0.22), vec3(0.27, 0.55, 0.72), min(1.0, band * 1.35));
-      vec3 paint = mix(warm, cold, moon);
-      vec3 own = tex / max(max(tex.r, max(tex.g, tex.b)), 0.05);
-      vec3 c = paint * mix(vec3(1.0), own, uSprite > 0.5 ? 0.55 : 0.25) * (0.72 + 0.75 * smoothstep(0.1, 0.55, lum));
-      return mix(c, tex * 1.1, flame);
-    }
-    // Ink wash: shapes, not surfaces. Teal night, ember light.
-    float v = 0.05 + pow(L, 0.8) * 0.95;
-    vec3 night = vec3(0.012, 0.03, 0.045), jade = vec3(0.2, 0.46, 0.45), ember = vec3(1.0, 0.36, 0.13), bright = vec3(1.0, 0.78, 0.5);
-    vec3 lit = mix(mix(ember * 0.75, bright, smoothstep(0.35, 1.0, L)), jade * 1.25, moon);
-    vec3 c = mix(night, lit, v) * (uSprite > 0.5 ? 0.35 + lum * 1.3 : 0.7 + 0.55 * lum);
-    return mix(c, tex * vec3(1.15, 0.9, 0.8), flame);
+    float s = L * 3.0, band = (floor(s) + smoothstep(0.3, 0.7, fract(s))) / 3.0;
+    vec3 night = vec3(0.075, 0.085, 0.21), wine = vec3(0.46, 0.19, 0.22), ember = vec3(0.88, 0.5, 0.24), leaf = vec3(1.0, 0.86, 0.55);
+    vec3 warm = band < 0.34 ? mix(night, wine, band * 3.0) : band < 0.67 ? mix(wine, ember, band * 3.0 - 1.0) : mix(ember, leaf, band * 3.0 - 2.0);
+    vec3 paint = mix(warm, mix(night, vec3(0.3, 0.55, 0.74), min(1.0, band * 1.35)), moon);
+    // Paint keeps its own colour better the more light there is.
+    vec3 own = tex / max(max(tex.r, max(tex.g, tex.b)), 0.05);
+    vec3 c = paint * mix(vec3(1.0), own, 0.5 + 0.35 * band) * (0.35 + 1.15 * smoothstep(0.0, 1.0, lum));
+    // Faces turned from the moon are a little darker, so that edges show.
+    if (uSprite < 0.5) c *= 0.9 + 0.1 * dot(n, vec3(0.6, 0.5, 0.62));
+    // Modelled things need a lit side and a dark one.
+    if (uModel > 0.5) c *= 0.78 + 0.22 * dot(n, normalize(vec3(0.5, 0.7, 0.35))) + 0.1 * n.y;
+    return mix(c, tex * 1.1, max(emissive, step(0.99, uFixed) * uSprite));
   }
 
   // LightField's falloff(), line for line.
@@ -159,12 +135,15 @@ const FRAG = /* glsl */ `
     float shaped = uSprite > 0.5 || n.y > 0.5 ? 0.0 : 0.45;
     // Read the grid just in front of a wall, not inside it.
     vec2 at = vLitAt.xz + (uSprite > 0.5 ? vec2(0.0) : n.xz * 0.14);
-    float height = (vLitAt.y - (n.y < -0.5 ? 0.2 : 0.0) + 0.05) / 3.0, storey = floor(height);
+    float height = (vLitAt.y - (n.y < -0.5 ? 0.2 : 0.0) + 0.05) / 3.0;
+    // Under a roof, the light on top of it does not count.
+    if (vTall > 1.5) height = min(height, 0.999);
+    float storey = floor(height);
     vec2 lit = grid(at, storey);
     if (vTall > 0.5) lit = mix(lit, grid(at, storey + 1.0), clamp(height - storey, 0.0, 1.0));
     // Walls lose a little by the way they face, and away from the height of the lamps.
-    float up = fract(height) * 3.0 - 1.45;
-    float lam = 1.0 - shaped * (0.25 + 0.3 * abs(n.x) + 0.3 * abs(up) * (1.0 - vTall));
+    float up = vTall > 0.5 ? 0.0 : fract(height) * 3.0 - 1.45;
+    float lam = 1.0 - shaped * (0.25 + 0.3 * abs(n.x) + 0.3 * abs(up));
     float L = lit.r * lam;
     // How much of it is the moon's: that decides its colour, not its strength.
     float cool = lit.r > 0.0 ? clamp(lit.g / lit.r, 0.0, 1.0) * lit.r * lam : 0.0;
@@ -174,8 +153,10 @@ const FRAG = /* glsl */ `
     float drop = max(0.0, max(uHandY - vLitAt.y, vLitAt.y - uHandY - 2.4));
     L += falloff(length(vec2(hd, drop)), uHand.z) * uHand.w * (1.0 - shaped * (1.0 - max(dot(n.xz, h / max(hd, 0.001)), 0.0)));
     L = min(L, 1.0);
-    if (uFixed >= 0.0) L = uFixed;
+    // From 2 up it is a pane of glass: a set brightness, whatever the light.
+    if (uFixed >= 0.0) L = min(uFixed, 1.0);
     if (uShowLight > 0.5) { gl_FragColor = vec4(vec3(L), 1.0); return; }
+    if (uFixed >= 2.0) { gl_FragColor = vec4(tex.rgb * (uFixed - 2.0), 1.0); return; }
     if (uLook > 0.5) { gl_FragColor = vec4(look(tex.rgb, L, min(cool, L), emissive, n), 1.0); return; }
     vec3 glow = uWarm * max(L - cool, 0.0) + uMoon * min(cool, L);
     vec3 light = uAmbient + glow;
@@ -188,6 +169,8 @@ const FRAG = /* glsl */ `
 export interface PS1MaterialOptions {
   /** Stands on the floor and faces the camera. */
   sprite?: boolean;
+  /** A solid shape, lit as one thing as a sprite is. */
+  model?: boolean;
   /** A set light value instead of the one where it stands: things in your hand, and flames. */
   fixed?: number;
   side?: THREE.Side;
@@ -204,6 +187,7 @@ export function ps1Material(shared: Shared, map: THREE.Texture, opts: PS1Materia
       map: { value: map },
       uSprite: { value: opts.sprite ? 1 : 0 },
       uFixed: { value: opts.fixed ?? -1 },
+      uModel: { value: opts.model ? 1 : 0 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
@@ -245,7 +229,7 @@ const POST_FRAG = /* glsl */ `
       vec2 m = px + 0.5;
       float o = near(m), e = max(abs(near(m + vec2(1, 0)) + near(m - vec2(1, 0)) - 2.0 * o), abs(near(m + vec2(0, 1)) + near(m - vec2(0, 1)) - 2.0 * o)) / max(o, 0.0004);
       float line = smoothstep(0.05, 0.16, e) * smoothstep(0.0006, 0.003, o);
-      c = mix(c, uLook > 2.5 ? c * 0.25 : vec3(0.03, 0.025, 0.05), line * 0.9);
+      c = mix(c, vec3(0.03, 0.025, 0.05), line * 0.9);
     } else c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / uBrightness));
     c = mix(c, uFlash.rgb, uFlash.a);
     vec2 q = vUv - 0.5;

@@ -12,6 +12,8 @@ import { clamp, wrap } from './sim/math';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const SENSITIVITY = 0.0022;
+/** On the lane, looking up at the chapel's spire. */
+const CHAPEL_START = { x: 42, z: 39, px: 42, pz: 39, yaw: 0.75 };
 
 async function main(): Promise<void> {
   const hud = new Hud();
@@ -19,6 +21,8 @@ async function main(): Promise<void> {
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
   let level = LEVELS[0];
+  /** The chapel art sample: the estate, from the chapel, in the look it might take. */
+  let sample = false, painted = true;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
@@ -28,15 +32,23 @@ async function main(): Promise<void> {
   /** A fresh attempt, with no loading and no questions. */
   const restart = () => {
     heist = new Heist(level.make());
+    if (sample) Object.assign(heist.player, CHAPEL_START);
     yaw = heist.player.yaw;
     pitch = 0;
     crouch = false;
     left = 0;
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = draw = false;
     arrow = null;
-    view.show(heist);
+    view.show(heist, sample && painted);
     hud.hush();
     if (playing) card('');
+  };
+
+  const choose = (id: string) => {
+    sample = id === 'sample';
+    painted = true;
+    level = LEVELS.find((l) => l.id === (sample ? 'estate' : id))!;
+    restart();
   };
 
   const begin = () => {
@@ -62,7 +74,7 @@ async function main(): Promise<void> {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
       const chosen = (e.target as HTMLElement).closest<HTMLElement>('[data-level]')?.dataset.level;
-      if (chosen) { level = LEVELS.find((l) => l.id === chosen)!; restart(); }
+      if (chosen) choose(chosen);
       else if (heist.phase !== 'playing') restart();
     } else if (e.button === 0) draw = true;
     else if (e.button === 2) tapped.ease = true;
@@ -96,6 +108,7 @@ async function main(): Promise<void> {
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyB' && sample) view.show(heist, painted = !painted);
     if (e.code === 'KeyM') audio.toggleMute();
   });
   window.addEventListener('keyup', (e) => {
@@ -122,7 +135,7 @@ async function main(): Promise<void> {
 
   restart();
   card(TITLE);
-  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: (id: string) => { level = LEVELS.find((l) => l.id === id)!; restart(); }, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 
   let last = performance.now();
   const frame = (now: number) => {

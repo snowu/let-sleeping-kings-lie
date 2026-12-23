@@ -6,7 +6,9 @@ import type { Heist } from '../sim/heist';
 import { centre } from '../sim/map';
 import { Rng, approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from '../sim/math';
 import type { Art } from './art';
+import { SPIRE } from './chapel';
 import { LevelMesh } from './level-mesh';
+import { Royal } from './royal';
 import { PS1Material, PostPass, createLowResTarget, createShared, ps1Material } from './ps1';
 
 /** About how many lines of picture. Low enough to look old, high enough to read a guard across the hall. */
@@ -52,6 +54,9 @@ export class Renderer {
   private readonly rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial());
   private torchUp = 0;
   private flash = 0;
+  private royals: Royal[] = [];
+  /** Draws the chapel, its guard and the colours as they might become. */
+  private sample = false;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly art: Art) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -69,17 +74,9 @@ export class Renderer {
     this.bowArm.add(this.bow.mesh, this.string, this.nocked.mesh);
     this.cover = [0, 1, 2, 3].map(() => this.sprite('bush', { fixed: 0 }));
     this.hands.add(...this.cover.map((c) => c.mesh), this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
-    this.look(+(new URLSearchParams(location.search).get('look') ?? 0));
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
-
-  /** Tries on an art direction. Only for choosing one: `?look=1` to `3`. */
-  look(n: number): void {
-    this.shared.uLook.value = this.post.material.uniforms.uLook.value = n;
-    this.night0 = [0x070b18, 0x07070b, 0x0b0d2a, 0x020709][n] ?? 0;
-  }
-  private night0 = 0x070b18;
 
   private resize(): void {
     // Every pixel of the picture covers the same whole number of the screen's own.
@@ -105,14 +102,22 @@ export class Renderer {
   }
 
   /** Points the renderer at a new attempt. */
-  show(heist: Heist): void {
+  show(heist: Heist, sample = false): void {
+    this.sample = sample && heist.level.id === 'estate';
+    this.shared.uLook.value = this.post.material.uniforms.uLook.value = +this.sample;
+    // What you see is what you bump into.
+    const { props } = heist.map, spire = props.indexOf(SPIRE);
+    if (this.sample && spire < 0) props.push(SPIRE); else if (!this.sample && spire >= 0) props.splice(spire, 1);
+    for (const r of this.royals) r.dispose();
     this.level?.dispose();
     for (const s of [...this.guards.flatMap((g) => (g.lantern ? [g.sprite, g.lantern] : [g.sprite])), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(heist.map.sky ? this.night0 : 0);
-    this.level = new LevelMesh(heist, this.shared, this.art);
+    this.scene.background = new THREE.Color(!heist.map.sky ? 0 : this.sample ? 0x0b0d2a : 0x070b18);
+    this.level = new LevelMesh(heist, this.shared, this.art, this.sample);
     this.scene.add(this.level.root);
+    this.royals = this.sample ? heist.guards.filter((g) => g.name === 'chapel').map((g) => new Royal(g, this.shared, this.art)) : [];
+    for (const r of this.royals) this.scene.add(r.root);
 
     const light = heist.light;
     this.lit?.texture.dispose();
@@ -143,7 +148,7 @@ export class Renderer {
       this.still.push({ sprite: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
       return { torch, sprite: add('flame_0', t.x + t.nx * 0.04, t.y + 1.36, t.z + t.nz * 0.04, 0.5, { fixed: 1 }) };
     });
-    for (const p of heist.map.props) if (p.kind !== 'pedestal') this.still.push({ sprite: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
+    for (const p of heist.map.props) if (p.kind !== 'pedestal' && p !== SPIRE) this.still.push({ sprite: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     this.still.push(
       { sprite: add('crown', crown.x, 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
@@ -184,8 +189,10 @@ export class Renderer {
       face(f.sprite);
     }
     for (const s of this.still) { s.sprite.mesh.visible = s.shown(); face(s.sprite); }
+    for (const r of this.royals) r.pose(alpha, dt);
     for (const g of this.guards) {
       this.poseGuard(g, alpha, dt, yaw);
+      if (this.royals.some((r) => r.guard === g.guard)) g.sprite.mesh.visible = false;
       if (!g.lantern) continue;
       const { guard, lantern: { mesh } } = g, at = guard.pyaw + wrap(guard.yaw - guard.pyaw) * alpha;
       mesh.visible = h.light.lanterns[guard.lantern].lit;

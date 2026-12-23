@@ -24,6 +24,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['estate: under the trees', 27, 14.5, 0, { level: 'estate' }],
   ['estate: by the gate', 36, 42, 180, { level: 'estate' }],
   ['estate: chapel, by lantern', 11, 10, -90, { level: 'estate' }],
+  ['chapel sample: nave', 11, 10, -90, { level: 'sample' }],
+  ['chapel sample: outside', 21, 18, 40, { level: 'sample' }],
   ['estate: ruined hall', 35, 39.4, -80, { level: 'estate' }],
   ['estate: barracks roof', 14, 27, 45, { level: 'estate', up: true }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
