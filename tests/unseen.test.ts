@@ -8,35 +8,41 @@ import { Order, play } from './bot';
  * one of these fails, first ask whether the way is still possible, then find new waits.
  */
 const RUNS: Record<string, Order[]> = {
-  // Break the wall, go back and hide while they search, then slip in through the hole.
+  // Break the wall and hide while they search. Then in through the hole, and out by the corridor while they watch the hall.
   crack: [
-    { go: [4, 2], gait: 'walk' }, { use: 'door', at: [5, 2] }, { go: [6, 2] }, { go: [6, 3] },
-    { go: [15, 3] }, { wait: 10 }, { go: [15, 2] }, { use: 'crack', at: [16, 2] },
-    { use: 'crack', at: [16, 2] }, { use: 'crack', at: [16, 2] }, { go: [15, 3] }, { go: [6, 3] },
-    { go: [6, 2] }, { go: [2, 2] }, { go: [3, 3] }, { go: [4, 2] },
-    { wait: 10 }, { go: [6, 2] }, { go: [6, 3] }, { wait: 2 },
-    { go: [15, 3] }, { go: [15, 2] }, { go: [18, 2], ox: 0.6 }, { use: 'crown', at: [19, 2] },
-    { wait: 6 }, { go: [15, 2] }, { go: [15, 3] }, { go: [6, 3] },
-    { go: [6, 2] }, { go: [1, 2] }, { go: [1, 1] }, { use: 'exit', at: [1, 0] },
+    { go: [4, 2], gait: 'walk' }, { use: 'door', at: [5, 2] }, { wait: 4 }, { go: [6, 2] },
+    { go: [6, 3] }, { wait: 4 }, { go: [15, 3] }, { wait: 3 },
+    { go: [15, 2] }, { use: 'crack', at: [16, 2] }, { use: 'crack', at: [16, 2] }, { use: 'crack', at: [16, 2] },
+    { go: [15, 3] }, { go: [6, 3] }, { wait: 16 }, { go: [6, 2] },
+    { go: [2, 2] }, { wait: 16 }, { go: [3, 3] }, { go: [4, 2] },
+    { go: [6, 2] }, { wait: 3 }, { go: [6, 3] }, { go: [15, 3] },
+    { wait: 13 }, { go: [15, 2] }, { go: [18, 2], ox: 0.6 }, { use: 'crown', at: [19, 2] },
+    { go: [17, 2] }, { go: [15, 3] }, { go: [15, 5] }, { wait: 2 },
+    { go: [9, 5] }, { go: [9, 7] }, { go: [9, 9] }, { use: 'door', at: [8, 9] },
+    { go: [7, 9] }, { go: [7, 7] }, { go: [3, 7] }, { wait: 3 },
+    { go: [3, 3] }, { go: [1, 1] }, { use: 'exit', at: [1, 0] },
   ],
+  // Lift the crown while guard B is far off, walk to the dark stub off the corridor, and let them pass.
   door: [
     { go: [3, 3] }, { go: [3, 7] }, { go: [7, 7] }, { go: [7, 9] },
-    { use: 'door', at: [8, 9] }, { go: [9, 9] }, { go: [9, 7] }, { go: [15, 7] },
-    { use: 'door', at: [16, 7] }, { go: [17, 7] }, { go: [20, 7] }, { use: 'key', at: [21, 7] },
-    { go: [19, 5] }, { use: 'door', at: [19, 4] }, { go: [19, 3], oz: -0.6 }, { use: 'crown', at: [19, 2] },
-    { go: [19, 5] }, { wait: 6 }, { go: [19, 7] }, { go: [17, 7] },
-    { go: [15, 7] }, { wait: 2 }, { go: [9, 7] }, { go: [9, 9] },
-    { go: [7, 9] }, { go: [7, 7] }, { go: [3, 7] }, { go: [3, 3] },
-    { go: [1, 1] }, { use: 'exit', at: [1, 0] },
+    { use: 'door', at: [8, 9] }, { go: [9, 9] }, { wait: 12 }, { go: [9, 7] },
+    { go: [15, 7] }, { use: 'door', at: [16, 7] }, { go: [17, 7] }, { go: [20, 7] },
+    { use: 'key', at: [21, 7] }, { go: [19, 5] }, { use: 'door', at: [19, 4] }, { go: [19, 3], oz: -0.6 },
+    { wait: 13 }, { use: 'crown', at: [19, 2] }, { go: [19, 5], gait: 'walk' }, { go: [19, 7], gait: 'walk' },
+    { go: [17, 7], gait: 'walk' }, { go: [15, 7], gait: 'walk' }, { go: [15, 9] }, { wait: 3 },
+    { go: [15, 7] }, { go: [9, 7] }, { go: [9, 9] }, { go: [7, 9] },
+    { go: [7, 7] }, { go: [3, 7] }, { go: [3, 3] }, { go: [1, 1] },
+    { use: 'exit', at: [1, 0] },
   ],
+  // Back into the tunnel, and wait in the dark until they stop watching its mouth.
   tunnel: [
-    { go: [3, 3] }, { go: [3, 7] }, { go: [7, 7] }, { go: [7, 9] },
-    { use: 'door', at: [8, 9] }, { go: [9, 9] }, { go: [9, 7] }, { go: [15, 7] },
-    { go: [15, 10] }, { go: [22, 10] }, { go: [22, 2] }, { go: [20, 2], ox: -0.6 },
-    { use: 'crown', at: [19, 2] }, { go: [22, 2] }, { go: [22, 10] }, { go: [15, 10] },
-    { wait: 4 }, { go: [15, 7] }, { go: [9, 7] }, { go: [9, 9] },
-    { go: [7, 9] }, { go: [7, 7] }, { go: [3, 7] }, { go: [3, 3] },
-    { go: [1, 1] }, { use: 'exit', at: [1, 0] },
+    { wait: 12 }, { go: [3, 3] }, { go: [3, 7] }, { go: [7, 7] },
+    { go: [7, 9] }, { use: 'door', at: [8, 9] }, { go: [9, 9] }, { go: [9, 7] },
+    { go: [15, 7] }, { go: [15, 10] }, { go: [22, 10] }, { go: [22, 2] },
+    { go: [20, 2], ox: -0.6 }, { use: 'crown', at: [19, 2] }, { go: [22, 2] }, { go: [22, 10] },
+    { go: [18, 10] }, { wait: 20 }, { go: [15, 10] }, { go: [15, 7] },
+    { go: [9, 7] }, { go: [9, 9] }, { go: [7, 9] }, { go: [7, 7] },
+    { go: [3, 7] }, { go: [3, 3] }, { go: [1, 1] }, { use: 'exit', at: [1, 0] },
   ],
 };
 
@@ -46,4 +52,6 @@ for (const [name, orders] of Object.entries(RUNS)) test(`the crown can be stolen
   expect(h.phase).toBe('won');
   expect(h.timesSeen).toBe(0);
   expect(h.takedowns).toBe(0);
+  // And not because nobody missed it.
+  expect(h.raised).toBe(true);
 });

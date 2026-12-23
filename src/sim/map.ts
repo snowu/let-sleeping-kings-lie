@@ -40,6 +40,8 @@ export class VaultMap {
   readonly crack: Tile;
   crackHits = 0;
   crackBroken = false;
+  /** Guards carry a vault key, but only use it once something is wrong in there. */
+  guardsUnlock = false;
   private readonly rows: string[];
 
   constructor(text: string) {

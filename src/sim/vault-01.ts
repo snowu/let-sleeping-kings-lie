@@ -5,8 +5,13 @@ import { Tile, VaultMap, centre } from './map';
 export interface Level {
   map: VaultMap;
   torches: WallTorch[];
-  /** One patrol per guard, walked in order. `loop` goes round; otherwise it goes back the way it came. */
-  patrols: { name: string; loop: boolean; points: Tile[] }[];
+  /**
+   * One patrol per guard, walked in order. `loop` goes round; otherwise it goes
+   * back the way it came. `raised` is walked there and back once the crown is missed.
+   */
+  patrols: { name: string; loop: boolean; points: Tile[]; raised: Tile[] }[];
+  /** The far end of the tunnel, where guards wait if that must be how you got in. */
+  tunnelMouth: Tile;
   /** The small extra prize. */
   prize: Tile;
 }
@@ -34,9 +39,12 @@ export function vault01(): Level {
     map,
     torches: [hang(8, 0, 0, 1), hang(13, 0, 0, 1), hang(12, 6, 0, 1), hang(18, 9, 0, -1), hang(17, 0, 0, 1)],
     patrols: [
-      { name: 'A', loop: true, points: [{ x: 7, y: 1 }, { x: 14, y: 1 }, { x: 14, y: 5 }, { x: 7, y: 5 }] },
-      { name: 'B', loop: false, points: [{ x: 18, y: 5 }, { x: 18, y: 7 }, { x: 9, y: 7 }, { x: 9, y: 5 }] },
+      { name: 'A', loop: true, points: [{ x: 7, y: 1 }, { x: 14, y: 1 }, { x: 14, y: 5 }, { x: 7, y: 5 }],
+        raised: [{ x: 14, y: 3 }, { x: 7, y: 3 }, { x: 3, y: 2 }] },
+      { name: 'B', loop: false, points: [{ x: 18, y: 5 }, { x: 18, y: 7 }, { x: 9, y: 7 }, { x: 9, y: 5 }],
+        raised: [{ x: 18, y: 6 }, { x: 9, y: 7 }, { x: 5, y: 10 }] },
     ],
+    tunnelMouth: { x: 15, y: 9 },
     prize: { x: 12, y: 11 },
   };
 }

@@ -25,11 +25,17 @@ export const CONFIG = {
     door: 5,
     pebble: 8,
     blow: 20,
+    /** The crown chinks when you do not creep, and moss does not help. */
+    clinkWalk: 7,
+    clinkRun: 14,
     /** Distance covered between footfalls. */
     strideCrouch: 1.0,
     strideWalk: 1.5,
     strideRun: 2.0,
   },
+
+  /** Seconds the pedestal takes to grind up once the crown is off it. Then a guard comes. */
+  pedestalTime: 4,
 
   light: {
     /** Size of a cell in the baked light grid. */
@@ -44,6 +50,8 @@ export const CONFIG = {
   guard: {
     radius: 0.3,
     patrolSpeed: 1.3,
+    /** On their rounds once they know the crown is gone. */
+    raisedSpeed: 1.6,
     searchSpeed: 2.0,
     chaseSpeed: 4.2,
     sightLit: 14,

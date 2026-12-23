@@ -38,7 +38,7 @@ export class Hud {
     const p = h.player;
     const a = h.phase === 'playing' ? h.action() : null;
     this.set('prompt', a ? describe(a, h) : '');
-    this.set('goal', p.crown ? 'Get back to where you came in' : 'Steal the crown');
+    this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? 'They know. Get back to where you came in' : 'Someone will have heard that. Get back to where you came in');
     const bag = [`Pebbles ${p.pebbles}`];
     if (p.key) bag.push('Vault key');
     if (p.crown) bag.push('The crown');

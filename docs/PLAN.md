@@ -117,6 +117,7 @@ Both pause for two seconds at each point and look around. The hall pillars are t
 | Noise radius on stone: crouch, walk, run | 1, 5, 11 m |
 | On moss | Halved |
 | Noise radius: door, pebble, crack blow | 5, 8, 20 m |
+| Noise radius carrying the crown: walk, run | 7, 14 m |
 | Noise through a wall or a shut door | Halved. Pillars do not muffle |
 | Guard sight | 14 m, in a 110° cone, 60° for full strength |
 | Guard speed: patrol, search, chase | 1.3, 2.0, 4.2 m/s |
@@ -220,10 +221,29 @@ The prototype is built, up to the owner playing it. Tuning so far was done by te
 - You carry three pebbles. A pebble that lands near a guard sends them to search where it fell.
 - Noise alone never starts a chase: a guard must see you, or walk into you.
 - Guards miss a snuffed torch from up to 8 m, search, then light it again.
-- Guards shut the doors they open. A door you leave open stays open, and nobody remarks on it yet.
+- Guards shut the doors they open. A door you leave open stays open, and only the vault's is remarked on.
 - The moss is a strip down the middle of the hall, on row 3.
 - The nook holds a chest. It is only a line on the result screen.
 - Guards do not notice the glow of your torch on a wall, only you. If that feels like a lie, fix it.
+
+**The way out** (built after the owner first played it: "great fun")
+
+Taking the crown used to change nothing, so the way out was the way in, backwards. Now:
+
+- **The pedestal grinds up** for 4 seconds once the crown is off it. Then the nearest guard comes, with a vault key.
+- **An empty pedestal raises the alarm.** Both guards change their rounds, a little faster, to cover the way out: A takes the hall and the room you came in by, B the corridor from the guardroom to the storeroom.
+- **They reason, but never cheat.** If the wall is whole and the door was still locked, it must have been the tunnel, so one goes to its mouth.
+- **An opening is noticed.** A hole in the wall, or a vault door left open, brings a guard to look inside, even before the crown is gone.
+- **The crown chinks** when you walk (7 m) or run (14 m). Creeping is silent. Moss does not help.
+
+Blindly walking back from the crown now fails nearly every time by the door or the tunnel, and mostly by the wall. All three can still be done unseen. Scripted runs in `tests/unseen.test.ts` prove it.
+
+**Known flaws, in the order to take them**
+
+1. A chase is lopsided: you are usually caught in the open, and never deep in the tunnel.
+2. Guards go back to calm after a search, except that a raised alarm keeps its new rounds.
+3. There is no reason to light your torch.
+4. With both guards down, nothing is left to fear.
 
 **Not checked**
 

@@ -237,6 +237,108 @@ describe('guards', () => {
   });
 });
 
+describe('the way out', () => {
+  /** Both guards on their rounds, you beside the crown with it just lifted. */
+  const lifted = () => {
+    const h = new Heist(vault01());
+    place(h.player, centre({ x: 20, y: 2 }));
+    h.player.x -= 0.7;
+    h.step({ ...idle(Math.PI / 2), crouch: true, use: true });
+    expect(h.player.crown).toBe(true);
+    return h;
+  };
+  const run = (h: Heist, seconds: number, until: () => boolean = () => false) => {
+    for (let i = 0; i < seconds * 60 && !until(); i++) h.step({ ...idle(), crouch: true });
+  };
+  /** Out of sight at the far end of the tunnel, so that only the rules move the guards. */
+  const hide = (h: Heist) => place(h.player, centre({ x: 22, y: 6 }));
+
+  test('lifting the crown brings one guard, after the pedestal has risen', () => {
+    const h = lifted();
+    hide(h);
+    run(h, CONFIG.pedestalTime - 0.5);
+    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol']);
+    run(h, 1);
+    expect(h.guards.filter((g) => g.state === 'search')).toHaveLength(1);
+    expect(h.raised).toBe(false);
+  });
+
+  test('an empty pedestal changes both rounds to cover the exit', () => {
+    const h = lifted();
+    hide(h);
+    run(h, 60, () => h.raised);
+    expect(h.raised).toBe(true);
+    const near = new Set<string>();
+    for (let i = 0; i < 60 * 120; i++) {
+      h.step({ ...idle(), crouch: true });
+      for (const g of h.guards) near.add(`${g.name}${Math.floor(g.x / 2)},${Math.floor(g.z / 2)}`);
+    }
+    expect(near).toContain('A3,2'); // the room you came in by
+    expect(near).toContain('B5,10'); // and the storeroom behind it
+    expect(h.timesSeen).toBe(0);
+  });
+
+  test('they work out the tunnel only when nothing else is open', () => {
+    const word = (broken: boolean) => {
+      const h = lifted();
+      hide(h);
+      h.map.crackBroken = broken;
+      let tunnel: boolean | null = null;
+      run(h, 60, () => { for (const e of h.events) if (e.type === 'raised') tunnel = e.tunnel; return tunnel !== null; });
+      return { h, tunnel };
+    };
+    const shut = word(false), hole = word(true);
+    expect(shut.tunnel).toBe(true);
+    expect(hole.tunnel).toBe(false);
+    // One goes to the mouth, not to you.
+    const mouth = centre({ x: 15, y: 9 });
+    expect(shut.h.guards.some((g) => g.lastKnown && Math.hypot(g.lastKnown.x - mouth.x, g.lastKnown.z - mouth.z) < 0.01)).toBe(true);
+    expect(hole.h.guards.some((g) => g.lastKnown && Math.hypot(g.lastKnown.x - mouth.x, g.lastKnown.z - mouth.z) < 0.01)).toBe(false);
+  });
+
+  test('nobody opens the vault while the crown sits quietly in it', () => {
+    const h = new Heist(vault01());
+    h.makeNoise(centre({ x: 18, y: 5 }), 8, 'pebble');
+    for (let i = 0; i < 60 * 60; i++) { h.step(idle()); expect(h.map.doorAt(19, 4)!.locked).toBe(true); }
+  });
+
+  test('a hole in the wall is noticed, but an untouched crown raises nothing', () => {
+    const h = new Heist(vault01());
+    h.map.crackHits = 3;
+    h.map.crackBroken = true;
+    h.light.changed(h.map.crack);
+    let went = false;
+    for (let i = 0; i < 60 * 90; i++) { h.step(idle()); went ||= h.guards.some((g) => g.x > 34 && g.z < 8); }
+    expect(h.breachSeen.crack).toBe(true);
+    expect(went).toBe(true);
+    expect(h.raised).toBe(false);
+    expect(h.guards.map((g) => g.state)).toEqual(['patrol', 'patrol']);
+  });
+
+  test('the crown chinks unless you creep, even on moss', () => {
+    const loudest = (crouch: boolean, run = false) => {
+      const h = new Heist(vault01());
+      h.guards.length = 0;
+      place(h.player, centre({ x: 9, y: 3 }));
+      h.player.crown = true;
+      let max = 0;
+      for (let i = 0; i < 90; i++) { h.step({ ...idle(-Math.PI / 2), ahead: 1, crouch, run }); max = Math.max(max, h.noise.radius); }
+      return max;
+    };
+    expect(loudest(true)).toBe(0.5);
+    expect(loudest(false)).toBe(CONFIG.noise.clinkWalk);
+    expect(loudest(false, true)).toBe(CONFIG.noise.clinkRun);
+  });
+
+  test('with both guards down, nobody comes', () => {
+    const h = lifted();
+    h.guards.forEach((g) => g.takeDown());
+    run(h, 30);
+    expect(h.pedestal).toBe(1);
+    expect(h.raised).toBe(false);
+  });
+});
+
 test('the same moves give the same heist', () => {
   const run = () => {
     const h = new Heist(vault01(), 7);

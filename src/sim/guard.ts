@@ -56,7 +56,7 @@ export class Guard {
   private errand = -1;
   private stride = 0;
 
-  constructor(readonly name: string, private readonly points: Vec[], private readonly loop: boolean) {
+  constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[]) {
     this.x = this.px = points[0].x;
     this.z = this.pz = points[0].z;
     this.yaw = this.pyaw = yawTo(points[1].x - points[0].x, points[1].z - points[0].z);
@@ -81,6 +81,18 @@ export class Guard {
     this.awareness = Math.max(this.awareness, 0.8);
     this.lastKnown = { x: at.x, z: at.z };
     if (this.state === 'search') this.resumeSearch(); else this.enter(h, 'search');
+  }
+
+  /** The crown is gone: walk the rounds that cover the way out, from the nearest end. */
+  raise(watch?: Vec): void {
+    const near = (v: Vec) => Math.hypot(v.x - this.x, v.z - this.z);
+    // If they think you used the tunnel, its mouth is on the round too.
+    const raised = watch ? [watch, ...this.raised.slice(1)] : this.raised;
+    this.points = near(raised[0]) <= near(raised.at(-1)!) ? raised : [...raised].reverse();
+    this.loop = false;
+    this.way = 0;
+    this.wayStep = 1;
+    if (this.state === 'patrol') { this.goal = null; this.wait = 0; }
   }
 
   takeDown(): void { this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
@@ -136,6 +148,15 @@ export class Guard {
       for (const g of h.guards) g.alarm(h, other);
     }
     if (this.state === 'chase') return;
+    // An empty pedestal, or a way into the vault that should not be there.
+    const stand = centre(h.map.crown);
+    if (h.player.crown && !h.raised && this.canSee(h, stand, h.lightAt(stand.x, stand.z))) h.raise(this);
+    for (const way of h.breaches()) {
+      if (!this.canSee(h, way.at, h.lightAt(way.at.x, way.at.z))) continue;
+      h.breachSeen[way.name] = true;
+      h.emit({ type: 'breach', x: way.at.x, z: way.at.z, guard: this.name });
+      this.alarm(h, stand);
+    }
     h.light.torches.forEach((t) => {
       // A torch that should be burning is missed from as far as eight metres.
       if (t.lit || t.noticed || Math.hypot(t.x - this.x, t.z - this.z) > 8 || !this.canSee(h, t, 1)) return;
@@ -223,7 +244,7 @@ export class Guard {
       }
       return;
     }
-    if (!this.go(h, this.points[this.way], g.patrolSpeed, dt)) { this.wait = 0; this.lookYaw = this.yaw; return; }
+    if (!this.go(h, this.points[this.way], h.raised ? g.raisedSpeed : g.patrolSpeed, dt)) { this.wait = 0; this.lookYaw = this.yaw; return; }
     this.wait += dt;
     this.sweep(1.1, Math.PI, dt);
     if (this.wait < g.pause) return;
@@ -301,7 +322,7 @@ export class Guard {
     if (d < 0.12) { this.path.shift(); return this.path.length === 0; }
     this.turn(yawTo(dx, dz), this.state === 'chase' ? 9 : 4.5, dt);
     for (const door of map.doors) {
-      if (door.locked || door.t >= 0.5) continue;
+      if ((door.locked && !map.guardsUnlock) || door.t >= 0.5) continue;
       const c = centre(door), ahead = (c.x - this.x) * dx + (c.z - this.z) * dz;
       if (ahead > 0 && Math.hypot(c.x - this.x, c.z - this.z) < 1.5) { h.guardOpens(door); return false; }
     }

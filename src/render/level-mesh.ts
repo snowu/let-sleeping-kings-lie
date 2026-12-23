@@ -59,6 +59,7 @@ export class LevelMesh {
   readonly root = new THREE.Group();
   private readonly doors: { door: Door; pivot: THREE.Group }[] = [];
   private readonly crack: THREE.Mesh;
+  private pedestal!: THREE.Mesh;
   private hits = 0;
   private jolt = 0;
 
@@ -123,18 +124,21 @@ export class LevelMesh {
     this.crack.position.set(at.x, 0, at.z);
     this.root.add(this.crack);
 
-    const stand = new THREE.BoxGeometry(0.56, 0.8, 0.56);
-    stand.translate(0, 0.4, 0);
+    // Tall enough underneath to rise without showing its foot.
+    const stand = new THREE.BoxGeometry(0.56, 1.2, 0.56);
+    stand.translate(0, 0.2, 0);
     for (const p of map.props) {
       if (p.kind !== 'pedestal') continue;
       const m = new THREE.Mesh(stand, ps1Material(shared, art.get('wall_crypt')));
       m.position.set(p.x, 0, p.z);
+      this.pedestal = m;
       this.root.add(m);
     }
   }
 
   update(dt: number): void {
     for (const d of this.doors) d.pivot.rotation.y = -1.7 * d.door.t * (2 - d.door.t);
+    this.pedestal.position.y = this.heist.pedestal * 0.35;
     const map = this.heist.map, at = centre(map.crack);
     if (map.crackHits !== this.hits) { this.hits = map.crackHits; this.jolt = 0.2; }
     this.jolt = approach(this.jolt, 0, dt);

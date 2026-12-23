@@ -19,13 +19,21 @@ export function voice(h: Heist, hud: Hud): void {
     switch (e.type) {
       case 'step':
         audio.play(e.moss || e.crouched ? 'soft_step' : 'step', { volume: 0.12 + e.loudness * 0.9 });
+        if (e.clink) audio.play('gold', { volume: 0.35, rate: 1.4 });
         break;
       case 'guardStep': audio.play('bone_step', { volume: volume * 0.8, pan }); break;
       case 'body': hud.say('A body! To arms!', 'search', pan); break;
       case 'dark': hud.say('That torch was lit.', 'search', pan); break;
+      case 'breach': hud.say('The vault is open!', 'search', pan); break;
+      case 'raised':
+        audio.play('kingturn', { volume: 0.9 });
+        hud.say(e.tunnel ? 'The crown is gone! Watch the tunnel!' : 'The crown is gone! Watch the way out!', 'chase', pan);
+        break;
+      case 'grind': audio.play('secret', { volume: 0.8, rate: 0.7 }); break;
+      case 'thud': audio.play('blow', { volume: 0.7, pan, rate: 0.7 }); break;
       case 'state': {
-        // A body or a dark torch has already been remarked on.
-        const said = h.events.some((o) => (o.type === 'body' || o.type === 'dark') && o.guard === e.guard);
+        // A body, a dark torch or an open vault has already been remarked on.
+        const said = h.events.some((o) => ((o.type === 'body' || o.type === 'dark' || o.type === 'breach') && o.guard === e.guard) || o.type === 'raised');
         const sound = { suspicious: 'say_suspicious', search: 'say_search', chase: 'say_chase', patrol: 'say_calm' } as const;
         if (e.to === 'down') break;
         audio.play(sound[e.to], { volume: Math.max(0.25, volume), pan });

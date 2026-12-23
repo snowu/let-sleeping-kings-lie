@@ -3,12 +3,12 @@ import { Tile, TILE, Vec, VaultMap, centre, tileOf } from './map';
 
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Tiles a guard can stand on. They are too tall for the tunnel and have no key. */
+/** Tiles a guard can stand on. They are too tall for the tunnel, and leave the vault locked until it needs checking. */
 export function guardCanEnter(map: VaultMap, x: number, y: number): boolean {
   if (map.isWall(x, y) || map.isTunnel(x, y)) return false;
   const c = map.at(x, y);
   if (c === 'P' || c === 'C') return false;
-  return c !== 'D' || !map.doorAt(x, y)!.locked;
+  return c !== 'D' || map.guardsUnlock || !map.doorAt(x, y)!.locked;
 }
 
 /** Every tile a guard can reach from `from`, with the steps to it and the tile before it. */

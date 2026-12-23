@@ -3,6 +3,7 @@ import { Guard, GuardState, NoiseKind } from './guard';
 import { LightField, falloff } from './light';
 import { Door, VaultMap, Vec, centre, tileOf } from './map';
 import { Rng, approach, clamp, forwardX, forwardZ, wrap, yawTo } from './math';
+import { flood } from './path';
 import { Level, vault01 } from './vault-01';
 
 export interface Input {
@@ -36,10 +37,11 @@ export interface Player extends Vec {
 export interface Pebble { x: number; y: number; z: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; bounces: number; rest: boolean }
 
 export type HeistEvent = { x: number; z: number } & (
-  | { type: 'step'; loudness: number; moss: boolean; crouched: boolean }
-  | { type: 'guardStep' | 'body' | 'dark'; guard: string }
+  | { type: 'step'; loudness: number; clink: boolean; moss: boolean; crouched: boolean }
+  | { type: 'guardStep' | 'body' | 'dark' | 'breach'; guard: string }
+  | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'toss' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'toss' | 'grind' | 'thud' }
 );
 
 export type Action =
@@ -57,6 +59,14 @@ export class Heist {
   phase: 'playing' | 'caught' | 'won' = 'playing';
   time = 0;
   timesSeen = 0;
+  /** 0 with the crown on it … 1 when the empty pedestal has ground all the way up. */
+  pedestal = 0;
+  /** They know the crown is gone. */
+  raised = false;
+  /** You turned the key in the vault door yourself, so it stands unlocked. */
+  private picked = false;
+  /** Ways into the vault that a guard has already remarked on. */
+  readonly breachSeen = { crack: false, door: false };
   takedowns = 0;
   /** The last noise you made, for the HUD: how far it carried, and when. */
   noise = { radius: 0, at: -10 };
@@ -68,7 +78,7 @@ export class Heist {
     this.map = level.map;
     this.light = new LightField(level.map, level.torches);
     this.random = new Rng(seed);
-    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop));
+    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, p.raised.map(centre)));
     const s = centre(level.map.start);
     this.player = {
       x: s.x, z: s.z, px: s.x, pz: s.z, vx: 0, vz: 0, yaw: -Math.PI / 2, crouched: false,
@@ -78,7 +88,7 @@ export class Heist {
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'toss', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'toss' | 'grind' | 'thud', at: Vec): void {
     this.emit({ type, x: at.x, z: at.z });
   }
 
@@ -94,7 +104,52 @@ export class Heist {
     if (input.use) this.use();
     this.stepPebbles(dt);
     this.stepDoors(dt);
+    this.stepPedestal(dt);
     for (const g of this.guards) g.step(this, dt);
+  }
+
+  // --- The vault ----------------------------------------------------------
+
+  /** Lifting the crown is never free: however you got in, someone comes to look. */
+  private stepPedestal(dt: number): void {
+    if (!this.player.crown || this.pedestal >= 1) return;
+    this.pedestal = Math.min(1, this.pedestal + dt / CONFIG.pedestalTime);
+    if (this.pedestal < 1) return;
+    const at = centre(this.map.crown);
+    this.say('thud', at);
+    this.map.guardsUnlock = true;
+    if (this.raised) return;
+    // The nearest on foot goes. The other keeps to their round, so the way out is never simply empty.
+    const steps = flood(this.map, this.map.crown);
+    const far = (g: Guard) => { const t = tileOf(g.x, g.z); return steps.get(t.y * this.map.width + t.x)?.steps ?? Infinity; };
+    const up = this.guards.filter((g) => g.state !== 'down' && g.state !== 'chase').sort((a, b) => far(a) - far(b));
+    up[0]?.alarm(this, at);
+  }
+
+  /** Openings into the vault that no guard has noticed yet. */
+  breaches(): { name: 'crack' | 'door'; at: Vec }[] {
+    const out: { name: 'crack' | 'door'; at: Vec }[] = [];
+    if (this.raised) return out;
+    if (this.map.crackBroken && !this.breachSeen.crack) out.push({ name: 'crack', at: centre(this.map.crack) });
+    const door = this.map.doors.find((d) => d.vault)!;
+    // Not one that a guard opened: those shut by themselves.
+    if (door.t >= 0.5 && door.autoClose <= 0 && !this.breachSeen.door) out.push({ name: 'door', at: centre(door) });
+    return out;
+  }
+
+  raise(by: Guard): void {
+    this.raised = true;
+    // The wall is whole and the door was still locked: it can only have been the
+    // tunnel. They reason from what is in front of them, never from where you are.
+    const tunnel = !this.map.crackBroken && !this.picked;
+    const mouth = centre(this.level.tunnelMouth);
+    this.emit({ type: 'raised', x: by.x, z: by.z, guard: by.name, tunnel });
+    this.guards.forEach((g, i) => {
+      if (g.state === 'down') return;
+      g.raise(tunnel && i === this.guards.length - 1 ? mouth : undefined);
+      if (tunnel && g !== by) g.alarm(this, mouth);
+    });
+    by.alarm(this, centre(this.map.crown));
   }
 
   // --- Light --------------------------------------------------------------
@@ -189,8 +244,10 @@ export class Heist {
     if (this.stride >= kind[1]) {
       this.stride = 0;
       const factor = this.map.stepFactor(p.x, p.z);
-      this.makeNoise(p, kind[0] * factor, 'step');
-      this.emit({ type: 'step', x: p.x, z: p.z, loudness: (kind[0] * factor) / n.run, moss: factor < 1, crouched: p.crouched });
+      const clink = !p.crown || p.crouched ? 0 : kind[0] === n.run ? n.clinkRun : n.clinkWalk;
+      const radius = Math.max(kind[0] * factor, clink);
+      this.makeNoise(p, radius, 'step');
+      this.emit({ type: 'step', x: p.x, z: p.z, loudness: Math.min(1, radius / n.run), clink: clink > 0, moss: factor < 1, crouched: p.crouched });
     }
   }
 
@@ -249,7 +306,7 @@ export class Heist {
         this.takedowns++;
         this.say('takedown', a.guard);
         break;
-      case 'crown': p.crown = true; this.say('crown', p); break;
+      case 'crown': p.crown = true; this.say('crown', p); this.say('grind', centre(this.map.crown)); break;
       case 'key': p.key = true; this.say('key', p); break;
       case 'prize': p.prize = true; this.say('prize', p); break;
       case 'exit': this.phase = 'won'; this.say('won', p); break;
@@ -279,6 +336,7 @@ export class Heist {
         if (d.locked) {
           if (!p.key) { this.say('locked', c); return; }
           d.locked = false;
+          this.picked = true;
           this.say('unlock', c);
         }
         if (d.open && this.inDoorway(d)) return;
@@ -293,6 +351,7 @@ export class Heist {
   // --- Doors --------------------------------------------------------------
 
   guardOpens(d: Door): void {
+    d.locked = false;
     if (!d.open) { d.open = true; this.say('door', centre(d)); }
     // They shut what they opened. A door you left open stays open.
     d.autoClose = 1.5;
