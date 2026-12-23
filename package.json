@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "find-ways": "vitest run tests/find-ways.test.ts --disable-console-intercept"
   },
   "dependencies": {
     "three": "^0.185.1"

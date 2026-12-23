@@ -3,11 +3,12 @@ import { CONFIG } from '../sim/config';
 import type { ArrowKind } from '../sim/arrows';
 import type { Heist } from '../sim/heist';
 import { centre, floorAt } from '../sim/map';
-import { approach, clamp, forwardX, forwardZ, lerp, wrap } from '../sim/math';
+import { approach, clamp, forwardX, forwardZ, lerp } from '../sim/math';
 import type { Art } from './art';
 import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
-import { Warden, bush, model, skyline, tree } from './models';
+import { bush, model, skyline, tree } from './models';
+import { Warden } from './warden';
 import { createShared } from './light';
 import { Finish, Stylist } from './style';
 
@@ -49,6 +50,10 @@ export class Renderer {
   private readonly stylist: Stylist;
   private finish!: Finish;
   private wardens: Warden[] = [];
+  private knives: Thing[] = [];
+  /** Where you are in a step, how hard you are stepping, and how far a landing has pushed your knees. */
+  private stepAt = 0; private stepping = 0; private sink = 0; private wasFalling = 0; private walkedTo = 0;
+  private readonly at = new THREE.Vector3();
   private brush: { mesh: THREE.Mesh; x: number; y: number }[] = [];
   /** How much sky is over you: it eases as you go in and out. */
   private open = 0;
@@ -104,6 +109,7 @@ export class Renderer {
   /** Points the renderer at a new attempt. */
   show(heist: Heist): void {
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.own) (o.material as THREE.Material).dispose(); });
+    for (const w of this.wardens) w.dispose();
     this.level?.dispose();
     for (const s of [...this.lanterns, ...this.flames, ...this.still].map((s) => s.thing).concat(this.arrows)) s.mat.dispose();
     this.heist = heist;
@@ -152,6 +158,7 @@ export class Renderer {
     const mat = this.stylist.model(), keep = (m: THREE.Mesh) => { m.userData.own = true; this.scene.add(m); return m; };
     this.wardens = heist.guards.map((g) => new Warden(g, mat));
     this.lanterns = [];
+    this.knives = [0, 1, 2, 3].map(() => add('knife', 0, -5, 0, 1.4));
     for (const w of this.wardens) {
       this.scene.add(w.root);
       if (w.guard.lantern >= 0) this.lanterns.push({ warden: w, thing: add('lantern', w.guard.x, w.guard.y, w.guard.z, 0.5) });
@@ -175,9 +182,17 @@ export class Renderer {
     const h = this.heist, p = h.player, cam = this.camera;
     const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha), lean = lerp(p.plean, p.lean, alpha);
     const speed = Math.hypot(p.vx, p.vz);
-    const bob = Math.sin(p.walked * (p.crouched ? 5.2 : 4.2)) * 0.018 * (p.rolled < CONFIG.player.rollTime ? 0 : clamp(speed / 2, 0, 1.4));
+    // The view dips once for every footfall. The step keeps its place when your stride changes, so nothing jumps.
+    const n = CONFIG.noise, stride = p.crouched ? n.strideCrouch : speed > CONFIG.player.walkSpeed * 1.15 ? n.strideRun : n.strideWalk;
+    this.stepAt += (Math.max(0, Math.min(1, p.walked - this.walkedTo)) / stride) * Math.PI * 2;
+    this.walkedTo = p.walked;
+    this.stepping += ((p.rolled < CONFIG.player.rollTime || p.climb || p.hang ? 0 : clamp(speed / 3, 0, 1.3)) - this.stepping) * (1 - Math.exp(-dt * 7));
+    if (this.wasFalling < -4 && p.vy === 0) this.sink = Math.min(0.32, -this.wasFalling * 0.035);
+    this.wasFalling = p.vy;
+    this.sink *= Math.exp(-dt * 7);
+    const bob = Math.sin(this.stepAt) * 0.02 * this.stepping - this.sink;
     cam.position.set(x + Math.cos(yaw) * lean, lerp(p.py, p.y, alpha) + lerp(p.peye, p.eye, alpha) + bob - Math.abs(lean) * 0.12, z - Math.sin(yaw) * lean);
-    cam.rotation.set(pitch, yaw, -lean * 0.3);
+    cam.rotation.set(pitch, yaw, -lean * 0.22);
 
     this.uploadLight(x, z);
     this.level.update(dt);
@@ -185,15 +200,28 @@ export class Renderer {
     this.stylist.uTime.value = now;
     for (const f of this.flames) { f.thing.mesh.visible = h.light.torches[f.torch].lit; face(f.thing); }
     for (const s of this.still) s.thing.mesh.visible = s.shown();
-    for (const w of this.wardens) w.pose(alpha, dt, now);
+    for (const w of this.wardens) {
+      // Cloth moves only where you could see it move.
+      const gx = w.guard.x - x, gz = w.guard.z - z, d = Math.hypot(gx, gz);
+      w.pose(alpha, dt, now, d < 3 || (d < 28 && gx * forwardX(yaw) + gz * forwardZ(yaw) > d * 0.4));
+    }
     for (const b of this.brush) b.mesh.visible = !h.inLeaves() || Math.floor(x / 2) !== b.x || Math.floor(z / 2) !== b.y;
-    for (const { warden: { guard }, thing: { mesh } } of this.lanterns) {
-      const at = guard.pyaw + wrap(guard.yaw - guard.pyaw) * alpha;
+    for (const { warden, thing: { mesh } } of this.lanterns) {
+      const { guard } = warden;
       mesh.visible = h.light.lanterns[guard.lantern].lit;
-      // Held out in the left hand, a little ahead.
-      mesh.position.set(lerp(guard.px, guard.x, alpha) - Math.cos(at) * 0.42 + forwardX(at) * 0.32, guard.y + 0.75, lerp(guard.pz, guard.z, alpha) + Math.sin(at) * 0.42 + forwardZ(at) * 0.25);
+      // It hangs from the left hand by its ring.
+      warden.hand.getWorldPosition(this.at);
+      mesh.position.set(this.at.x, this.at.y - 0.47, this.at.z);
+      mesh.rotation.y = warden.root.rotation.y;
     }
     this.drawArrows(alpha, yaw);
+    this.knives.forEach((s, i) => {
+      const k = h.knives[i];
+      s.mesh.visible = !!k;
+      if (!k) return;
+      s.mesh.position.set(lerp(k.px, k.x, alpha), lerp(k.py, k.y, alpha), lerp(k.pz, k.z, alpha));
+      s.mesh.lookAt(s.mesh.position.x + k.vx, s.mesh.position.y + k.vy, s.mesh.position.z + k.vz);
+    });
     this.drawRope(yaw);
     const { fire } = h.light;
     this.fire.mesh.visible = fire.lit;

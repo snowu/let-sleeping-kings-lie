@@ -2,8 +2,8 @@ import '@fontsource/grenze-gotisch/latin-400.css';
 import '@fontsource/spectral/latin-400.css';
 import '@fontsource/spectral/latin-500.css';
 import './style.css';
-import { audio } from './audio/sfx';
-import { voice } from './audio/play';
+import { ambience, voice } from './audio/play';
+import { sound } from './audio/sound';
 import { CAUGHT, Hud, PAUSED, TITLE, card, result } from './hud';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
@@ -19,6 +19,7 @@ const SENSITIVITY = 0.0022;
 const TITLE_VIEW = { x: 43, z: 66, px: 43, pz: 66 };
 
 async function main(): Promise<void> {
+  sound.fetch();
   const hud = new Hud();
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
@@ -52,8 +53,7 @@ async function main(): Promise<void> {
   };
 
   const begin = () => {
-    audio.unlock();
-    audio.startAmbient(48, heist.map.sky ? 0.7 : 0.1);
+    sound.unlock();
     playing = true;
     hud.show(true);
     if (heist.phase === 'playing') card('');
@@ -101,6 +101,8 @@ async function main(): Promise<void> {
     e.preventDefault();
     if (e.repeat) return;
     held.add(e.code);
+    // Running means getting up.
+    if (e.code.startsWith('Shift')) crouch = false;
     if (e.code === 'KeyF') tapped.use = true;
     if (e.code === 'KeyG') tapped.hook = true;
     if (e.code === 'Space') tapped.drop = tapped.roll = true;
@@ -109,7 +111,7 @@ async function main(): Promise<void> {
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
-    if (e.code === 'KeyM') audio.toggleMute();
+    if (e.code === 'KeyM') sound.toggleMute();
   });
   window.addEventListener('keyup', (e) => {
     held.delete(e.code);
@@ -152,6 +154,7 @@ async function main(): Promise<void> {
       left += dt;
       while (left >= CONFIG.step && heist.phase === 'playing') { step(); left -= CONFIG.step; }
     } else if (playing && heist.phase === 'caught' && now - endedAt > 2500) restart();
+    if (playing) ambience(heist, dt);
     hud.update(heist, heist.phase === 'playing' ? heist.hookAim(yaw, pitch) : null);
     view.draw(heist.phase === 'playing' ? left / CONFIG.step : 1, dt, yaw, pitch, now / 1000);
   };

@@ -143,11 +143,11 @@ describe('the chase', () => {
     }
   });
 
-  test('running is worth trying, and not a sure thing', () => {
+  test('only running, with no hook and no arrows, seldom works', () => {
     let caught = 0, n = 0;
     for (const h of spotted(4, 6, 40)) { n++; if (flee(h) === 'caught') caught++; }
     expect(n).toBe(40);
-    expect(caught / n).toBeGreaterThan(0.25);
-    expect(caught / n).toBeLessThan(0.7);
+    expect(caught / n).toBeGreaterThan(0.75);
+    expect(caught / n).toBeLessThan(1);
   }, 15000);
 });

@@ -112,6 +112,8 @@ Both pause for two seconds at each point and look around. The hall pillars are t
 
 ### Starting numbers
 
+Where the prototype began. Much has been retuned since: `src/sim/config.ts` holds the numbers in use.
+
 | Thing | Value |
 |---|---|
 | Crouch, walk, run speed | 1.4, 2.8, 4.6 m/s |
@@ -278,7 +280,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 - 144 by 104 m, twelve times the first vault, drawn in `docs/estate-0.txt` to `estate-2.txt`, one file a storey. `src/sim/estate.ts` says what stands in it. The keep is the first vault, moved in whole.
 - **Out of doors:** moonlight is part of the light grid. Buildings and trees cast shadows. Grass is quiet, gravel is loud, and crouching in a bush makes you eight times harder to notice.
-- **Seventeen guards**, two of them on the ramparts. A shout carries 34 m, so a mistake wakes a quarter, not the estate.
+- **Eighteen guards**, two of them on the ramparts. A shout carries 34 m, so a mistake wakes a quarter, not the estate.
 - **Ways into the keep:** the west door, the storeroom door, the broken skylight in its roof, two high windows, and a covered bridge from the kitchens. Tests rob it unseen by three of them.
 - **Three ways out:** where you came in, the main gate, and the east postern.
 - **Each part has its own problem with light or sound.** The south court: moon shadows and four torches in a ruined hall. The garden: quiet grass and hedges against loud gravel. The chapel: every noise carries 1.6 times as far. The kitchens: two hearths that cannot be put out.
@@ -293,10 +295,10 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - It reads the guards' own light grid, fog included, so what looks dark is still dark. Near things are never quite black, so you can find your way; that faint light is the same everywhere and says nothing about how hidden you are.
 - `src/render/style.ts` holds the drawing, `models.ts` the guards and things, `dress.ts` the trim on walls and ceilings, `landmarks.ts` the towers and chimneys.
 - **Landmarks:** the keep's great tower can be seen from everywhere. Towers and chimneys are props of the level, so you bump into them. They throw no moon shadow yet, nor do they stop the hook.
-- Guards are tall and gaunt, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape.
+- Guards are tall, with a halberd, a crown of thorns and an empty hood with two lit eyes. From behind you see only the cape.
 - **It must sit still.** Flicker is measured, and should stay near or below the old look.
 - **The old pixel look is gone**, and with it every picture copied from Looting Simulator and the placeholders drawn to match. The originals are in that repository. `src/render/light.ts` keeps the light the shaders read.
-- Not settled: how it runs on a real graphics card. The estate draws about 400,000 triangles, nearly ten times the old look.
+- Not settled: how it runs on a real graphics card. The estate draws about 670,000 triangles.
 
 **The roll and the leaves** (asked for by the owner)
 
@@ -305,19 +307,36 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Pulling in:** from within the leaves, take down any guard within 2.5 m who has not seen you, whichever way they face. The body stays hidden. For the half second it takes, others can see it.
 - Brush now stands along most outdoor rounds.
 
+**Faster and much harder** (asked for by the owner: "a bit less slow but much much harder")
+
+- **You:** creep 1.9, walk 3.3, run 5.2 m/s, with a softer start and stop. The crown takes 3 s to grind up, not 4. Running from a crouch stands you up.
+- **They see more:** 20 m in the light, in a 120° cone, and full light gives you away in about 0.3 s at 4 m. In the dark it is still 2.5 s.
+- **They look about.** On their rounds their heads turn from side to side, and they see where the head points. So a guard walking away is not blind for good.
+- **They chase faster,** 4.3 m/s, shout sooner, and lose you after 3 s, not 2.5. Then they search seven places, bushes first, and poke about in the leaves.
+- **They throw knives** at a thief they can see and not reach. They stop and aim for a second first, with a call and a drawn blade, at where you stand then: keep moving. A roof or a rope is no longer the end of a chase.
+- **They miss each other.** 35 s after one is gone, body hidden or not, the nearest goes to look along their round. Each fright makes all of them a little quicker to notice, up to four times.
+- **Fewer arrows:** two water, one each of moss, noise and fire.
+- **An eighteenth guard** walks the ruined hall in the south court.
+- Every way in can still be done unseen; the tests rob both heists by all of them. After changing the guards, `npm run find-ways` looks for new timings.
+- Measured over 40 chases begun 4 to 6 m away in the vault, on foot and with no tools: 37 caught (it was about 6 in 10). Over 48 on the estate, 5 to 9 m away, using the hook: 20 caught. Before the knives it was 2 of 32.
+
+**Guards, light and sound, redone** (asked for by the owner)
+
+- Guards are now in plate and a long hood, with a void for a face. Their feet stay where they are put, one footfall you hear for each you see, and cape and coat swing. `src/render/warden.ts`.
+- Light rolls off softly: a flame is an ember-red pool, not a white flash, and takes a moment to catch and to die. Fire arrows light 7 m and burn for 10 s, not 14, but guards read the same light, so a fire still gives you away.
+- The copied arcade sounds are gone. Real recordings, placed in space, with an echo that fits where you stand. See [credits.md](credits.md).
+
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**
 
-1. A crown run may now be too easy with all eight arrows. Judge it by playing.
-2. Guards go back to calm after a search, except that a raised alarm keeps its new rounds.
-3. There is no reason to light your torch.
-4. With both guards down, nothing is left to fear.
+1. There is no reason to light your torch.
+2. With both guards down, nothing is left to fear.
 
 **Not checked**
 
 - Sixty frames a second on an ordinary laptop. The rules take well under 0.1 ms a step, but it was only drawn here without a graphics card.
-- How it sounds. The new sounds have never been heard.
+- How it sounds. The recordings were balanced by measuring, never by ear.
 
 ## Done when
 

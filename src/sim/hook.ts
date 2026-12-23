@@ -10,6 +10,8 @@ export interface Climb {
   kind: 'ledge' | 'down' | 'cling';
   /** Where the hook bites. */
   anchor: Required<Vec>;
+  /** Seconds on the rope so far. */
+  time?: number;
 }
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;

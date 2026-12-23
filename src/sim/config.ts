@@ -4,33 +4,37 @@ export const CONFIG = {
 
   player: {
     radius: 0.3,
-    crouchSpeed: 1.4,
-    walkSpeed: 2.8,
-    runSpeed: 4.6,
-    accelTime: 0.12,
+    crouchSpeed: 1.9,
+    walkSpeed: 3.3,
+    runSpeed: 5.2,
+    /** How quickly your feet answer: the time to get most of the way to a new speed, setting off and stopping. */
+    startTime: 0.085,
+    stopTime: 0.06,
+    /** The same for your eyes, crouching and standing up. */
+    eyeTime: 0.075,
     eyeStand: 1.6,
     eyeCrouch: 0.9,
     lean: 0.45,
     leanTime: 0.16,
     reach: 1.7,
     /** A roll: low, quick and a little loud, then a moment to get up. No faster than running, all told. */
-    rollSpeed: 5.6,
-    rollTime: 0.45,
-    rollRise: 0.25,
+    rollSpeed: 6.2,
+    rollTime: 0.42,
+    rollRise: 0.18,
     /** From the start of one roll to the next. */
-    rollEvery: 1.1,
+    rollEvery: 1.05,
     /** From within the leaves, how far you can reach to pull someone in, and how long it takes. */
     pullReach: 2.5,
-    pullTime: 0.6,
+    pullTime: 0.5,
   },
 
   noise: {
-    crouch: 1,
-    roll: 4,
+    crouch: 1.3,
+    roll: 5,
     /** Dragging someone into the leaves. */
-    pull: 3,
-    walk: 5,
-    run: 11,
+    pull: 4,
+    walk: 7,
+    run: 14,
     mossFactor: 0.5,
     boardFactor: 1.4,
     grassFactor: 0.7,
@@ -39,48 +43,48 @@ export const CONFIG = {
     /** Every noise you make under the chapel's roof carries this much further. */
     echoFactor: 1.6,
     /** The rope creaks as you climb or slide while you hang: how far, and how often in metres. */
-    creak: 3.5,
+    creak: 4.5,
     strideRope: 0.8,
     /** Added for every storey you fall beyond the first. */
     fallFurther: 5,
     /** What the boots from the secret room do to your footsteps. */
     bootFactor: 0.5,
     /** Dropping a floor, standing or crouched; the hook biting a ledge; pushing a false wall. */
-    fall: 9,
-    fallCrouched: 6,
-    hook: 6,
+    fall: 11,
+    fallCrouched: 7,
+    hook: 8,
     secret: 4,
     wallFactor: 0.5,
-    door: 5,
+    door: 6,
     blow: 20,
     /** The crown chinks when you do not creep, and moss does not help. */
-    clinkWalk: 7,
-    clinkRun: 14,
+    clinkWalk: 9,
+    clinkRun: 16,
     /** Distance covered between footfalls. */
-    strideCrouch: 1.0,
-    strideWalk: 1.5,
-    strideRun: 2.0,
+    strideCrouch: 1.15,
+    strideWalk: 1.6,
+    strideRun: 2.2,
   },
 
   /** Seconds the pedestal takes to grind up once the crown is off it. Then a guard comes. */
-  pedestalTime: 4,
+  pedestalTime: 3,
 
   hook: {
     range: 14,
     /** How near a ledge the throw must pass to catch it. */
     grab: 1.1,
-    speed: 7,
+    speed: 9,
     /** Up and down the rope while you hang. Silent. */
-    ropeSpeed: 1.6,
+    ropeSpeed: 2.2,
     /** Letting yourself down. It is silent. */
-    lowerSpeed: 3,
+    lowerSpeed: 4,
   },
   gravity: 16,
 
   bow: {
-    quiver: { water: 3, moss: 2, noise: 2, fire: 1, sleep: 0 },
+    quiver: { water: 2, moss: 1, noise: 1, fire: 1, sleep: 0 },
     /** Seconds to full draw. Let go before `least` and nothing flies. */
-    drawTime: 0.6,
+    drawTime: 0.5,
     least: 0.15,
     slow: 11,
     fast: 27,
@@ -93,12 +97,15 @@ export const CONFIG = {
     lands: { water: 3, moss: 1, noise: 9, fire: 10, sleep: 2 },
     rattleTime: 3,
     rattleEvery: 0.75,
-    fireTime: 14,
+    fireTime: 10,
+    /** A fire on the floor: how far it reaches, and how bright its heart is. */
+    fireRadius: 7,
+    firePower: 1.4,
     sleepRadius: 2.2,
-    sleepTime: 25,
+    sleepTime: 18,
     /** A nocked fire arrow is a small torch. */
-    nockRadius: 5,
-    nockPower: 0.8,
+    nockRadius: 3.5,
+    nockPower: 0.65,
   },
 
   light: {
@@ -112,57 +119,79 @@ export const CONFIG = {
     /** Moonlight on open ground, and where it comes from: metres across for each metre up. */
     moon: 0.3,
     moonFrom: { x: 0.7, z: -0.5 },
-    handRadius: 7.5,
-    handPower: 1.5,
+    handRadius: 7,
+    handPower: 1.3,
   },
 
   guard: {
     radius: 0.3,
-    patrolSpeed: 1.3,
+    /** Metres from one footfall to the next. */
+    stride: 0.85,
+    strideRun: 1.3,
+    patrolSpeed: 1.5,
     /** On their rounds once they know the crown is gone. */
-    raisedSpeed: 1.6,
-    searchSpeed: 2.0,
-    chaseSpeed: 3.9,
+    raisedSpeed: 2.0,
+    searchSpeed: 2.7,
+    chaseSpeed: 4.3,
     /** They stand and shout before they run, and take a moment to get going. */
-    shoutTime: 0.9,
-    chaseAccel: 5,
+    shoutTime: 0.75,
+    chaseAccel: 8,
     /** A shut door costs a running guard this long before it even starts to open. */
-    fumble: 0.5,
+    fumble: 0.3,
     /** The blow that catches you: step out of reach before it lands and it misses. */
     swingReach: 1.05,
-    swingTime: 0.35,
-    recoverTime: 0.7,
+    swingTime: 0.3,
+    recoverTime: 0.55,
+    /** If they can see you and not reach you, on a roof or a rope, they throw a knife: how long they
+     * take to aim, how long before the next, how far they will try, and how fast it flies. */
+    aimTime: 1,
+    aimAgain: 1.6,
+    throwRange: 17,
+    knifeSpeed: 17,
     /** How far they can grope into the tunnel. */
     tunnelReach: 1.9,
-    sightLit: 14,
+    sightLit: 20,
     /** How far a guard can make you out in total darkness. */
-    sightDark: 5.5,
-    cone: 110,
+    sightDark: 6.5,
+    cone: 120,
     fullCone: 60,
     chaseCone: 160,
-    /** Awareness per second at 4 m, in front: noticed in 0.5 s lit, 4 s dark. */
-    rateLit: 2,
-    rateDark: 0.25,
-    crouchFactor: 0.6,
+    /** Awareness per second at 4 m, in front: noticed in 0.3 s lit, 2.5 s dark. */
+    rateLit: 3.2,
+    rateDark: 0.4,
+    crouchFactor: 0.7,
     /** Guards seldom look at another floor. */
-    otherFloorFactor: 0.5,
+    otherFloorFactor: 0.75,
     /** Hanging quite still: a shape in the rafters, easily missed. */
-    hangFactor: 0.4,
+    hangFactor: 0.7,
     /** Someone who watched you go into the leaves still sees you there from this near. */
-    leavesNear: 4,
+    leavesNear: 5,
     /** Moving about among leaves. Keep still, and there is nothing to see. */
-    bushFactor: 0.12,
+    bushFactor: 0.2,
     /** How far a shout brings the others. */
-    shoutRadius: 34,
-    suspiciousAt: 0.35,
-    calmAt: 0.2,
-    searchAt: 0.65,
-    decay: 0.1,
-    decayDelay: 1,
-    pause: 2,
-    searchTime: 15,
-    loseTime: 2.5,
+    shoutRadius: 40,
+    suspiciousAt: 0.25,
+    calmAt: 0.12,
+    searchAt: 0.55,
+    decay: 0.06,
+    decayDelay: 1.5,
+    pause: 1.6,
+    searchTime: 28,
+    /** Corners they look into on a search, and how many steps out they go for them. */
+    searchSpots: 7,
+    searchSteps: 8,
+    /** Searching, they poke about in any leaves this near. */
+    leavesPoke: 1.7,
+    /** Walking their round they look from side to side: how far, in radians, and how fast. */
+    gaze: 0.6,
+    gazeSpeed: 0.8,
+    /** Someone who does not turn up is missed after this long, and one of the others goes to look. */
+    missedAfter: 35,
+    /** Every fright leaves them all a little sharper for the rest of the night, up to `waryMost` times. */
+    waryRate: 0.12,
+    waryMost: 4,
+    loseTime: 3,
     takedownReach: 1.2,
-    takedownArc: 120,
+    takedownArc: 110,
   },
 };

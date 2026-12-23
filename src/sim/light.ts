@@ -15,6 +15,10 @@ export interface WallTorch {
   hearth?: boolean;
   /** Metres it reaches, if not as far as a torch. */
   radius?: number;
+  /** How bright it burns at its heart, if not like a torch. */
+  power?: number;
+  /** 0 to 1: how far it has taken hold, or burnt down. */
+  glow?: number;
 }
 
 /** What one light adds, over the square of cells it can reach, on each floor. Never changed once made. */
@@ -37,7 +41,7 @@ export class LightField {
   /** Goes up whenever `total` changes, so the renderer knows to upload. */
   version = 0;
   /** A fire on the floor, from a fire arrow. It is lit and dark like any torch, but nobody relights it. */
-  readonly fire: WallTorch = { x: 0, z: 0, y: 0, nx: 0, nz: 1, lit: false, noticed: false };
+  readonly fire: WallTorch = { x: 0, z: 0, y: 0, nx: 0, nz: 1, lit: false, noticed: false, radius: CONFIG.bow.fireRadius, power: CONFIG.bow.firePower, glow: 0.4 };
   /** What some guards carry. They move, and their light with them. */
   readonly lanterns: WallTorch[];
   /** The rows that have changed since the renderer last looked. */
@@ -67,9 +71,18 @@ export class LightField {
   burn(x: number, z: number, floor: Floor = 0): void {
     this.fire.lit = false;
     this.sync();
-    Object.assign(this.fire, { x, z, y: floor * STOREY, lit: true, noticed: false });
+    Object.assign(this.fire, { x, z, y: floor * STOREY, lit: true, noticed: false, glow: 0.4 });
     this.patches[this.sources.length - 1] = this.bake(this.fire);
     this.sync();
+  }
+
+  /** The fire takes hold, or burns down. In steps, so that the light is not added up again at every tick. */
+  stoke(to: number): void {
+    const glow = Math.round(clamp(to, 0, 1) * 20) / 20;
+    if (glow === this.fire.glow) return;
+    this.fire.glow = glow;
+    const p = this.patches[this.sources.length - 1];
+    if (this.fire.lit) this.sum(p.c0, p.r0, p.w, p.h);
   }
 
   /** Moves a lantern with whoever carries it, a cell of the grid at a time. */
@@ -105,7 +118,7 @@ export class LightField {
   }
 
   private bake(torch: WallTorch): Patch {
-    const { cols, rows, map } = this, { cell, torchHeight, torchPower } = CONFIG.light, torchRadius = torch.radius ?? CONFIG.light.torchRadius;
+    const { cols, rows, map } = this, { cell, torchHeight } = CONFIG.light, torchPower = torch.power ?? CONFIG.light.torchPower, torchRadius = torch.radius ?? CONFIG.light.torchRadius;
     // A lantern is a point, and it is baked again at every step its bearer takes.
     const flame = torch.nx || torch.nz ? [-0.16, 0, 0.16] : [0];
     const c0 = clamp(Math.floor((torch.x - torchRadius) / cell), 0, cols - 1), c1 = clamp(Math.ceil((torch.x + torchRadius) / cell), 0, cols - 1);
@@ -174,10 +187,11 @@ export class LightField {
       this.sources.forEach((t, i) => {
         const p = this.patches[i], data = p.floors[floor];
         if (!t.lit || !data) return;
+        const glow = t.glow ?? 1;
         const a = Math.max(c0, p.c0), b = Math.min(c1, p.c0 + p.w), d = Math.min(r1, p.r0 + p.h);
         for (let r = Math.max(r0, p.r0); r < d; r++) {
           let k = (r - p.r0) * p.w + a - p.c0, at = start + r * cols + a;
-          for (let c = a; c < b; c++, k++, at++) if (data[k]) total[at] = Math.min(255, total[at] + data[k]);
+          for (let c = a; c < b; c++, k++, at++) if (data[k]) total[at] = Math.min(255, total[at] + Math.round(data[k] * glow));
         }
       });
     }

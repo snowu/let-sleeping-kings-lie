@@ -31,6 +31,16 @@ const VERT = /* glsl */ `
   }
 `;
 
+/**
+ * How a light value looks. Your eyes never see "full": near a flame the world is
+ * amber, not white. It only ever rises, so brighter on screen is always brighter to the guards.
+ */
+const TONE = /* glsl */ `
+  float tone(float L) { return L * 1.55 / (1.0 + 1.1 * L); }
+  // Embers at the edge of the light, candlelight in the middle of it.
+  vec3 warmth(float L) { return mix(vec3(0.98, 0.58, 0.3), vec3(0.98, 0.76, 0.5), smoothstep(0.1, 0.9, L)); }
+`;
+
 const FRAG = /* glsl */ `
   uniform sampler2D map;
   uniform float uModel;
@@ -44,6 +54,7 @@ const FRAG = /* glsl */ `
   varying vec2 vUv;
   varying float vTall;
   ${LIGHT_GLSL}
+  ${TONE}
 
   void main() {
     vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0), a = abs(n);
@@ -72,15 +83,17 @@ const FRAG = /* glsl */ `
 
     // Things are nearly black. What you see of them is the light on their edges.
     float paint = 0.45 + 0.8 * lum, off = length(cameraPosition - vWorld);
-    vec3 amber = vec3(0.96, 0.8, 0.58), steel = vec3(0.4, 0.5, 0.56);
-    vec3 light = mix(amber, steel, moon) * L * (0.32 + 0.4 * max(facing, 0.0));
+    vec3 amber = warmth(L), steel = vec3(0.46, 0.57, 0.64);
+    vec3 light = mix(amber, steel, moon) * tone(L) * (0.34 + 0.4 * max(facing, 0.0));
     // Your eyes get used to the dark: what is near is never quite black. It says nothing
     // about how well you are hidden, so it is cold, faint, and the same everywhere.
     vec3 eyes = vec3(0.09, 0.117, 0.138) * exp(-off / 11.0) * (0.75 + 0.35 * n.y + 0.2 * a.x);
     vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uModel > 0.5 ? 0.16 : 0.62));
-    if (uModel > 0.5) c += rim * mix(amber, steel, moon) * L * 0.4;
+    if (uModel > 0.5) c += rim * mix(amber, steel, moon) * tone(L) * 0.42;
     if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
-    if (glow) c = tex.rgb * 1.15;
+    if (glow) c = tex.rgb * 0.9;
+    // Nothing under the hood, whatever light falls on it.
+    if (uModel > 0.5 && tex.a > 0.93 && tex.a < 0.955) c = vec3(0.007, 0.008, 0.011);
     gl_FragColor = vec4(c, 1.0);
   }
 `;
@@ -99,7 +112,7 @@ const FLAME = /* glsl */ `
     float w = 0.2 * smoothstep(0.0, 0.22, p.y) * pow(max(1.0 - p.y / 0.92, 0.0), 0.75);
     float body = smoothstep(w, w * 0.35, abs(p.x)) * step(0.001, w), core = smoothstep(w * 0.6, 0.0, abs(p.x)) * smoothstep(0.75, 0.1, p.y);
     if (body < 0.04) discard;
-    gl_FragColor = vec4(mix(vec3(0.95, 0.36, 0.1), vec3(1.0, 0.9, 0.62), core), body);
+    gl_FragColor = vec4(mix(vec3(0.86, 0.27, 0.07), vec3(1.0, 0.76, 0.4), core), body * 0.95);
   }
 `;
 
@@ -186,6 +199,7 @@ const AIR = /* glsl */ `
   uniform float uTime;
   varying vec2 vUv;
   ${LIGHT_GLSL}
+  ${TONE}
   void main() {
     float z = texture2D(tDepth, vUv).x;
     vec4 w = uBack * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
@@ -204,11 +218,11 @@ const AIR = /* glsl */ `
       bool inside = p.x > 0.0 && p.z > 0.0 && p.x < uGrid.x && p.z < uGrid.y;
       vec2 lit = grid(clamp(p.xz, vec2(0.3), uGrid - 0.3), inside ? floor((max(p.y, 0.0) + 0.05) / 3.0) : uFloors - 1.0);
       // Your own torch lights the air less than it should, or you would see nothing else.
-      lit.r += 0.16 * falloff(length(vec2(length(uHand.xy - p.xz), max(0.0, max(uHandY - p.y, p.y - uHandY - 2.4)))), uHand.z) * uHand.w;
+      lit.r += 0.1 * falloff(length(vec2(length(uHand.xy - p.xz), max(0.0, max(uHandY - p.y, p.y - uHandY - 2.4)))), uHand.z) * uHand.w;
       float roll = 0.75 + 0.35 * sin(p.x * 0.31 + uTime * 0.11) * sin(p.z * 0.27 - uTime * 0.08) + 0.2 * sin(p.x * 0.13 - p.z * 0.17 + uTime * 0.05);
       float low = exp(-max(p.y - 0.4, 0.0) * 0.2), dens = thick * low * roll;
       float warm = max(lit.r - lit.g, 0.0);
-      vec3 glow = vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + vec3(1.0, 0.8, 0.55) * (1.0 - exp(-warm * 1.2)) * 1.75 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7;
+      vec3 glow = vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + warmth(warm) * tone(warm) * 1.05 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7;
       float keep = exp(-dens * dt);
       sum += through * (1.0 - keep) * glow;
       through *= keep;
@@ -250,8 +264,8 @@ const FINAL = /* glsl */ `
   uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec4 uFlash; varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tMap, vUv).rgb;
-    c += texture2D(tBloom, vUv).rgb * 0.85;
-    c = c / (1.0 + max(c - 0.75, 0.0) * 0.6);
+    c += texture2D(tBloom, vUv).rgb * 0.5;
+    c = c / (1.0 + max(c - 0.6, 0.0) * 0.9);
     vec2 q = vUv - 0.5;
     c *= 1.0 - dot(q, q) * 0.85;
     c = mix(c, uFlash.rgb, uFlash.a);
@@ -309,7 +323,7 @@ export class Finish {
     for (const [round, wide] of [1, 2.6].entries()) for (const across of [1, 0]) {
       blur.uniforms.tMap.value = from;
       blur.uniforms.uStep.value.set((across * wide * 4) / this.w, ((1 - across) * wide * 4) / this.h);
-      blur.uniforms.uFloor.value = round === 0 && across ? 0.42 : 0;
+      blur.uniforms.uFloor.value = round === 0 && across ? 0.55 : 0;
       const to = this.soft[across];
       this.pass(gl, blur, to);
       from = to.texture;

@@ -32,6 +32,13 @@ describe('leaves', () => {
     lit.wait(5);
     expect(lit.h.timesSeen).toBe(1);
   });
+  test('do not hide you from someone searching, once they poke about in them', () => {
+    const { g, wait } = hedge(0, 1.4);
+    g.state = 'search';
+    g.lastKnown = { x: 0, z: 0 };
+    wait(3);
+    expect(g.state).toBe('chase');
+  });
   test('do not hide you from someone who watched you go in', () => {
     const { h, g, wait } = hedge(0, 3);
     wait(5, { crouch: false });

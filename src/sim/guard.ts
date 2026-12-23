@@ -40,12 +40,20 @@ export class Guard {
   sees = false;
   /** Metres walked, for footfalls and the stride. */
   walked = 0;
+  /** Footfalls so far, and the part of the next one: the feet you see are the feet you hear. */
+  gait = 0; pgait = 0;
   bodyFound = false;
   /** Being dragged into the leaves, and then out of sight there for good. */
   pulledTo: Vec | null = null;
   stowed = false;
   /** Which of the level's lanterns they carry, or -1. */
   lantern = -1;
+  /** Which way their head is turned from the way they walk: they see where they look. */
+  head = 0; phead = 0;
+  /** How fast they are walking now. */
+  speed = 0;
+  /** Seconds they have been down without anyone finding or missing them. */
+  gone = 0;
 
   private way = 0;
   private wayStep = 1;
@@ -61,15 +69,18 @@ export class Guard {
   private arrived = false;
   private spots: Vec[] = [];
   private errand = -1;
-  private stride = 0;
   /** Seconds of sleep left, for a guard who is down but will get up. */
   asleep = 0;
   /** Seconds left of standing and shouting; of a blow on its way; of getting over a miss; of fumbling at a door. */
   private shout = 0;
   swing = 0;
   private recover = 0;
+  /** Seconds of aiming a knife at someone out of reach. Below nothing: getting out the next one. */
+  aim = 0;
   private fumble = 0;
   private pace = 0;
+  private going = false;
+  private gazed = 0;
 
   constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[], readonly floor: Floor = 0) {
     this.y = floor * STOREY;
@@ -113,11 +124,13 @@ export class Guard {
   }
 
   /** `sleep` seconds, or for good. */
-  takeDown(sleep = 0): void { this.asleep = sleep; this.bodyFound = false; this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
+  takeDown(sleep = 0): void { this.asleep = sleep; this.bodyFound = false; this.gone = 0; this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
 
   step(h: Heist, dt: number): void {
-    this.px = this.x; this.pz = this.z; this.pyaw = this.yaw;
+    this.px = this.x; this.pz = this.z; this.pyaw = this.yaw; this.phead = this.head; this.pgait = this.gait;
     if (this.state === 'down') {
+      this.speed = 0;
+      if (!this.bodyFound) this.miss(h, dt);
       if (this.pulledTo) {
         const dx = this.pulledTo.x - this.x, dz = this.pulledTo.z - this.z, d = Math.hypot(dx, dz), s = 4 * dt;
         if (d > 0.5) { this.x += (dx / d) * s; this.z += (dz / d) * s; } else { this.pulledTo = null; this.stowed = true; }
@@ -131,8 +144,34 @@ export class Guard {
     }
     this.look(h, dt);
     this.decide(h, dt);
+    this.going = false;
     this.act(h, dt);
+    if (!this.going) this.speed = approach(this.speed, 0, 8 * dt);
+    this.gaze(dt);
     if (this.lantern >= 0) h.light.carry(this.lantern, this.x, this.z);
+  }
+
+  /** On their round they look about them as they walk. Once something is up, they look where they are going. */
+  private gaze(dt: number): void {
+    const g = CONFIG.guard;
+    this.gazed += dt;
+    const to = this.state === 'patrol' && this.going ? Math.sin(this.gazed * g.gazeSpeed + this.name.length) * g.gaze : 0;
+    this.head += clamp((to - this.head) * 6 * dt, -2.5 * dt, 2.5 * dt);
+  }
+
+  /** Down, and nobody knows. Sooner or later someone wonders where they have got to, and looks along their round. */
+  private miss(h: Heist, dt: number): void {
+    const was = this.gone, after = CONFIG.guard.missedAfter;
+    this.gone += dt;
+    if (was >= after || this.gone < after) return;
+    const by = this.near(h).filter((g) => g.state === 'patrol' && g.floor === this.floor)
+      .sort((a, b) => Math.hypot(a.x - this.x, a.z - this.z) - Math.hypot(b.x - this.x, b.z - this.z))[0];
+    // Nobody free to go: ask again in a while.
+    if (!by) { this.gone = after - 5; return; }
+    h.emit({ type: 'missed', x: by.x, y: by.y, z: by.z, guard: by.name });
+    h.wary++;
+    // To where they were heading, not to where they lie: nobody knows that.
+    by.alarm(h, this.points[this.way]);
   }
 
   /** Up again, and sure that someone did this. */
@@ -158,7 +197,7 @@ export class Guard {
   }
 
   private offAngle(at: Vec): number {
-    return Math.abs(wrap(yawTo(at.x - this.x, at.z - this.z) - this.yaw)) / RAD;
+    return Math.abs(wrap(yawTo(at.x - this.x, at.z - this.z) - this.yaw - this.head)) / RAD;
   }
 
   private look(h: Heist, dt: number): void {
@@ -168,7 +207,8 @@ export class Guard {
     // Leaves hide you, unless they watched you go in. Moving about in them shows a little.
     const g = CONFIG.guard, leaves = h.inLeaves(), d = Math.hypot(p.x - this.x, p.z - this.z);
     const watched = this.state === 'chase' && !!this.lastKnown && Math.hypot(this.lastKnown.x - p.x, this.lastKnown.z - p.z) < 3;
-    const leavesFactor = watched ? +(d < g.leavesNear) : Math.hypot(p.vx, p.vz) > 0.3 ? g.bushFactor : 0;
+    const poking = this.state === 'search' && d < g.leavesPoke;
+    const leavesFactor = poking ? 1 : watched ? +(d < g.leavesNear) : Math.hypot(p.vx, p.vz) > 0.3 ? g.bushFactor : 0;
     const consider = (at: Vec, light: number, weight: number) => {
       // People seldom look up, or down. And leaves are for hiding in.
       const other = (Math.abs(p.y - this.y) < 1.5 ? 1 : CONFIG.guard.otherFloorFactor) * (leaves ? leavesFactor : 1)
@@ -184,7 +224,7 @@ export class Guard {
     if (touching) this.awareness = 1;
     this.sees = rate > 0 || touching;
     if (this.sees) {
-      this.awareness = Math.min(1, this.awareness + rate * dt);
+      this.awareness = Math.min(1, this.awareness + rate * (1 + g.waryRate * Math.min(g.waryMost, h.wary)) * dt);
       this.lastKnown = { x: p.x, z: p.z };
       this.calm = 0;
     } else {
@@ -196,6 +236,7 @@ export class Guard {
     for (const other of h.guards) {
       if (other.state !== 'down' || other.stowed || other.bodyFound || !this.canSee(h, other, h.lightAt(other.x, other.z, other.floor))) continue;
       other.bodyFound = true;
+      h.wary++;
       h.emit({ type: 'body', x: other.x, z: other.z, guard: this.name });
       // Someone only asleep gets shaken awake.
       if (other.asleep > 0 && other.floor === this.floor) other.wake(h);
@@ -254,8 +295,8 @@ export class Guard {
       this.unseen = 0;
       this.awareness = 1;
       this.shout = CONFIG.guard.shoutTime;
-      this.swing = this.recover = this.fumble = this.pace = 0;
-      if (from !== 'chase') h.timesSeen++;
+      this.swing = this.recover = this.fumble = this.pace = this.aim = 0;
+      if (from !== 'chase') { h.timesSeen++; h.wary++; }
       for (const g of this.near(h)) if (this.lastKnown) g.alarm(h, this.lastKnown);
     }
     if (state === 'patrol') {
@@ -306,6 +347,16 @@ export class Guard {
       h.emit({ type: 'swing', x: this.x, z: this.z, guard: this.name });
       return;
     }
+    if (this.aim < 0) this.aim = Math.min(0, this.aim + dt);
+    if (this.sees && Math.abs(p.y - this.y) > 1.2 && d < g.throwRange) {
+      this.pace = 0;
+      face(9);
+      if (this.aim === 0) h.emit({ type: 'aim', x: this.x, y: this.y, z: this.z, guard: this.name });
+      if (this.aim >= 0) this.aim += dt;
+      if (this.aim >= g.aimTime) { this.aim = -g.aimAgain; h.throwKnife(this); }
+      return;
+    }
+    this.aim = Math.min(0, this.aim);
     this.pace = approach(this.pace, g.chaseSpeed, g.chaseAccel * dt);
     if (this.go(h, at, this.pace, dt)) this.sweep(1.2, 3, dt);
   }
@@ -327,7 +378,7 @@ export class Guard {
     }
     if (!this.go(h, this.points[this.way], h.raised ? g.raisedSpeed : g.patrolSpeed, dt)) { this.wait = 0; this.lookYaw = this.yaw; return; }
     this.wait += dt;
-    this.sweep(1.1, Math.PI, dt);
+    this.sweep(1.4, Math.PI, dt);
     if (this.wait < g.pause) return;
     this.wait = 0;
     if (this.loop) this.way = (this.way + 1) % this.points.length;
@@ -351,7 +402,7 @@ export class Guard {
       this.wait += dt;
       this.searched += dt;
       this.sweep(1.3, 3.2, dt);
-      if (this.wait > 2) { this.arrived = true; this.wait = 0; this.pickSpots(h); }
+      if (this.wait > 1.4) { this.arrived = true; this.wait = 0; this.pickSpots(h); }
       return;
     }
     this.searched += dt;
@@ -359,26 +410,27 @@ export class Guard {
     if (this.wait === 0 && !this.go(h, this.spots[0], g.searchSpeed, dt)) { this.lookYaw = this.yaw; return; }
     this.wait += dt;
     this.sweep(1.3, 4, dt);
-    if (this.wait > 1.4) { this.spots.shift(); this.wait = 0; }
+    if (this.wait > 1) { this.spots.shift(); this.wait = 0; }
   }
 
   /** Nearby corners worth a look: the more walls around a tile, the likelier. */
   private pickSpots(h: Heist): void {
     const map = h.map, options: { at: Vec; score: number }[] = [];
-    for (const k of flood(map, tileOf(this.x, this.z), 5, this.floor).keys()) {
+    for (const k of flood(map, tileOf(this.x, this.z), CONFIG.guard.searchSteps, this.floor).keys()) {
       const t = { x: k % map.width, y: Math.floor(k / map.width) }, at = centre(t);
       const d = Math.hypot(at.x - this.x, at.z - this.z);
       if (d < 2.5) continue;
       const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, y]) => '#P'.includes(map.at(t.x + x, t.y + y, this.floor))).length;
-      options.push({ at, score: walls + h.random.next() * 2.5 });
+      // Leaves are the first place anyone would hide.
+      options.push({ at, score: walls + (!this.floor && map.isBush(t.x, t.y) ? 2 : 0) + h.random.next() * 2.5 });
     }
     options.sort((a, b) => b.score - a.score);
-    this.spots = options.slice(0, 4).map((o) => o.at);
+    this.spots = options.slice(0, CONFIG.guard.searchSpots).map((o) => o.at);
   }
 
   private turn(to: number, speed: number, dt: number): void {
     const d = wrap(to - this.yaw);
-    this.yaw = wrap(this.yaw + clamp(d, -speed * dt, speed * dt));
+    this.yaw = wrap(this.yaw + clamp(d * 9 * dt, -speed * dt, speed * dt));
   }
 
   /** Look from side to side around where they were facing. */
@@ -418,7 +470,11 @@ export class Guard {
     }
     // Turn first, then walk: a guard never slides sideways.
     const facing = Math.max(0, forwardX(this.yaw) * (dx / d) + forwardZ(this.yaw) * (dz / d));
-    const s = Math.min(d, speed * dt * facing * facing);
+    // They set off and pull up like people, not like carts.
+    const last = this.path.length === 1 && this.state !== 'chase' ? Math.min(1, 0.35 + d) : 1;
+    this.going = true;
+    this.speed = approach(this.speed, speed * facing * facing * last, (this.state === 'chase' ? 14 : 5) * dt);
+    const s = Math.min(d, this.speed * dt);
     const from = { x: this.x, z: this.z };
     this.x += (dx / d) * s;
     this.z += (dz / d) * s;
@@ -434,9 +490,9 @@ export class Guard {
     if (this.floor && !guardCanEnter(map, tileOf(this.x, this.z).x, tileOf(this.x, this.z).y, this.floor)) { this.x = from.x; this.z = from.z; }
     const moved = Math.hypot(this.x - from.x, this.z - from.z);
     this.walked += moved;
-    this.stride += moved;
-    if (this.stride > (this.state === 'chase' ? 1.3 : 0.85)) {
-      this.stride = 0;
+    const foot = Math.floor(this.gait);
+    this.gait += moved / (this.state === 'chase' ? CONFIG.guard.strideRun : CONFIG.guard.stride);
+    if (Math.floor(this.gait) > foot) {
       h.emit({ type: 'guardStep', x: this.x, y: this.y, z: this.z, guard: this.name });
     }
     // Wedged on something: think again.

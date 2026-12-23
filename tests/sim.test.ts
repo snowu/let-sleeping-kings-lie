@@ -80,17 +80,20 @@ describe('light', () => {
     const { h } = scene([14, 1], [15, 1], [2, 2]);
     expect(h.gem()).toBe(0);
     h.step({ ...idle(), torch: true });
+    // It takes a moment to catch.
+    expect(h.gem()).toBeLessThan(0.7);
+    for (let i = 0; i < 40; i++) h.step(idle());
     expect(h.gem()).toBe(1);
   });
 });
 
 describe('sight', () => {
   test('matches the plan at four metres', () => {
-    expect(1 / noticeRate(4, 0, 1, false)).toBeCloseTo(0.5);
-    expect(1 / noticeRate(4, 0, 0, false)).toBeCloseTo(4);
+    expect(1 / noticeRate(4, 0, 1, false)).toBeCloseTo(1 / CONFIG.guard.rateLit);
+    expect(1 / noticeRate(4, 0, 0, false)).toBeCloseTo(1 / CONFIG.guard.rateDark);
     expect(noticeRate(4, 0, 0.3, true)).toBeLessThan(noticeRate(4, 0, 0.3, false));
     expect(noticeRate(4, 50, 1, false)).toBeLessThan(noticeRate(4, 20, 1, false));
-    expect(noticeRate(4, 60, 1, false)).toBe(0);
+    expect(noticeRate(4, CONFIG.guard.cone / 2 + 1, 1, false)).toBe(0);
   });
 
   test('the dark hides you far longer than the light', () => {
@@ -143,9 +146,9 @@ describe('sound', () => {
       for (let i = 0; i < 120; i++) { h.step({ ...idle(-Math.PI / 2), ahead: 1, crouch }); max = Math.max(max, h.noise.radius); }
       return max;
     };
-    expect(loudest([7, 1], false)).toBe(5);
-    expect(loudest([9, 3], false)).toBe(2.5);
-    expect(loudest([7, 1], true)).toBe(1);
+    expect(loudest([7, 1], false)).toBe(CONFIG.noise.walk);
+    expect(loudest([9, 3], false)).toBe(CONFIG.noise.walk / 2);
+    expect(loudest([7, 1], true)).toBe(CONFIG.noise.crouch);
   });
 
   test('a rattle draws a guard to where it is, not to you', () => {
@@ -202,6 +205,28 @@ describe('guards', () => {
     const chasing = at(-1);
     chasing.g.state = 'chase';
     expect(chasing.h.action()).toBeNull();
+  });
+
+  test('a guard who vanishes is missed, and one of the others goes to look along their round', () => {
+    const run = (h: Heist, seconds: number) => { for (let i = 0; i < seconds / CONFIG.step; i++) h.step(idle()); };
+    const h = new Heist(vault01()), [a, b] = h.guards;
+    h.guards.length = 2;
+    place(h.player, centre({ x: 1, y: 1 }));
+    b.takeDown();
+    b.stowed = true;
+    run(h, CONFIG.guard.missedAfter - 1);
+    expect(a.state).toBe('patrol');
+    run(h, 2);
+    expect(a.state).toBe('search');
+    expect(h.wary).toBe(1);
+  });
+
+  test('the feet you hear are the feet you see: one footfall for every whole step', () => {
+    const h = new Heist(vault01()), g = h.guards[0];
+    let heard = 0;
+    for (let i = 0; i < 20 / CONFIG.step; i++) { h.step(idle()); heard += h.events.filter((e) => e.type === 'guardStep' && e.guard === g.name).length; }
+    expect(heard).toBe(Math.floor(g.gait));
+    expect(heard).toBeGreaterThan(10);
   });
 
   test('a body raises the alarm, once', () => {
@@ -325,7 +350,7 @@ describe('the way out', () => {
       for (let i = 0; i < 90; i++) { h.step({ ...idle(-Math.PI / 2), ahead: 1, crouch, run }); max = Math.max(max, h.noise.radius); }
       return max;
     };
-    expect(loudest(true)).toBe(0.5);
+    expect(loudest(true)).toBe(CONFIG.noise.crouch / 2);
     expect(loudest(false)).toBe(CONFIG.noise.clinkWalk);
     expect(loudest(false, true)).toBe(CONFIG.noise.clinkRun);
   });

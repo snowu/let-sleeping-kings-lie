@@ -4,7 +4,7 @@ A first-person stealth game about robbing the Ashen King while he sleeps. His mo
 
 Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
-**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with seventeen guards. It asks one question: **is creeping past a guard in the dark tense?**
+**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with eighteen guards. It asks one question: **is creeping past a guard in the dark tense?**
 
 ## Play it
 
@@ -23,7 +23,7 @@ Then open the address it prints, usually http://localhost:5173.
 | Key | Does |
 |---|---|
 | W A S D | Move |
-| Shift | Run. It is loud |
+| Shift | Run. It is loud, and stands you up if you were creeping |
 | C | Creep, or stand up |
 | Q, E | Lean |
 | F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind |
@@ -43,14 +43,15 @@ The lamp at the bottom shows how lit you are, and the line beside it how much no
 
 | Arrow | Does |
 |---|---|
-| Water ×3 | Puts out a torch or a fire |
-| Moss ×2 | Grows a quiet patch of floor |
-| Noise ×2 | Rattles where it lands and draws guards. You can pick it up again |
+| Water ×2 | Puts out a torch or a fire |
+| Moss ×1 | Grows a quiet patch of floor |
+| Noise ×1 | Rattles where it lands and draws guards. You can pick it up again |
 | Sleep | Hidden somewhere. Its smoke puts guards under for a while |
 | Fire ×1 | Takes a guard down, lights a torch, or burns on the floor. It is loud, and it lights you up while you draw it |
 
 ## Work on it
 
 - `npm test` runs the rules without a browser, including a whole unseen heist by each way in.
+- `npm run find-ways` searches for an unseen way through after you change the guards.
 - `src/sim/config.ts` holds every number worth tuning.
-- [docs/PLAN.md](docs/PLAN.md) is the plan and what building this taught us. [docs/art-todo.md](docs/art-todo.md) lists the placeholder art.
+- [docs/PLAN.md](docs/PLAN.md) is the plan and what building this taught us. [docs/art-todo.md](docs/art-todo.md) lists the placeholder art, and [docs/credits.md](docs/credits.md) says where the sounds come from.

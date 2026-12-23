@@ -92,6 +92,7 @@ export function estate(): Level {
       { name: 'B', loop: false, points: [k(18, 5), k(18, 7), k(9, 7), k(9, 5)], raised: [k(18, 6), k(9, 7), k(5, 10)] },
       { name: 'C', loop: false, floor: 1, points: [k(18, 1), k(15, 3), k(11, 3)], raised: [k(19, 3), k(15, 3), k(6, 3)] },
       { name: 'court', loop: true, lantern: true, points: [{ x: 22, y: 35 }, { x: 50, y: 35 }, { x: 50, y: 42 }, { x: 22, y: 42 }] },
+      { name: 'ruins', loop: true, points: [{ x: 33, y: 35 }, { x: 32, y: 38 }, { x: 41, y: 38 }, { x: 40, y: 42 }, { x: 26, y: 42 }, { x: 26, y: 36 }] },
       { name: 'back', loop: false, points: [{ x: 21, y: 16 }, { x: 35, y: 16 }, { x: 49, y: 16 }, { x: 49, y: 30 }] },
       { name: 'lane', loop: false, points: [{ x: 21, y: 31 }, { x: 21, y: 18 }, { x: 21, y: 6 }] },
       { name: 'garden', loop: true, points: [{ x: 25, y: 9 }, { x: 34, y: 12 }, { x: 46, y: 9 }, { x: 37, y: 6 }] },

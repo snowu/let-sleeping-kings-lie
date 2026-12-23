@@ -5,6 +5,9 @@ export type P3 = [number, number, number];
 const COLOURS = {
   stone: [150, 142, 138], pale: [184, 170, 150], gold: [206, 156, 66], red: [150, 44, 40], wine: [92, 28, 40], navy: [40, 52, 88],
   ink: [30, 27, 38], steel: [150, 162, 176], wood: [84, 54, 42], bark: [58, 48, 50], lead: [84, 90, 108], slate: [62, 66, 88],
+  iron: [96, 104, 118],
+  /** Alpha 240: darker than any shadow, whatever the light. */
+  void: [0, 0, 0, 240],
   leaf: [58, 92, 54], leaf2: [84, 112, 56], leaf3: [40, 70, 56], glow: [255, 214, 140, 250],
   /** Alpha 250: it glows, as eyes do. */
   eye: [255, 60, 30, 250],

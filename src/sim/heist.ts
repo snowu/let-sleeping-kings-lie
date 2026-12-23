@@ -53,6 +53,8 @@ export interface Player extends Vec {
   /** Metres leaned to the right, after walls have had their say. */
   lean: number; plean: number;
   torch: boolean;
+  /** 0 to 1: how well your torch has caught. */
+  flare: number;
   arrow: ArrowKind;
   quiver: Record<ArrowKind, number>;
   /** 0 at rest … 1 at full draw. */
@@ -67,7 +69,7 @@ export interface Player extends Vec {
 export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'step'; loudness: number; clink: boolean; moss: boolean; crouched: boolean }
   | { type: 'guardStep' | 'body' | 'dark' | 'breach'; guard: string }
-  | { type: 'fire' | 'swing'; guard: string }
+  | { type: 'fire' | 'swing' | 'missed' | 'aim' | 'throw'; guard: string }
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
@@ -80,6 +82,9 @@ export type Action =
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
   | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find };
 
+/** Thrown at where you were. Move, and it goes by. */
+export interface Knife extends Required<Vec> { px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Guard; left: number }
+
 /** One attempt at one vault. Rules only: no three.js, no DOM, no clock. */
 export class Heist {
   readonly map: VaultMap;
@@ -87,6 +92,8 @@ export class Heist {
   readonly guards: Guard[];
   readonly player: Player;
   readonly arrows: Arrow[] = [];
+  /** Knives in the air. */
+  readonly knives: Knife[] = [];
   /** Every ledge the hook can catch. The hook works them out once. */
   edges?: Edge[];
   /** Arrows shot, for the result. */
@@ -106,6 +113,8 @@ export class Heist {
   /** Ways into the vault that a guard has already remarked on. */
   readonly breachSeen = { crack: false, door: false };
   takedowns = 0;
+  /** How many frights the guards have had. Each leaves them sharper. */
+  wary = 0;
   /** The last noise you made, for the HUD: how far it carried, and when. */
   noise = { radius: 0, at: -10 };
   events: HeistEvent[] = [];
@@ -123,7 +132,7 @@ export class Heist {
     this.player = {
       x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
-      torch: false, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
+      torch: false, flare: 0, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
   }
 
@@ -138,6 +147,7 @@ export class Heist {
     if (this.phase !== 'playing') return;
     this.time += dt;
     this.swing -= dt;
+    this.player.flare = Math.min(1, this.player.flare + dt * 1.6);
     if (this.player.busy > 0) {
       this.player.busy -= dt;
       input = { ...input, right: 0, ahead: 0, roll: false, use: false, hook: false, draw: false, crouch: true };
@@ -150,13 +160,37 @@ export class Heist {
     if (input.use) this.use();
     for (const a of this.arrows) fly(this, a, dt);
     for (let i = this.arrows.length - 1; i >= 0; i--) if (this.arrows[i].gone) this.arrows.splice(i, 1);
+    this.stepKnives(dt);
     if (this.light.fire.lit) {
       this.fireLeft -= dt;
+      // It takes hold in half a second, and sinks for the last three.
+      this.light.stoke(Math.min(0.4 + (CONFIG.bow.fireTime - this.fireLeft) * 1.2, 0.1 + this.fireLeft * 0.3));
       if (this.fireLeft <= 0) this.light.fire.lit = false;
     }
     this.stepDoors(dt);
     this.stepPedestal(dt);
     for (const g of this.guards) g.step(this, dt);
+  }
+
+  throwKnife(by: Guard): void {
+    const p = this.player, from = { x: by.x, y: by.y + 1.5, z: by.z }, dx = p.x - from.x, dy = p.y + p.eye * 0.6 - from.y, dz = p.z - from.z;
+    const d = Math.hypot(dx, dy, dz) || 1, v = CONFIG.guard.knifeSpeed;
+    this.knives.push({ ...from, px: from.x, py: from.y, pz: from.z, vx: (dx / d) * v, vy: (dy / d) * v, vz: (dz / d) * v, by, left: 2 });
+    this.emit({ type: 'throw', ...from, guard: by.name });
+  }
+
+  private stepKnives(dt: number): void {
+    const p = this.player;
+    for (let i = this.knives.length - 1; i >= 0; i--) {
+      const k = this.knives[i];
+      k.px = k.x; k.py = k.y; k.pz = k.z;
+      k.x += k.vx * dt; k.y += k.vy * dt; k.z += k.vz * dt;
+      k.left -= dt;
+      if (Math.hypot(k.x - p.x, k.z - p.z) < CONFIG.player.radius + 0.05 && k.y > p.y && k.y < p.y + p.eye + 0.2) { this.knives.splice(i, 1); this.caught(k.by); return; }
+      const stuck = this.map.buried(k.x, k.y, k.z);
+      if (stuck) this.say('tap', k);
+      if (stuck || k.left <= 0) this.knives.splice(i, 1);
+    }
   }
 
   // --- The vault ----------------------------------------------------------
@@ -217,8 +251,8 @@ export class Heist {
   /** What you are holding that burns: your torch, or a fire arrow on the string. */
   handLight(): { radius: number; power: number } {
     const p = this.player, { light, bow } = CONFIG;
-    if (p.torch) return { radius: light.handRadius, power: light.handPower };
-    return { radius: bow.nockRadius, power: p.arrow === 'fire' && p.drawn > 0 ? bow.nockPower : 0 };
+    if (p.torch) return { radius: light.handRadius, power: light.handPower * p.flare };
+    return { radius: bow.nockRadius, power: p.arrow === 'fire' && p.drawn > 0 ? bow.nockPower * Math.min(1, 0.4 + p.drawn) : 0 };
   }
   floor(): Floor { return floorAt(this.player.y); }
   lightOnBody(): number { return this.lightAt(this.player.x, this.player.z, this.floor()); }
@@ -279,8 +313,11 @@ export class Heist {
     const fx = forwardX(p.yaw), fz = forwardZ(p.yaw);
     const wx = (fx * a - fz * r) * top, wz = (fz * a + fx * r) * top;
     const dvx = wx - p.vx, dvz = wz - p.vz, dv = Math.hypot(dvx, dvz);
-    const gain = (Math.max(top, Math.hypot(p.vx, p.vz)) / c.accelTime) * dt;
-    if (rolling) { p.vx = p.rollX * c.rollSpeed; p.vz = p.rollZ * c.rollSpeed; } else if (dv <= gain) { p.vx = wx; p.vz = wz; } else { p.vx += (dvx / dv) * gain; p.vz += (dvz / dv) * gain; }
+    // Eased, not ramped: quick to answer, with no hard edge at either end.
+    const ease = 1 - Math.exp(-dt / (len > 0 ? c.startTime : c.stopTime));
+    // A roll bursts off and runs out into a creep.
+    const burst = c.rollSpeed * (1.4 - 0.8 * (p.rolled / c.rollTime));
+    if (rolling) { p.vx = p.rollX * burst; p.vz = p.rollZ * burst; } else if (dv < 0.02) { p.vx = wx; p.vz = wz; } else { p.vx += dvx * ease; p.vz += dvz * ease; }
     const wasX = p.x, wasZ = p.z;
     p.x += p.vx * dt;
     p.z += p.vz * dt;
@@ -297,7 +334,7 @@ export class Heist {
     if (moved < Math.hypot(p.vx, p.vz) * dt * 0.98) { p.vx = (p.x - p.px) / dt; p.vz = (p.z - p.pz) / dt; }
     if (!rolling) p.walked += moved;
     // The view dips and slides. It never tumbles.
-    p.eye = approach(p.eye, rolling ? c.eyeCrouch * 0.6 : p.crouched ? c.eyeCrouch : c.eyeStand, dt * 5);
+    this.settle(rolling ? c.eyeCrouch * 0.6 : p.crouched ? c.eyeCrouch : c.eyeStand, dt);
 
     const want = input.lean * c.lean;
     let room = 0;
@@ -307,7 +344,7 @@ export class Heist {
       this.map.resolve(at, 0.16, p.crouched, floor);
       if (Math.hypot(at.x - was.x, at.z - was.z) > 0.001) break;
     }
-    p.lean = approach(p.lean, Math.sign(want) * Math.min(room, Math.abs(want)), (c.lean / c.leanTime) * dt);
+    p.lean += (Math.sign(want) * Math.min(room, Math.abs(want)) - p.lean) * (1 - Math.exp((-dt * 2.5) / c.leanTime));
 
     const n = CONFIG.noise, speed = moved / dt;
     if (rolling) this.stride = 0; else this.stride += moved;
@@ -321,6 +358,12 @@ export class Heist {
       this.makeNoise(p, radius, 'step');
       this.emit({ type: 'step', x: p.x, y: p.y, z: p.z, loudness: Math.min(1, radius / n.run), clink: clink > 0, moss: factor < 1, crouched: p.crouched });
     }
+  }
+
+  /** Your eyes come to a new height quickly, then gently. */
+  private settle(eye: number, dt: number): void {
+    const p = this.player;
+    p.eye += (eye - p.eye) * (1 - Math.exp(-dt / CONFIG.player.eyeTime));
   }
 
   private roll(input: Input): void {
@@ -391,8 +434,12 @@ export class Heist {
     p.yaw = wrap(input.yaw);
     p.lean = approach(p.lean, 0, (c.lean / c.leanTime) * dt);
     p.crouched = true;
-    p.eye = approach(p.eye, c.eyeCrouch, dt * 5);
-    let left = (climb.kind === 'down' ? CONFIG.hook.lowerSpeed : CONFIG.hook.speed) * dt;
+    this.settle(c.eyeCrouch, dt);
+    // The rope takes up the slack, then pulls, then sets you down.
+    climb.time = (climb.time ?? 0) + dt;
+    const end = climb.points.at(-1), near = end ? Math.hypot(end.x - p.x, end.y - p.y, end.z - p.z) : 0;
+    const pull = Math.min(1, 0.2 + climb.time * 3.5, 0.3 + near * 0.6);
+    let left = (climb.kind === 'down' ? CONFIG.hook.lowerSpeed : CONFIG.hook.speed) * pull * dt;
     while (left > 0 && climb.points.length) {
       const to = climb.points[0], dx = to.x - p.x, dy = to.y - p.y, dz = to.z - p.z, d = Math.hypot(dx, dy, dz);
       const k = d <= left ? 1 : left / d;
@@ -429,7 +476,7 @@ export class Heist {
     p.px = p.x; p.py = p.y; p.pz = p.z; p.peye = p.eye; p.plean = p.lean;
     p.yaw = wrap(input.yaw);
     p.crouched = true;
-    p.eye = approach(p.eye, c.eyeCrouch, dt * 5);
+    this.settle(c.eyeCrouch, dt);
     const top = Math.min(p.hang!.y - 0.5, ceilingFor(this.map, p.x, p.z, this.floor()));
     const want = p.y + input.ahead * CONFIG.hook.ropeSpeed * dt;
     p.y = Math.max(ground, input.ahead > 0 ? Math.max(p.y, Math.min(want, top)) : want);
@@ -449,6 +496,7 @@ export class Heist {
     const p = this.player, t = tileOf(p.x, p.z);
     if (!p.torch && this.map.isTunnel(t.x, t.y, this.floor())) return;
     p.torch = !p.torch;
+    p.flare = 0.4;
     this.say('torch', p);
   }
 

@@ -13,6 +13,14 @@ export type Order =
   /** Throw the hook at an upper tile's edge, or let yourself down into an opening. */
   | { hook: [number, number]; floor?: number } | { lower: [number, number] };
 
+/** Seconds to wait before an order, and how fast to go, by the order's place in the list. */
+export interface Timing { waits: Record<number, number>; gaits: Record<number, string> }
+/** The orders of a way, with its timing put in. */
+export const timed = (orders: Order[], t: Timing): Order[] => orders.flatMap((o, i): Order[] => {
+  const paced = t.gaits[i] ? ({ ...o, gait: t.gaits[i] } as Order) : o;
+  return t.waits[i] ? [{ wait: t.waits[i] }, paced] : [paced];
+});
+
 /** A vault with its guards sent home, for checking routes on their own. */
 export function emptyVault(): Heist {
   const h = new Heist(vault01());
