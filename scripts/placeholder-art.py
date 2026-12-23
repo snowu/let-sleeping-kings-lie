@@ -139,25 +139,43 @@ CROWN = """
 .00000000000000.
 ................
 """
-PEBBLE = """
-........
-..0000..
-.0llmm0.
-0llmmmd0
-0lmmmdd0
-0mmmddd0
-.0dddd0.
-..0000..
-"""
-
 save(back(front), 'enemies/skeleton_back_0.png')
 save(back(swing), 'enemies/skeleton_back_atk.png')
 save(side(False), 'enemies/skeleton_side_0.png')
 save(side(True), 'enemies/skeleton_side_atk.png')
 save(grid(CROWN, {'0': (28, 16, 8, 255), 'g': (222, 172, 52, 255), 'h': (255, 230, 130, 255), 'd': (150, 98, 28, 255),
                   'r': (196, 40, 44, 255), 'b': (70, 120, 210, 255)}), 'props/crown.png')
-save(grid(PEBBLE, {'0': (20, 20, 26, 255), 'l': (168, 168, 178, 255), 'm': (124, 124, 136, 255), 'd': (84, 84, 98, 255)}),
-     'props/pebble.png')
+
+def moss_arrow():
+    """The frost arrow with a green head."""
+    im = Image.open(ART / 'props/proj_arrow_frost.png').convert('RGBA')
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = im.getpixel((x, y))
+            if a and b > r + 20:
+                im.putpixel((x, y), (r * 3 // 4, g, r // 3, 255))
+    return im
+
+
+save(moss_arrow(), 'props/proj_arrow_moss.png')
+
+
+def bow():
+    """A bow held upright, seen from behind the string. The game draws the string and the arrow."""
+    im = Image.new('RGBA', (48, 48), BLANK)
+    wood, light, dark, wrap = (112, 70, 38, 255), (156, 104, 58, 255), (72, 42, 24, 255), (150, 40, 40, 255)
+    for y in range(2, 46):
+        t = (y - 23.5) / 21.5
+        cx = 30 - round(18 * t * t)
+        half = 2 if abs(t) < 0.75 else 1
+        for x in range(cx - half - 1, cx + half + 2):
+            edge = x in (cx - half - 1, cx + half + 1) or y in (2, 45)
+            c = INK if edge else wrap if abs(t) < 0.16 else light if x < cx else dark if x > cx else wood
+            im.putpixel((x, y), c)
+    return im
+
+
+save(bow(), 'viewmodels/vm_bow.png')
 
 
 def held_torch():

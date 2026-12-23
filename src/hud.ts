@@ -1,3 +1,4 @@
+import { ARROWS } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import type { GuardState } from './sim/guard';
 import type { Action, Heist } from './sim/heist';
@@ -15,6 +16,7 @@ function describe(a: Action, h: Heist): string {
     case 'prize': return key('F', 'Empty the chest');
     case 'exit': return key('F', 'Leave with the crown');
     case 'snuff': return key('F', 'Snuff the torch');
+    case 'arrow': return key('F', 'Pick up the arrow');
     case 'crack': return key('F', `Break the wall (loud) ${h.map.crackHits}/3`);
     case 'door':
       if (a.door.locked) return h.player.key ? key('F', 'Unlock the vault') : 'Locked. The key must be near.';
@@ -39,10 +41,11 @@ export class Hud {
     const a = h.phase === 'playing' ? h.action() : null;
     this.set('prompt', a ? describe(a, h) : '');
     this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? 'They know. Get back to where you came in' : 'Someone will have heard that. Get back to where you came in');
-    const bag = [`Pebbles ${p.pebbles}`];
+    const bag = ARROWS.map((k, i) => `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (p.key) bag.push('Vault key');
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
+    $('cross').className = p.drawn >= 1 ? 'drawn' : '';
     this.set('stance', p.crouched ? 'creeping' : 'standing');
     this.gem.style.opacity = h.gem().toFixed(2);
     const fade = Math.max(0, 1 - (h.time - h.noise.at) / 0.7);
@@ -82,7 +85,8 @@ export const TITLE = `<div>
     <dt><b>Q</b><b>E</b></dt><dd>Lean</dd>
     <dt><b>F</b></dt><dd>Use, snuff, take down from behind</dd>
     <dt><b>T</b></dt><dd>Your torch</dd>
-    <dt><b>Click</b></dt><dd>Throw a pebble</dd>
+    <dt><b>Click</b></dt><dd>Hold to draw the bow, let go to shoot. Right click: ease it</dd>
+    <dt><b>1 – 4</b></dt><dd>Water, moss, noise, fire. Or the mouse wheel</dd>
     <dt><b>R</b></dt><dd>Start again, at once</dd>
     <dt><b>M</b></dt><dd>Sound on or off</dd>
   </dl>
@@ -100,6 +104,7 @@ export function result(h: Heist): string {
       <dt>Time</dt><dd>${clock(h.time)}</dd>
       <dt>Times seen</dt><dd>${seen}</dd>
       <dt>Takedowns</dt><dd>${down}</dd>
+      <dt>Arrows shot</dt><dd>${h.loosed}</dd>
       <dt>Chest in the nook</dt><dd>${h.player.prize ? 'emptied' : 'still full'}</dd>
     </dl>
     <p class="go"><b>R</b>Again</p>

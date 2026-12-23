@@ -25,17 +25,29 @@ export class LightField {
   /** Goes up whenever a layer changes, so the renderer knows to upload. */
   version = 0;
 
+  /** A fire on the floor, from a fire arrow. It is lit and dark like any torch, but nobody relights it. */
+  readonly fire: WallTorch = { x: 0, z: 0, nx: 0, nz: 1, lit: false, noticed: false };
+  /** Every light that has a layer: the wall torches, then the fire. */
+  readonly sources: WallTorch[];
+
   constructor(readonly map: VaultMap, readonly torches: WallTorch[]) {
+    this.sources = [...torches, this.fire];
     this.cols = Math.round((map.width * TILE) / CONFIG.light.cell);
     this.rows = Math.round((map.height * TILE) / CONFIG.light.cell);
-    this.layers = torches.map(() => new Uint8Array(this.cols * this.rows));
+    this.layers = this.sources.map(() => new Uint8Array(this.cols * this.rows));
     torches.forEach((_, i) => this.bake(i));
+  }
+
+  /** Starts a fire on the floor. There is only ever one. */
+  burn(x: number, z: number): void {
+    Object.assign(this.fire, { x, z, lit: true, noticed: false });
+    this.bake(this.sources.length - 1);
   }
 
   /** Rebakes the torches a changed tile could affect: a door swung, a wall fell. */
   changed(t: Tile): void {
     const cx = (t.x + 0.5) * TILE, cz = (t.y + 0.5) * TILE;
-    this.torches.forEach((torch, i) => {
+    this.sources.forEach((torch, i) => {
       if (Math.hypot(torch.x - cx, torch.z - cz) < CONFIG.light.torchRadius + TILE) this.bake(i);
     });
   }
@@ -43,7 +55,7 @@ export class LightField {
   private bake(index: number): void {
     const { cols, rows, map } = this;
     const { cell, torchRadius } = CONFIG.light;
-    const torch = this.torches[index], layer = this.layers[index];
+    const torch = this.sources[index], layer = this.layers[index];
     layer.fill(0);
     const c0 = clamp(Math.floor((torch.x - torchRadius) / cell), 0, cols - 1), c1 = clamp(Math.ceil((torch.x + torchRadius) / cell), 0, cols - 1);
     const r0 = clamp(Math.floor((torch.z - torchRadius) / cell), 0, rows - 1), r1 = clamp(Math.ceil((torch.z + torchRadius) / cell), 0, rows - 1);
@@ -83,7 +95,7 @@ export class LightField {
   /** Light from the wall torches on the floor here, 0 dark … 1 fully lit. */
   at(x: number, z: number): number {
     let sum = 0;
-    this.torches.forEach((t, i) => {
+    this.sources.forEach((t, i) => {
       if (!t.lit) return;
       const f = falloff(Math.hypot(t.x - x, t.z - z, CONFIG.light.torchHeight), CONFIG.light.torchRadius);
       if (f > 0) sum += f * CONFIG.light.torchPower * this.reach(i, x, z);

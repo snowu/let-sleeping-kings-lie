@@ -1,7 +1,7 @@
 import { clamp } from '../sim/math';
 /**
  * Copied from snowu/looting-simulator @ ab71db6f14cdf10bffc6668a82819f97965f1bc9
- * (src/audio/sfx.ts), without its ragtime, plus the guard, pebble and wall sounds.
+ * (src/audio/sfx.ts), without its ragtime, plus the guard, arrow and wall sounds.
  *
  * Every sound is synthesised with WebAudio — no asset files. The context is
  * created lazily on the first user gesture (browsers require it).

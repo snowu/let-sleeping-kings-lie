@@ -12,6 +12,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['hall from the door', 6.4, 3.5, -90, {}],
   ['hall with a torch out', 6.4, 3.5, -90, { off: [0] }],
   ['hall by your own torch', 6.4, 3.5, -90, { torch: true }],
+  ['hall with a fire arrow', 6.4, 3.5, -90, { off: [0], fire: [9.5, 3.5] }],
+  ['drawing a fire arrow', 6.4, 3.5, -90, { nocked: true }],
   ['corridor', 9.6, 7.5, -90, {}],
   ['guardroom', 17.4, 7.4, -45, {}],
   ['vault', 17.3, 2.8, -70, {}],
@@ -27,7 +29,9 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   for (const [name, x, y, degrees, extra] of SPOTS) {
     const r = await page.evaluate(([x, y, degrees, extra]) => {
       const { heist: h, view } = window.game, p = h.player, yaw = (degrees * Math.PI) / 180;
-      Object.assign(p, { x: x * 2, px: x * 2, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true });
+      Object.assign(p, { x: x * 2, px: x * 2, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
+      h.light.fire.lit = false;
+      if (extra.fire) h.light.burn(extra.fire[0] * 2, extra.fire[1] * 2);
       h.guards.forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
       h.light.torches.forEach((t, i) => { t.lit = !(extra.off ?? []).includes(i); });
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
@@ -39,12 +43,12 @@ const SPOTS = [ // tile x, tile y, degrees, extras
         // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
         if (d > 9 || h.map.blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz)) continue;
         if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz) || h.map.solidAt(fx, fz + o) || h.map.blocked(p.x, p.z, fx + o, fz + o))) continue;
-        // Props stand between you and some of the floor behind them.
-        const hidden = h.map.props.some((q) => {
+        // Props, and the flames of a fire, stand between you and some of the floor behind them.
+        const hidden = [...h.map.props, ...(extra.fire ? [h.light.fire] : [])].some((q) => {
           const k = Math.max(0, Math.min(1, ((q.x - p.x) * (fx - p.x) + (q.z - p.z) * (fz - p.z)) / (d * d)));
           return Math.hypot(p.x + (fx - p.x) * k - q.x, p.z + (fz - p.z) * k - q.z) < 0.7;
         });
-        if (hidden || h.light.torches.some((t) => Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
+        if (hidden || h.light.sources.some((t) => Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
         const drawn = view.drawnLight(fx, fz);
         if (drawn !== null) diffs.push(Math.abs(drawn - h.lightAt(fx, fz)));
       }

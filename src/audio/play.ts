@@ -33,7 +33,7 @@ export function voice(h: Heist, hud: Hud): void {
       case 'thud': audio.play('blow', { volume: 0.7, pan, rate: 0.7 }); break;
       case 'state': {
         // A body, a dark torch or an open vault has already been remarked on.
-        const said = h.events.some((o) => ((o.type === 'body' || o.type === 'dark' || o.type === 'breach') && o.guard === e.guard) || o.type === 'raised');
+        const said = h.events.some((o) => ((o.type === 'body' || o.type === 'dark' || o.type === 'breach' || o.type === 'fire') && o.guard === e.guard) || o.type === 'raised');
         const sound = { suspicious: 'say_suspicious', search: 'say_search', chase: 'say_chase', patrol: 'say_calm' } as const;
         if (e.to === 'down') break;
         audio.play(sound[e.to], { volume: Math.max(0.25, volume), pan });
@@ -44,7 +44,14 @@ export function voice(h: Heist, hud: Hud): void {
       case 'crown': case 'prize': audio.play('gold'); break;
       case 'key': audio.play('pickup'); break;
       case 'torch': audio.play(h.player.torch ? 'relight' : 'snuff', { volume: 0.5 }); break;
-      case 'toss': audio.play('miss', { volume: 0.6 }); break;
+      case 'draw': audio.play('soft_step', { volume: 0.4, rate: 0.6 }); break;
+      case 'loose': audio.play('shoot', { volume: 0.5 }); break;
+      case 'land':
+        if (e.kind !== 'noise') audio.play(({ water: 'splash', moss: 'plop', fire: 'lava_burst' } as const)[e.kind], { volume, pan });
+        break;
+      case 'fire': hud.say('Fire!', 'search', pan); break;
+      case 'swing': audio.play('swing', { volume: Math.max(0.5, volume), pan }); break;
+      case 'pick': audio.play('pickup', { volume: 0.5 }); break;
       case 'caught': audio.play('death', { volume: 0.7 }); break;
       case 'won': audio.play('chest'); break;
       default: audio.play(e.type, { volume, pan });

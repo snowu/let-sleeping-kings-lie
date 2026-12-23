@@ -28,12 +28,21 @@ Then open the address it prints, usually http://localhost:5173.
 | Q, E | Lean |
 | F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind |
 | T | Your torch, on or off |
-| Click | Throw a pebble |
+| Click | Hold to draw the bow, let go to shoot |
+| Right click | Ease the bow without shooting |
+| 1 – 4, or the wheel | Water, moss, noise or fire arrow |
 | R | Start again at once |
 | M | Sound on or off |
 | Esc | Pause |
 
 The gem at the bottom shows how lit you are, and the bar beside it how much noise you just made. If a place looks dark to you, it is dark to the guards.
+
+| Arrow | Does |
+|---|---|
+| Water ×3 | Puts out a torch or a fire |
+| Moss ×2 | Grows a quiet patch of floor |
+| Noise ×2 | Rattles where it lands and draws guards. You can pick it up again |
+| Fire ×1 | Takes a guard down, lights a torch, or burns on the floor. It is loud, and it lights you up while you draw it |
 
 ## Work on it
 

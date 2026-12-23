@@ -56,7 +56,7 @@ One question: **is creeping past a guard in the dark tense?** If not, more conte
 - Footstep noise that depends on speed and floor.
 - Two skeleton guards who patrol, get suspicious, search, chase and give up.
 - A takedown from behind. The body stays, and guards who see it raise the alarm.
-- A pebble to throw as a distraction.
+- A bow with water, moss, noise and fire arrows (decided after the first play; it replaced the pebbles).
 - One vault with three ways in, one crown, and the exit where you started.
 - A result screen: time, times seen, takedowns. One key restarts at once.
 
@@ -116,11 +116,11 @@ Both pause for two seconds at each point and look around. The hall pillars are t
 | Lean | 0.45 m, never through a wall |
 | Noise radius on stone: crouch, walk, run | 1, 5, 11 m |
 | On moss | Halved |
-| Noise radius: door, pebble, crack blow | 5, 8, 20 m |
+| Noise radius: door, noise arrow, fire arrow, crack blow | 5, 9, 10, 20 m |
 | Noise radius carrying the crown: walk, run | 7, 14 m |
 | Noise through a wall or a shut door | Halved. Pillars do not muffle |
 | Guard sight | 14 m, in a 110° cone, 60° for full strength |
-| Guard speed: patrol, search, chase | 1.3, 2.0, 4.2 m/s |
+| Guard speed: patrol, search, chase | 1.3, 2.0, 3.9 m/s |
 | Time to be noticed at 4 m, in front | 0.5 s in full light, 4 s in the dark |
 | Takedown reach | 1.2 m, from the rear 120°, on a guard who is not chasing |
 
@@ -190,7 +190,7 @@ Leave the old movement, enemy AI, level generator and `art-cache.ts`. They assum
 | Guards | `enemies/`: `skeleton_0`, `skeleton_atk` |
 | Your hand | `viewmodels/vm_hand` |
 
-Enemy and texture sprites are 32 × 32. The key can use `icons/ic_key`. The crown and the pebble have no sprite yet: draw placeholders.
+Enemy and texture sprites are 32 × 32. The key can use `icons/ic_key`. The crown has no sprite yet: draw a placeholder. The arrows are `props/proj_arrow_*`.
 
 ## Build order
 
@@ -199,7 +199,7 @@ Each step ends in something you can run.
 1. Project set up, map loaded, walls drawn, smooth movement and collision.
 2. Wall torches with real occlusion, snuffing, your torch, the light gem.
 3. One guard: patrol, sight, the four states, back and side views.
-4. Noise, floors, doors and the pebble.
+4. Noise, floors, doors and a distraction.
 5. Second guard, takedown, bodies, relighting.
 6. Key, crack, tunnel, crown, exit, result screen.
 7. Play it, tune the numbers, write down what was learned here.
@@ -218,7 +218,6 @@ The prototype is built, up to the owner playing it. Tuning so far was done by te
 
 **Choices the plan left open**
 
-- You carry three pebbles. A pebble that lands near a guard sends them to search where it fell.
 - Noise alone never starts a chase: a guard must see you, or walk into you.
 - Guards miss a snuffed torch from up to 8 m, search, then light it again.
 - Guards shut the doors they open. A door you leave open stays open, and only the vault's is remarked on.
@@ -238,9 +237,27 @@ Taking the crown used to change nothing, so the way out was the way in, backward
 
 Blindly walking back from the crown now fails nearly every time by the door or the tunnel, and mostly by the wall. All three can still be done unseen. Scripted runs in `tests/unseen.test.ts` prove it.
 
+**The chase** (asked for by the owner)
+
+- **A shout first.** A guard who spots you stands and shouts for 0.9 s, then takes most of a second to reach full speed.
+- **The blow can miss.** They swing at 1.05 m and it lands 0.35 s later. Be out of reach by then and they lose 0.7 s.
+- **Doors slow them.** A shut door costs a chasing guard 0.5 s before it starts to open, so shutting one behind you helps.
+- **They lose you after 2.5 s out of sight,** not 4, and then search.
+- **The tunnel is not a safe spot.** They can reach 1.9 m into its mouth.
+
+`tests/flee.ts` runs away like a slightly slow person who knows the map. Over 80 tries at each distance, the old rules caught it 93 to 99% of the time, and the new ones 48 to 70%. In the first chase alone that fell from 80–95% to 18–31%: most catches now come from being found again.
+
+**The bow** (asked for by the owner; the arrows and their numbers are proposed)
+
+- Water puts out flames. Moss grows a quiet patch 1.6 m round. Noise rattles for 3 s and can be picked up. Fire takes a guard down, lights a torch, or burns on the floor for 14 s.
+- They act on each other: water puts out a floor fire, and fire burns moss away.
+- Each has a price. A torch put out is still missed by the guards, a floor fire brings them, and a fire arrow on the string lights you up.
+- You can't run, or hold your torch, while the bow is drawn.
+- The shader holds eight lights. The floor fire takes one, so a vault can have seven torches.
+
 **Known flaws, in the order to take them**
 
-1. A chase is lopsided: you are usually caught in the open, and never deep in the tunnel.
+1. A crown run may now be too easy with all eight arrows. Judge it by playing.
 2. Guards go back to calm after a search, except that a raised alarm keeps its new rounds.
 3. There is no reason to light your torch.
 4. With both guards down, nothing is left to fear.

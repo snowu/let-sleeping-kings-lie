@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG } from '../sim/config';
 import type { Heist } from '../sim/heist';
 import { DOOR_HALF, Door, PILLAR_HALF, TILE, Zone, centre } from '../sim/map';
 import { approach } from '../sim/math';
@@ -20,15 +21,15 @@ class Builder {
   private idx: number[] = [];
 
   /** A quad from corner `p`, along `u` then `v`, facing `n`, cut in four so the warp stays gentle. */
-  quad(p: V3, u: V3, v: V3, n: V3, uw = 1, vh = 1, v0 = 0): void {
+  quad(p: V3, u: V3, v: V3, n: V3, uw = 1, vh = 1, v0 = 0, u0 = 0, sub = 2): void {
     const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const flip = cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2] < 0;
-    const base = this.pos.length / 3, sub = 2;
+    const base = this.pos.length / 3;
     for (let j = 0; j <= sub; j++) for (let i = 0; i <= sub; i++) {
       const s = i / sub, t = j / sub;
       for (let k = 0; k < 3; k++) this.pos.push(p[k] + u[k] * s + v[k] * t);
       this.nrm.push(...n);
-      this.uv.push(uw * s, v0 + vh * t);
+      this.uv.push(u0 + uw * s, v0 + vh * t);
     }
     for (let j = 0; j < sub; j++) for (let i = 0; i < sub; i++) {
       const a = base + j * (sub + 1) + i, b = a + 1, d = a + sub + 1, c = d + 1;
@@ -60,10 +61,12 @@ export class LevelMesh {
   private readonly doors: { door: Door; pivot: THREE.Group }[] = [];
   private readonly crack: THREE.Mesh;
   private pedestal!: THREE.Mesh;
+  private moss: THREE.Mesh | null = null;
+  private patches = '';
   private hits = 0;
   private jolt = 0;
 
-  constructor(private readonly heist: Heist, shared: Shared, art: Art) {
+  constructor(private readonly heist: Heist, private readonly shared: Shared, private readonly art: Art) {
     const map = heist.map, builders = new Map<string, Builder>();
     const B = (tex: string): Builder => {
       let b = builders.get(tex);
@@ -139,6 +142,7 @@ export class LevelMesh {
   update(dt: number): void {
     for (const d of this.doors) d.pivot.rotation.y = -1.7 * d.door.t * (2 - d.door.t);
     this.pedestal.position.y = this.heist.pedestal * 0.35;
+    this.growMoss();
     const map = this.heist.map, at = centre(map.crack);
     if (map.crackHits !== this.hits) { this.hits = map.crackHits; this.jolt = 0.2; }
     this.jolt = approach(this.jolt, 0, dt);
@@ -147,6 +151,29 @@ export class LevelMesh {
       this.crack.position.y -= dt * 4;
       this.crack.visible = this.crack.position.y > -WALL_H;
     }
+  }
+
+  /** Moss from arrows, drawn exactly where the rules say the floor is quiet. */
+  private growMoss(): void {
+    const { map } = this.heist, now = map.moss.map((m) => `${m.x},${m.z}`).join(' ');
+    if (now === this.patches) return;
+    this.patches = now;
+    if (this.moss) {
+      this.root.remove(this.moss);
+      this.moss.geometry.dispose();
+      (this.moss.material as THREE.Material).dispose();
+      this.moss = null;
+    }
+    if (!map.moss.length) return;
+    const b = new Builder(), cell = 0.125, r = CONFIG.bow.mossRadius, done = new Set<string>();
+    for (const m of map.moss) for (let i = Math.floor((m.x - r) / cell); i < (m.x + r) / cell; i++) for (let j = Math.floor((m.z - r) / cell); j < (m.z + r) / cell; j++) {
+      const x = i * cell, z = j * cell, cx = x + cell / 2, cz = z + cell / 2;
+      if (done.has(`${i},${j}`) || map.solidAt(cx, cz) || !map.mossPatch(cx, cz)) continue;
+      done.add(`${i},${j}`);
+      b.quad([x, 0.012, z], [cell, 0, 0], [0, 0, cell], [0, 1, 0], cell / TILE, cell / TILE, z / TILE, x / TILE, 1);
+    }
+    this.moss = new THREE.Mesh(b.build(), ps1Material(this.shared, this.art.get('floor_cave_moss')));
+    this.root.add(this.moss);
   }
 
   dispose(): void {

@@ -34,6 +34,8 @@ export class VaultMap {
   readonly height: number;
   readonly doors: Door[] = [];
   readonly props: Prop[] = [];
+  /** Where moss arrows have landed. */
+  readonly moss: Vec[] = [];
   readonly start: Tile;
   readonly crown: Tile;
   readonly key: Tile;
@@ -145,12 +147,17 @@ export class VaultMap {
     return 'crypt';
   }
 
+  /** Is this spot under a moss arrow's patch? Moss does not grow through walls. */
+  mossPatch(x: number, z: number): boolean {
+    return this.moss.some((m) => Math.hypot(m.x - x, m.z - z) < CONFIG.bow.mossRadius && !this.blocked(m.x, m.z, x, z, false));
+  }
+
   /** The quiet path: a strip of moss down the middle of the hall. */
   isMoss(x: number, y: number): boolean { return y === 3 && x >= 6 && x <= 15; }
 
   stepFactor(x: number, z: number): number {
     const t = tileOf(x, z);
-    return this.isMoss(t.x, t.y) ? CONFIG.noise.mossFactor : 1;
+    return this.isMoss(t.x, t.y) || this.mossPatch(x, z) ? CONFIG.noise.mossFactor : 1;
   }
 }
 

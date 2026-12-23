@@ -5,12 +5,12 @@ import { approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from './math';
 import { findPath, flood, walkClear } from './path';
 
 export type GuardState = 'patrol' | 'suspicious' | 'search' | 'chase' | 'down';
-export type NoiseKind = 'step' | 'door' | 'pebble' | 'blow';
+export type NoiseKind = 'step' | 'door' | 'rattle' | 'blow';
 
 const RAD = Math.PI / 180;
 /** How startling each kind of noise is: what you add at the edge of earshot, and how much more up close. */
 const STARTLE: Record<NoiseKind, [number, number]> = {
-  step: [0.1, 0.5], door: [0.15, 0.4], pebble: [0.5, 0.5], blow: [0.7, 0.3],
+  step: [0.1, 0.5], door: [0.15, 0.4], rattle: [0.5, 0.5], blow: [0.7, 0.3],
 };
 
 /**
@@ -55,6 +55,12 @@ export class Guard {
   private spots: Vec[] = [];
   private errand = -1;
   private stride = 0;
+  /** Seconds left of standing and shouting; of a blow on its way; of getting over a miss; of fumbling at a door. */
+  private shout = 0;
+  swing = 0;
+  private recover = 0;
+  private fumble = 0;
+  private pace = 0;
 
   constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[]) {
     this.x = this.px = points[0].x;
@@ -148,6 +154,12 @@ export class Guard {
       for (const g of h.guards) g.alarm(h, other);
     }
     if (this.state === 'chase') return;
+    const { fire } = h.light;
+    if (fire.lit && !fire.noticed && this.canSee(h, fire, 1)) {
+      fire.noticed = true;
+      h.emit({ type: 'fire', x: fire.x, z: fire.z, guard: this.name });
+      this.alarm(h, fire);
+    }
     // An empty pedestal, or a way into the vault that should not be there.
     const stand = centre(h.map.crown);
     if (h.player.crown && !h.raised && this.canSee(h, stand, h.lightAt(stand.x, stand.z))) h.raise(this);
@@ -192,6 +204,8 @@ export class Guard {
     if (state === 'chase') {
       this.unseen = 0;
       this.awareness = 1;
+      this.shout = CONFIG.guard.shoutTime;
+      this.swing = this.recover = this.fumble = this.pace = 0;
       if (from !== 'chase') h.timesSeen++;
       for (const g of h.guards) if (g !== this && this.lastKnown) g.alarm(h, this.lastKnown);
     }
@@ -212,21 +226,39 @@ export class Guard {
   }
 
   private act(h: Heist, dt: number): void {
-    const g = CONFIG.guard;
     switch (this.state) {
       case 'patrol': return this.patrol(h, dt);
       case 'suspicious':
         if (this.lastKnown) this.turn(yawTo(this.lastKnown.x - this.x, this.lastKnown.z - this.z), 4, dt);
         return;
       case 'search': return this.search(h, dt);
-      case 'chase': {
-        const p = this.lastKnown!;
-        if (this.go(h, p, g.chaseSpeed, dt)) this.sweep(1.2, 3, dt);
-        // Only what they can see can be caught: brushing past in the dark is `touching`.
-        if (this.sees && Math.hypot(h.player.x - this.x, h.player.z - this.z) < g.catchReach) h.caught(this);
-        return;
-      }
+      case 'chase': return this.chase(h, dt);
     }
+  }
+
+  /** Shout, run, swing. Each gives you a moment, and none gives you two. */
+  private chase(h: Heist, dt: number): void {
+    const g = CONFIG.guard, at = this.lastKnown!, p = h.player;
+    const face = (speed: number) => this.turn(yawTo(at.x - this.x, at.z - this.z), speed, dt);
+    if (this.shout > 0) { this.shout -= dt; face(7); return; }
+    const d = Math.hypot(p.x - this.x, p.z - this.z), t = tileOf(p.x, p.z);
+    const reach = h.map.isTunnel(t.x, t.y) ? g.tunnelReach : g.swingReach;
+    if (this.swing > 0) {
+      this.swing -= dt;
+      if (this.swing > 0) return;
+      // Only what they can see can be caught.
+      if (this.sees && d < reach + 0.2) h.caught(this);
+      else { this.recover = g.recoverTime; this.pace = 0; }
+      return;
+    }
+    if (this.recover > 0) { this.recover -= dt; face(5); return; }
+    if (this.sees && d < reach) {
+      this.swing = g.swingTime;
+      h.emit({ type: 'swing', x: this.x, z: this.z, guard: this.name });
+      return;
+    }
+    this.pace = approach(this.pace, g.chaseSpeed, g.chaseAccel * dt);
+    if (this.go(h, at, this.pace, dt)) this.sweep(1.2, 3, dt);
   }
 
   private patrol(h: Heist, dt: number): void {
@@ -324,7 +356,16 @@ export class Guard {
     for (const door of map.doors) {
       if ((door.locked && !map.guardsUnlock) || door.t >= 0.5) continue;
       const c = centre(door), ahead = (c.x - this.x) * dx + (c.z - this.z) * dz;
-      if (ahead > 0 && Math.hypot(c.x - this.x, c.z - this.z) < 1.5) { h.guardOpens(door); return false; }
+      if (ahead > 0 && Math.hypot(c.x - this.x, c.z - this.z) < 1.5) {
+        if (this.state === 'chase' && !door.open) {
+          this.pace = 0;
+          this.fumble += dt;
+          if (this.fumble < CONFIG.guard.fumble) return false;
+        }
+        this.fumble = 0;
+        h.guardOpens(door);
+        return false;
+      }
     }
     // Turn first, then walk: a guard never slides sideways.
     const facing = Math.max(0, forwardX(this.yaw) * (dx / d) + forwardZ(this.yaw) * (dz / d));

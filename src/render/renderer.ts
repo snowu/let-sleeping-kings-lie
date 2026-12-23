@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
+import type { ArrowKind } from '../sim/arrows';
 import type { Guard } from '../sim/guard';
 import type { Heist } from '../sim/heist';
 import { centre } from '../sim/map';
@@ -10,6 +11,8 @@ import { MAX_TORCHES, PS1Material, PostPass, createLowResTarget, createShared, p
 
 /** Lines of picture. Low enough to look old, high enough to read a guard across the hall. */
 const LINES = 300;
+
+const ARROW_ART: Record<ArrowKind, string> = { water: 'proj_arrow_frost', moss: 'proj_arrow_moss', noise: 'proj_arrow_holy', fire: 'proj_arrow_fire' };
 
 interface Sprite { mesh: THREE.Mesh; mat: PS1Material }
 
@@ -31,7 +34,12 @@ export class Renderer {
   private guards: { guard: Guard; sprite: Sprite; hop: number; state: string }[] = [];
   private flames: { torch: number; sprite: Sprite }[] = [];
   private still: { sprite: Sprite; shown: () => boolean }[] = [];
-  private pebbles: Sprite[] = [];
+  private arrows: Sprite[] = [];
+  private readonly fire: Sprite;
+  private readonly bow: Sprite;
+  private readonly nocked: Sprite;
+  private readonly string: THREE.Line;
+  private readonly bowArm = new THREE.Group();
   private readonly hand: Sprite;
   private readonly heldTorch: Sprite;
   private readonly heldFlame: Sprite;
@@ -46,7 +54,13 @@ export class Renderer {
     this.hand = this.sprite('vm_hand', { fixed: 0 });
     this.heldTorch = this.sprite('vm_torch', { fixed: 1 });
     this.heldFlame = this.sprite('flame_0', { fixed: 1 });
-    this.hands.add(this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
+    this.fire = this.sprite('fx_flame_0', { fixed: 1 });
+    this.bow = this.sprite('vm_bow', { fixed: 0 });
+    this.nocked = this.sprite('proj_arrow_fire', { fixed: 0 });
+    this.string = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.LineBasicMaterial());
+    this.string.frustumCulled = false;
+    this.bowArm.add(this.bow.mesh, this.string, this.nocked.mesh);
+    this.hands.add(this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh, this.hand.mesh);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -75,7 +89,7 @@ export class Renderer {
   /** Points the renderer at a new attempt. */
   show(heist: Heist): void {
     this.level?.dispose();
-    for (const s of [...this.guards.map((g) => g.sprite), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.pebbles]) s.mat.dispose();
+    for (const s of [...this.guards.map((g) => g.sprite), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0);
@@ -83,7 +97,7 @@ export class Renderer {
     this.scene.add(this.level.root);
 
     const light = heist.light;
-    if (light.torches.length > MAX_TORCHES) throw new Error(`The shader holds ${MAX_TORCHES} wall torches`);
+    if (light.sources.length > MAX_TORCHES) throw new Error(`The shader holds ${MAX_TORCHES} lights`);
     this.reach.forEach((r) => r.texture.dispose());
     this.reach = [0, 1].map(() => {
       const data = new Uint8Array(light.cols * light.rows * 4);
@@ -118,7 +132,8 @@ export class Renderer {
       { sprite: add('chest', prize.x, 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
     this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, 0, guard.z, 1.95), hop: 0, state: guard.state }));
-    this.pebbles = [];
+    this.arrows = [];
+    this.scene.add(this.fire.mesh);
     this.flash = 0;
   }
 
@@ -142,16 +157,13 @@ export class Renderer {
     }
     for (const s of this.still) { s.sprite.mesh.visible = s.shown(); face(s.sprite); }
     for (const g of this.guards) this.poseGuard(g, alpha, dt, yaw);
-    while (this.pebbles.length < h.pebbles.length) {
-      const s = this.sprite('pebble');
-      s.mesh.scale.setScalar(0.12);
-      this.scene.add(s.mesh);
-      this.pebbles.push(s);
-    }
-    h.pebbles.forEach((q, i) => {
-      this.pebbles[i].mesh.position.set(lerp(q.px, q.x, alpha), lerp(q.py, q.y, alpha) - 0.05, lerp(q.pz, q.z, alpha));
-      face(this.pebbles[i]);
-    });
+    this.drawArrows(alpha, yaw);
+    const { fire } = h.light;
+    this.fire.mesh.visible = fire.lit;
+    this.fire.mesh.position.set(fire.x, 0, fire.z);
+    this.fire.mesh.scale.setScalar(0.8);
+    this.fire.mat.uniforms.map.value = this.art.get(`fx_flame_${Math.floor(now * 8) % 2}`);
+    face(this.fire);
 
     this.torchUp = approach(this.torchUp, p.torch ? 1 : 0, dt * 5);
     const half = this.handCamera.right, sway = Math.sin(p.walked * 2.4) * 0.012, dip = Math.abs(Math.cos(p.walked * 2.4)) * 0.012;
@@ -167,6 +179,8 @@ export class Renderer {
     this.heldFlame.mesh.position.set(tx - 0.02, ty + 0.34, 0.1);
     this.heldFlame.mat.uniforms.map.value = frame(0);
 
+    this.poseBow(sway, dip);
+
     this.gl.setRenderTarget(this.target);
     this.gl.clear();
     this.gl.render(this.scene, cam);
@@ -179,11 +193,64 @@ export class Renderer {
     this.post.render(this.gl, this.target);
   }
 
+  private drawArrows(alpha: number, yaw: number): void {
+    const { arrows } = this.heist;
+    while (this.arrows.length < arrows.length) {
+      const s = this.sprite('proj_arrow_fire');
+      this.scene.add(s.mesh);
+      this.arrows.push(s);
+    }
+    this.arrows.forEach(({ mesh, mat }, i) => {
+      const a = arrows[i];
+      mesh.visible = !!a;
+      if (!a) return;
+      mat.uniforms.map.value = this.art.get(ARROW_ART[a.kind]);
+      // Turned to point the way it flies on screen, and shorter the straighter it flies from you.
+      const across = a.vx * Math.cos(yaw) - a.vz * Math.sin(yaw), side = Math.hypot(across, a.vy), speed = Math.hypot(a.vx, a.vy, a.vz);
+      const size = a.rest ? 0.5 : 0.6 * Math.max(0.4, speed ? side / speed : 1);
+      // The art points up and to the right; lying down, it points right.
+      const turn = (a.rest ? 0 : Math.atan2(a.vy, across)) - Math.PI / 4;
+      const x = lerp(a.px, a.x, alpha), y = lerp(a.py, a.y, alpha), z = lerp(a.pz, a.z, alpha);
+      const up = size / 2, out = -Math.sin(turn) * up;
+      mesh.scale.setScalar(size);
+      mesh.rotation.set(0, yaw, turn);
+      mesh.position.set(x - out * Math.cos(yaw), y - Math.cos(turn) * up + (a.rest ? 0.06 : 0), z + out * Math.sin(yaw));
+    });
+  }
+
+  /** The bow comes up as you draw, and the string and arrow come back. */
+  private poseBow(sway: number, dip: number): void {
+    const p = this.heist.player, d = p.drawn, lit = this.heist.gem(), size = 0.6;
+    const up = d > 0;
+    this.bowArm.visible = up;
+    this.hand.mesh.visible = !up;
+    if (!up) return;
+    // Held low on the right, pointing at the middle of the view.
+    const x = 0.3 - sway, y = 0.2 - dip - (1 - Math.min(1, d * 4)) * 0.2, shake = d >= 1 ? Math.sin(performance.now() / 45) * 0.0015 : 0;
+    this.bowArm.position.set(x + shake, y, 0);
+    this.bowArm.rotation.z = Math.atan2(0.5 - y, -x);
+    this.bow.mat.uniforms.uFixed.value = lit;
+    this.bow.mesh.scale.setScalar(size);
+    this.bow.mesh.position.set(0, -size / 2, 0);
+    const px = size / 48, tip = -12 * px, back = tip - d * 0.12;
+    const pos = this.string.geometry.getAttribute('position') as THREE.BufferAttribute;
+    pos.setXYZ(0, tip, size / 2 - 3 * px, 0.05); pos.setXYZ(1, back, 0, 0.05); pos.setXYZ(2, tip, 3 * px - size / 2, 0.05);
+    pos.needsUpdate = true;
+    (this.string.material as THREE.LineBasicMaterial).color.setRGB(0.6 * lit + 0.06, 0.56 * lit + 0.06, 0.45 * lit + 0.06);
+    const s = 0.32, turn = -Math.PI / 4;
+    this.nocked.mat.uniforms.map.value = this.art.get(ARROW_ART[p.arrow]);
+    this.nocked.mat.uniforms.uFixed.value = p.arrow === 'fire' ? 1 : lit;
+    this.nocked.mesh.scale.setScalar(s);
+    this.nocked.mesh.rotation.z = turn;
+    // Its tail is on the string.
+    this.nocked.mesh.position.set(back + s * 0.55 + Math.sin(turn) * s / 2, -Math.cos(turn) * s / 2, 0.1);
+  }
+
   private uploadLight(x: number, z: number): void {
-    const { light, player } = this.heist;
-    light.torches.forEach((t, i) => this.shared.uTorch.value[i].set(t.x, CONFIG.light.torchHeight, t.z, t.lit ? CONFIG.light.torchPower : 0));
-    for (let i = light.torches.length; i < MAX_TORCHES; i++) this.shared.uTorch.value[i].set(0, 0, 0, 0);
-    this.shared.uHand.value.set(x, z, CONFIG.light.handRadius, player.torch ? CONFIG.light.handPower : 0);
+    const { light } = this.heist, hand = this.heist.handLight();
+    light.sources.forEach((t, i) => this.shared.uTorch.value[i].set(t.x, CONFIG.light.torchHeight, t.z, t.lit ? CONFIG.light.torchPower : 0));
+    for (let i = light.sources.length; i < MAX_TORCHES; i++) this.shared.uTorch.value[i].set(0, 0, 0, 0);
+    this.shared.uHand.value.set(x, z, hand.radius, hand.power);
     if (this.lightVersion === light.version) return;
     this.lightVersion = light.version;
     light.layers.forEach((layer, i) => {
@@ -221,7 +288,10 @@ export class Renderer {
     mesh.scale.set(view === 'side_' && right < 0 ? -size : size, guard.state === 'suspicious' ? size * 1.04 : size, 1);
     const stride = Math.sin(guard.walked * (chase ? 3.4 : 4.6));
     mesh.position.y = Math.abs(stride) * (chase ? 0.1 : 0.04) + Math.sin(g.hop * Math.PI) * 0.14;
-    mesh.rotation.z = stride * (chase ? 0.09 : 0.035) - (view === 'side_' && chase ? Math.sign(right) * 0.14 : 0);
+    // The blow: drawn back, then brought down. Your cue to step away.
+    const blow = guard.swing > 0 ? 1 - guard.swing / CONFIG.guard.swingTime : 0;
+    if (blow > 0) mesh.scale.multiplyScalar(1 + blow * 0.12);
+    mesh.rotation.z = (blow > 0 ? (blow < 0.6 ? 0.3 : -0.35) : 0) + stride * (chase ? 0.09 : 0.035) - (view === 'side_' && chase ? Math.sign(right) * 0.14 : 0);
   }
 
   /** For the check that the screen never lies: the light value drawn at a spot, 0 … 1, or null if off screen. */

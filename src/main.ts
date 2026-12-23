@@ -4,6 +4,7 @@ import { voice } from './audio/play';
 import { CAUGHT, Hud, PAUSED, TITLE, card, result } from './hud';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
+import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import { Heist } from './sim/heist';
 import { clamp, wrap } from './sim/math';
@@ -15,7 +16,8 @@ async function main(): Promise<void> {
   const hud = new Hud();
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
-  const tapped = { use: false, torch: false, toss: false };
+  const tapped = { use: false, torch: false, ease: false };
+  let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, begun = false, left = 0, endedAt = 0;
 
   /** A fresh attempt, with no loading and no questions. */
@@ -25,7 +27,8 @@ async function main(): Promise<void> {
     pitch = 0;
     crouch = false;
     left = 0;
-    tapped.use = tapped.torch = tapped.toss = false;
+    tapped.use = tapped.torch = tapped.ease = draw = false;
+    arrow = null;
     view.show(heist);
     hud.hush();
     if (playing) card('');
@@ -40,6 +43,9 @@ async function main(): Promise<void> {
   };
   const pause = () => {
     held.clear();
+    // Pausing must never shoot.
+    draw = false;
+    tapped.ease = true;
     if (!playing) return;
     playing = false;
     if (heist.phase === 'playing') card(PAUSED);
@@ -50,7 +56,14 @@ async function main(): Promise<void> {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
       if (heist.phase !== 'playing') restart();
-    } else if (e.button === 0) tapped.toss = true;
+    } else if (e.button === 0) draw = true;
+    else if (e.button === 2) tapped.ease = true;
+  });
+  document.addEventListener('mouseup', (e) => { if (e.button === 0) draw = false; });
+  document.addEventListener('wheel', (e) => {
+    if (!playing || !e.deltaY) return;
+    const i = ARROWS.indexOf(arrow ?? heist.player.arrow);
+    arrow = ARROWS[(i + Math.sign(e.deltaY) + ARROWS.length) % ARROWS.length];
   });
   document.addEventListener('pointerlockchange', () => (document.pointerLockElement === canvas ? begin() : pause()));
   window.addEventListener('blur', pause);
@@ -69,6 +82,7 @@ async function main(): Promise<void> {
     held.add(e.code);
     if (e.code === 'KeyF') tapped.use = true;
     if (e.code === 'KeyT') tapped.torch = true;
+    if (/^Digit[1-4]$/.test(e.code)) arrow = ARROWS[+e.code[5] - 1];
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
     if (e.code === 'KeyM') audio.toggleMute();
@@ -82,9 +96,10 @@ async function main(): Promise<void> {
       ahead: axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']),
       lean: axis(['KeyQ'], ['KeyE']),
       run: held.has('ShiftLeft') || held.has('ShiftRight'),
-      yaw, pitch, crouch, ...tapped,
+      yaw, pitch, crouch, draw, arrow, ...tapped,
     });
-    tapped.use = tapped.torch = tapped.toss = false;
+    tapped.use = tapped.torch = tapped.ease = false;
+    arrow = null;
     voice(heist, hud);
     if (heist.phase === 'playing') return;
     endedAt = performance.now();

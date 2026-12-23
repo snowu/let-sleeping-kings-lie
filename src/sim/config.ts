@@ -12,7 +12,6 @@ export const CONFIG = {
     eyeCrouch: 0.9,
     lean: 0.45,
     leanTime: 0.16,
-    pebbles: 3,
     reach: 1.7,
   },
 
@@ -23,7 +22,6 @@ export const CONFIG = {
     mossFactor: 0.5,
     wallFactor: 0.5,
     door: 5,
-    pebble: 8,
     blow: 20,
     /** The crown chinks when you do not creep, and moss does not help. */
     clinkWalk: 7,
@@ -36,6 +34,28 @@ export const CONFIG = {
 
   /** Seconds the pedestal takes to grind up once the crown is off it. Then a guard comes. */
   pedestalTime: 4,
+
+  bow: {
+    quiver: { water: 3, moss: 2, noise: 2, fire: 1 },
+    /** Seconds to full draw. Let go before `least` and nothing flies. */
+    drawTime: 0.6,
+    least: 0.15,
+    slow: 11,
+    fast: 27,
+    gravity: 9.8,
+    /** How near a landing must be to put a flame out or light one. */
+    splash: 0.95,
+    mossRadius: 1.6,
+    /** Noise radius: letting go, and landing by kind. */
+    twang: 2,
+    lands: { water: 3, moss: 1, noise: 9, fire: 10 },
+    rattleTime: 3,
+    rattleEvery: 0.75,
+    fireTime: 14,
+    /** A nocked fire arrow is a small torch. */
+    nockRadius: 5,
+    nockPower: 0.8,
+  },
 
   light: {
     /** Size of a cell in the baked light grid. */
@@ -53,7 +73,18 @@ export const CONFIG = {
     /** On their rounds once they know the crown is gone. */
     raisedSpeed: 1.6,
     searchSpeed: 2.0,
-    chaseSpeed: 4.2,
+    chaseSpeed: 3.9,
+    /** They stand and shout before they run, and take a moment to get going. */
+    shoutTime: 0.9,
+    chaseAccel: 5,
+    /** A shut door costs a running guard this long before it even starts to open. */
+    fumble: 0.5,
+    /** The blow that catches you: step out of reach before it lands and it misses. */
+    swingReach: 1.05,
+    swingTime: 0.35,
+    recoverTime: 0.7,
+    /** How far they can grope into the tunnel. */
+    tunnelReach: 1.9,
     sightLit: 14,
     /** How far a guard can make you out in total darkness. */
     sightDark: 5.5,
@@ -71,8 +102,7 @@ export const CONFIG = {
     decayDelay: 1,
     pause: 2,
     searchTime: 15,
-    loseTime: 4,
-    catchReach: 0.85,
+    loseTime: 2.5,
     takedownReach: 1.2,
     takedownArc: 120,
   },

@@ -148,9 +148,9 @@ describe('sound', () => {
     expect(loudest([7, 1], true)).toBe(1);
   });
 
-  test('a pebble draws a guard to where it fell, not to you', () => {
+  test('a rattle draws a guard to where it is, not to you', () => {
     const { h, g } = scene([10, 5], [14, 5], [7, 5]);
-    h.makeNoise(centre({ x: 12, y: 5 }), CONFIG.noise.pebble, 'pebble');
+    h.makeNoise(centre({ x: 12, y: 5 }), CONFIG.bow.lands.noise, 'rattle');
     h.step(idle());
     expect(g.state).toBe('search');
     expect(g.lastKnown!.x).toBeCloseTo(25);
@@ -298,7 +298,7 @@ describe('the way out', () => {
 
   test('nobody opens the vault while the crown sits quietly in it', () => {
     const h = new Heist(vault01());
-    h.makeNoise(centre({ x: 18, y: 5 }), 8, 'pebble');
+    h.makeNoise(centre({ x: 18, y: 5 }), 8, 'rattle');
     for (let i = 0; i < 60 * 60; i++) { h.step(idle()); expect(h.map.doorAt(19, 4)!.locked).toBe(true); }
   });
 
