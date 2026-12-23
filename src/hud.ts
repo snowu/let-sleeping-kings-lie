@@ -113,7 +113,7 @@ export function card(html: string, kind = ''): void {
 
 /** One button for each handcrafted heist. */
 function heists(): string {
-  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}<button data-level="sample"><strong>Chapel art sample</strong>The estate, starting at the chapel, in a new style. Press B to switch between new and old.</button></div>`;
+  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}<button data-level="mist"><strong>Art A: shadow and mist</strong>The estate, starting by the chapel. Press B to switch style.</button><button data-level="paint"><strong>Art B: painterly</strong>The same place, painted. Press B to switch style.</button></div>`;
 }
 
 export const TITLE = `<div>

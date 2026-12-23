@@ -4,6 +4,7 @@ import { voice } from './audio/play';
 import { CAUGHT, Hud, PAUSED, TITLE, card, result } from './hud';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
+import type { Style } from './render/style';
 import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import { Heist } from './sim/heist';
@@ -21,8 +22,8 @@ async function main(): Promise<void> {
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
   let level = LEVELS[0];
-  /** The chapel art sample: the estate, from the chapel, in the look it might take. */
-  let sample = false, painted = true;
+  /** An art direction on trial, and where to start looking at it. */
+  let style: Style = 'old', sample = false;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
@@ -39,14 +40,14 @@ async function main(): Promise<void> {
     left = 0;
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = draw = false;
     arrow = null;
-    view.show(heist, sample && painted);
+    view.show(heist, style);
     hud.hush();
     if (playing) card('');
   };
 
   const choose = (id: string) => {
-    sample = id === 'sample';
-    painted = true;
+    sample = id === 'mist' || id === 'paint';
+    style = sample ? (id as Style) : 'old';
     level = LEVELS.find((l) => l.id === (sample ? 'estate' : id))!;
     restart();
   };
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
     if (e.code === 'KeyR') restart();
-    if (e.code === 'KeyB' && sample) view.show(heist, painted = !painted);
+    if (e.code === 'KeyB' && sample) view.show(heist, style = style === 'mist' ? 'paint' : style === 'paint' ? 'old' : 'mist');
     if (e.code === 'KeyM') audio.toggleMute();
   });
   window.addEventListener('keyup', (e) => {
@@ -133,7 +134,9 @@ async function main(): Promise<void> {
     card(heist.phase === 'won' ? result(heist) : CAUGHT, heist.phase === 'won' ? 'light' : 'light bad');
   };
 
-  restart();
+  // The preview page opens the game straight into one of the styles.
+  const asked = location.hash.slice(1);
+  if (asked === 'mist' || asked === 'paint') choose(asked); else restart();
   card(TITLE);
   if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 

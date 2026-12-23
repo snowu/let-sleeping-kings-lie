@@ -286,8 +286,10 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 **Art direction** (asked for by the owner: look less like Looting Simulator)
 
-- The owner chose the illuminated page, then pointed out that recolouring alone is only a filter. So the shapes change first: buildings, guards, then surfaces. Colour comes last.
-- **The sample, to be judged before anything else is restyled:** the chapel, inside and out, and its lantern guard. Start it from the title screen. `B` switches between new and old where you stand.
+- The illuminated page and its chapel sample were tried and dropped: the owner wants a properly different style, not new shapes drawn the old way.
+- **On trial, side by side:** A, shadow and mist (near-black shapes against glowing fog, red kept for guards' eyes), and B, painterly (brushwork, warm light against blue shadow). Both draw at full resolution, with solid models in place of flat sprites. Start either from the title screen; `B` switches where you stand.
+- Both read the guards' own light grid, fog included, so what looks dark is still dark. `src/render/style.ts` holds the drawing, `src/render/models.ts` the models, `src/render/dress.ts` the trim on buildings.
+- **They must sit still.** Flicker is measured; neither may be much worse than the old look.
 - The layout, the light and the guard's behaviour are the same. One thing is new to bump into: the spire, on a corner of the roof. It throws no moon shadow yet.
 - Guards become tall, robed and crowned: cream and lit eyes in front, all dark red cape behind, so you can tell which way they face from any side.
 - Window panes are drawn at a set, dim brightness. They light nothing, and guards ignore them.

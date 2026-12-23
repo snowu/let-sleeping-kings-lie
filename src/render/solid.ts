@@ -3,10 +3,11 @@ import * as THREE from 'three';
 export type P3 = [number, number, number];
 /** Flat colours for things that are modelled, not papered: stone trim, robes, gold. */
 const COLOURS = {
-  stone: [206, 194, 172], pale: [232, 220, 190], gold: [232, 180, 70], red: [170, 48, 40], wine: [112, 28, 40], navy: [36, 48, 104],
-  ink: [40, 30, 40], steel: [176, 186, 196], wood: [96, 58, 42], skin: [226, 208, 176], cream: [236, 226, 202], lead: [92, 98, 116], dark: [22, 18, 30],
+  stone: [150, 142, 138], pale: [184, 170, 150], gold: [206, 156, 66], red: [150, 44, 40], wine: [92, 28, 40], navy: [40, 52, 88],
+  ink: [30, 27, 38], steel: [150, 162, 176], wood: [84, 54, 42], bark: [58, 48, 50], lead: [84, 90, 108], slate: [62, 66, 88],
+  leaf: [58, 92, 54], leaf2: [84, 112, 56], leaf3: [40, 70, 56], glow: [255, 214, 140, 250],
   /** Alpha 250: it glows, as eyes do. */
-  eye: [255, 150, 50, 250],
+  eye: [255, 60, 30, 250],
 } satisfies Record<string, number[]>;
 export type Colour = keyof typeof COLOURS;
 const NAMES = Object.keys(COLOURS) as Colour[];
@@ -65,7 +66,13 @@ export class Solid {
     for (let j = 1; j < rings.length; j++) {
       const [r0, y0] = rings[j - 1], [r1, y1, paint = 'stone'] = rings[j];
       const mid: P3 = [x, y1 === y0 ? y0 + (r1 < r0 ? -1 : 1) : (y0 + y1) / 2, z];
+      const first = this.pos.length;
       for (let i = 0; i < sides; i++) this.face(r1 < 1e-4 ? [at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i)] : r0 < 1e-4 ? [at(r1, y1, i), at(r1, y1, i + 1), at(r0, y0, i)] : [at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i + 1), at(r1, y1, i)], mid, paint);
+      // Many sides are meant to read as round.
+      if (sides >= 12 && Math.abs(y1 - y0) > 0.03) for (let i = first; i < this.pos.length; i += 3) {
+        const nx = this.pos[i] - x, nz = (this.pos[i + 2] - z) / depth, l = Math.hypot(nx, nz) || 1, ny = (r0 - r1) / (y1 - y0), m = Math.hypot(1, ny);
+        this.nrm[i] = nx / l / m; this.nrm[i + 1] = ny / m; this.nrm[i + 2] = nz / l / m;
+      }
     }
   }
 
@@ -78,6 +85,44 @@ export class Solid {
       return [[-w, -h], [w, -h], [w, h], [-w, h]].map(([a, b]) => [p[0] + across[0] * a + up[0] * b, p[1] + across[1] * a + up[1] * b, p[2] + across[2] * a + up[2] * b]);
     });
     for (let i = 1; i < cuts.length; i++) this.hexa([...cuts[i - 1], ...cuts[i]], paint);
+  }
+
+  /** A face with its own normals, for curved things. */
+  private smooth(p: P3[], n: P3[], paint: Colour): void {
+    const u = (NAMES.indexOf(paint) + 0.5) / NAMES.length;
+    for (const k of [0, 1, 2, 0, 2, 3]) { this.pos.push(...p[k]); this.nrm.push(...n[k]); this.uv.push(u, 0.5); this.lit.push(this.tall); }
+  }
+
+  /** A surface given point by point, `u` and `v` from 0 to 1. Draw it from both sides. */
+  sheet(at: (u: number, v: number) => P3, nu: number, nv: number, paint: Colour | ((u: number, v: number) => Colour)): void {
+    const e = 0.01, normal = (u: number, v: number): P3 => {
+      const a = sub(at(u + e, v), at(u - e, v)), b = sub(at(u, Math.min(1, v + e)), at(u, Math.max(0, v - e)));
+      const n: P3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...n) || 1;
+      return [n[0] / l, n[1] / l, n[2] / l];
+    };
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]): [number, number] => [a / nu, b / nv]);
+      this.smooth(c.map(([a, b]) => at(a, b)), c.map(([a, b]) => normal(a, b)), typeof paint === 'string' ? paint : paint((i + 0.5) / nu, (j + 0.5) / nv));
+    }
+  }
+
+  /** A round limb along a line of points, each with its own thickness. */
+  tube(line: P3[], radii: number[], paint: Colour, sides = 10, flat = 1): void {
+    const rings = line.map((p, i) => {
+      const d = sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]), l = Math.hypot(...d) || 1, t: P3 = [d[0] / l, d[1] / l, d[2] / l];
+      const ref: P3 = Math.abs(t[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0];
+      let a: P3 = [ref[1] * t[2] - ref[2] * t[1], ref[2] * t[0] - ref[0] * t[2], ref[0] * t[1] - ref[1] * t[0]];
+      const al = Math.hypot(...a) || 1; a = [a[0] / al, a[1] / al, a[2] / al];
+      const b: P3 = [t[1] * a[2] - t[2] * a[1], t[2] * a[0] - t[0] * a[2], t[0] * a[1] - t[1] * a[0]];
+      return Array.from({ length: sides + 1 }, (_, k) => {
+        const w = (k / sides) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w) * flat, n: P3 = [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s];
+        return { p: [p[0] + n[0] * radii[i], p[1] + n[1] * radii[i], p[2] + n[2] * radii[i]] as P3, n };
+      });
+    });
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < sides; k++) {
+      const q = [rings[i - 1][k], rings[i - 1][k + 1], rings[i][k + 1], rings[i][k]];
+      this.smooth(q.map((r) => r.p), q.map((r) => r.n), paint);
+    }
   }
 
   build(): THREE.BufferGeometry {

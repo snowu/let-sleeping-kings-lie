@@ -11,9 +11,11 @@ const FILES = {
     'tree', 'bush', 'moon', 'lantern'],
   enemies: ['skeleton_0', 'skeleton_atk', 'skeleton_back_0', 'skeleton_back_atk', 'skeleton_side_0', 'skeleton_side_atk'],
   viewmodels: ['vm_hand', 'vm_torch', 'vm_bow'],
-  chapel: ['plaster', 'sealed', 'stone', 'floor', 'ceiling', 'lead', 'drape', 'column', 'glass', 'rose', 'door', 'mural'],
   icons: ['ic_key', 'ic_boots', 'ic_idol', 'ic_chalice', 'ic_ring', 'ic_amulet', 'ic_candelabra', 'ic_tome', 'ic_gold', 'ic_gem'],
 };
+
+/** The painted surfaces of the art direction try-outs. */
+const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'panel', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush'];
 
 /** Every sprite, loaded straight from public/art with hard pixels. */
 export class Art {
@@ -25,15 +27,21 @@ export class Art {
       const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${dir}/${name}.png`);
       // Hard pixels up close. Far off, smaller copies: without them distant bricks
       // flicker as you move. Sprites with glowing texels must not be blended.
-      const far = dir === 'textures' || dir === 'chapel' || name === 'tree' || name === 'bush';
+      const far = dir === 'textures' || name === 'tree' || name === 'bush';
       t.magFilter = THREE.NearestFilter;
       t.minFilter = far ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter;
       t.generateMipmaps = far;
       t.anisotropy = far ? 4 : 1;
       t.colorSpace = THREE.NoColorSpace;
-      if (dir === 'chapel') t.wrapS = t.wrapT = THREE.RepeatWrapping;
       art.textures.set(name, t);
     })));
+    await Promise.all(STYLE.map(async (name) => {
+      const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/style/${name}.webp`);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      t.colorSpace = THREE.NoColorSpace;
+      art.textures.set(`style/${name}`, t);
+    }));
     art.textures.set('palette', paletteTexture());
     return art;
   }

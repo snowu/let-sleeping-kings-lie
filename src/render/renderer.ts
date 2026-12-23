@@ -3,12 +3,13 @@ import { CONFIG } from '../sim/config';
 import type { ArrowKind } from '../sim/arrows';
 import type { Guard } from '../sim/guard';
 import type { Heist } from '../sim/heist';
-import { centre } from '../sim/map';
+import { centre, floorAt } from '../sim/map';
 import { Rng, approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from '../sim/math';
 import type { Art } from './art';
 import { SPIRE } from './chapel';
-import { LevelMesh } from './level-mesh';
-import { Royal } from './royal';
+import { LevelMesh, Paint } from './level-mesh';
+import { Warden, bush, model, skyline, tree } from './models';
+import { Finish, Style, Stylist } from './style';
 import { PS1Material, PostPass, createLowResTarget, createShared, ps1Material } from './ps1';
 
 /** About how many lines of picture. Low enough to look old, high enough to read a guard across the hall. */
@@ -54,15 +55,20 @@ export class Renderer {
   private readonly rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial());
   private torchUp = 0;
   private flash = 0;
-  private royals: Royal[] = [];
-  /** Draws the chapel, its guard and the colours as they might become. */
-  private sample = false;
+  private style: Style = 'old';
+  private readonly stylist: Stylist;
+  private finish: Finish | null = null;
+  private wardens: Warden[] = [];
+  private brush: { mesh: THREE.Mesh; x: number; y: number }[] = [];
+  /** How much sky is over you: it eases as you go in and out. */
+  private open = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly art: Art) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(1);
     this.gl.autoClear = false;
     this.camera.rotation.order = 'YXZ';
+    this.stylist = new Stylist(this.shared, (name) => art.get(name));
     this.hand = this.sprite('vm_hand', { fixed: 0 });
     this.heldTorch = this.sprite('vm_torch', { fixed: 1 });
     this.heldFlame = this.sprite('flame_0', { fixed: 1 });
@@ -79,6 +85,19 @@ export class Renderer {
   }
 
   private resize(): void {
+    this.finish?.dispose();
+    this.finish = null;
+    if (this.style !== 'old') {
+      // Full resolution, up to what a laptop can keep up with.
+      const dpr = window.devicePixelRatio || 1, k = Math.min(dpr, 1080 / window.innerHeight), w = Math.ceil(window.innerWidth * k), h = Math.ceil(window.innerHeight * k);
+      this.gl.setSize(w, h, false);
+      this.canvas.style.width = this.canvas.style.height = '100%';
+      this.canvas.style.imageRendering = 'auto';
+      this.finish = new Finish(this.shared, this.stylist, w, h);
+      this.frame(w / h);
+      return;
+    }
+    this.canvas.style.imageRendering = '';
     // Every pixel of the picture covers the same whole number of the screen's own.
     // Uneven ones crawl across the view as you turn.
     const dpr = window.devicePixelRatio || 1, each = Math.max(1, Math.round((window.innerHeight * dpr) / LINES));
@@ -86,38 +105,69 @@ export class Renderer {
     this.gl.setSize(w * each, h * each, false);
     this.canvas.style.width = `${(w * each) / dpr}px`;
     this.canvas.style.height = `${(h * each) / dpr}px`;
-    this.target.depthTexture?.dispose();
     this.target.dispose();
     this.target = createLowResTarget(w * FINE, h * FINE);
-    this.camera.aspect = w / h;
+    this.frame(w / h);
+  }
+
+  private frame(aspect: number): void {
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
-    this.handCamera.left = -w / h / 2;
-    this.handCamera.right = w / h / 2;
+    this.handCamera.left = -aspect / 2;
+    this.handCamera.right = aspect / 2;
     this.handCamera.updateProjectionMatrix();
   }
 
   private sprite(tex: string, opts: { fixed?: number } = {}): Sprite {
+    if (this.style !== 'old') {
+      const flame = tex.includes('flame'), shape = flame ? null : model(tex) ?? (tex === 'bush' ? bush(0) : null);
+      const mat = (flame ? this.stylist.flame(this.flames.length * 1.7) : this.stylist.model(opts.fixed)) as unknown as PS1Material;
+      const mesh = new THREE.Mesh(shape ?? this.quad, mat);
+      mesh.userData.solid = !!shape;
+      return { mesh, mat };
+    }
     const mat = ps1Material(this.shared, this.art.get(tex), { sprite: true, side: THREE.DoubleSide, ...opts });
     return { mesh: new THREE.Mesh(this.quad, mat), mat };
   }
 
+  /** Shows another of a sprite's pictures, or the model that stands for it. */
+  private setArt(s: Sprite, tex: string): void {
+    if (this.style === 'old') s.mat.uniforms.map.value = this.art.get(tex);
+    else if (!tex.includes('flame')) s.mesh.geometry = model(tex) ?? this.quad;
+  }
+
+  /** What you hold is drawn in the same style as the world. */
+  private restyleHands(): void {
+    const held: [Sprite, string, number][] = [[this.hand, 'vm_hand', 0], [this.heldTorch, 'vm_torch', 0.8], [this.heldFlame, 'flame_0', 1], [this.fire, 'fx_flame_0', 1], [this.bow, 'vm_bow', 0], [this.nocked, 'proj_arrow_fire', 0], ...this.cover.map((c): [Sprite, string, number] => [c, 'bush', 0])];
+    for (const [s, tex, fixed] of held) {
+      const now = this.sprite(tex, { fixed: this.style === 'old' && tex === 'vm_torch' ? 1 : fixed });
+      s.mat.dispose();
+      s.mesh.material = s.mat = now.mat;
+      s.mesh.geometry = now.mesh.geometry;
+    }
+  }
+
   /** Points the renderer at a new attempt. */
-  show(heist: Heist, sample = false): void {
-    this.sample = sample && heist.level.id === 'estate';
-    this.shared.uLook.value = this.post.material.uniforms.uLook.value = +this.sample;
+  show(heist: Heist, style: Style = 'old'): void {
+    if (style !== this.style) {
+      this.style = style;
+      this.stylist.uMist.value = +(style === 'mist');
+      this.flames = [];
+      this.resize();
+      this.restyleHands();
+    }
+    const styled = style !== 'old', { props } = heist.map, spire = props.indexOf(SPIRE);
     // What you see is what you bump into.
-    const { props } = heist.map, spire = props.indexOf(SPIRE);
-    if (this.sample && spire < 0) props.push(SPIRE); else if (!this.sample && spire >= 0) props.splice(spire, 1);
-    for (const r of this.royals) r.dispose();
+    if (styled && heist.level.id === 'estate') { if (spire < 0) props.push(SPIRE); } else if (spire >= 0) props.splice(spire, 1);
+    this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.style) (o.material as THREE.Material).dispose(); });
     this.level?.dispose();
     for (const s of [...this.guards.flatMap((g) => (g.lantern ? [g.sprite, g.lantern] : [g.sprite])), ...this.flames.map((f) => f.sprite), ...this.still.map((s) => s.sprite), ...this.arrows, ...this.leaves]) s.mat.dispose();
     this.heist = heist;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(!heist.map.sky ? 0 : this.sample ? 0x0b0d2a : 0x070b18);
-    this.level = new LevelMesh(heist, this.shared, this.art, this.sample);
+    this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
+    const paint: Paint = styled ? (tex) => this.stylist.surface(tex) : (tex) => ps1Material(this.shared, this.art.get(tex));
+    this.level = new LevelMesh(heist, paint, styled && heist.level.id === 'estate' ? 'estate' : styled);
     this.scene.add(this.level.root);
-    this.royals = this.sample ? heist.guards.filter((g) => g.name === 'chapel').map((g) => new Royal(g, this.shared, this.art)) : [];
-    for (const r of this.royals) this.scene.add(r.root);
 
     const light = heist.light;
     this.lit?.texture.dispose();
@@ -156,14 +206,29 @@ export class Renderer {
       { sprite: add('chest', prize.x, 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
     for (const f of heist.level.finds) this.still.push({ sprite: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
-    this.guards = heist.guards.map((guard) => ({ guard, sprite: add('skeleton_0', guard.x, guard.y, guard.z, 1.95), lantern: guard.lantern < 0 ? null : add('lantern', guard.x, guard.y, guard.z, 0.5), hop: 0, state: guard.state }));
+    this.guards = heist.guards.map((guard) => ({ guard, sprite: add(styled ? 'ic_key' : 'skeleton_0', guard.x, guard.y, guard.z, 1.95), lantern: guard.lantern < 0 ? null : add('lantern', guard.x, guard.y, guard.z, 0.5), hop: 0, state: guard.state }));
     this.leaves = [];
+    this.brush = [];
+    this.wardens = [];
+    if (styled) {
+      const mat = this.stylist.model(), keep = (m: THREE.Mesh) => { m.userData.style = true; this.scene.add(m); return m; };
+      this.wardens = heist.guards.map((g) => new Warden(g, mat));
+      for (const w of this.wardens) this.scene.add(w.root);
+      for (let y = 0; y < heist.map.height; y++) for (let x = 0; x < heist.map.width; x++) if (heist.map.isBush(x, y)) {
+        const c = centre({ x, y }), m = keep(new THREE.Mesh(bush((x + y) % 3), mat));
+        m.position.set(c.x, 0, c.z);
+        m.rotation.y = ((x * 7 + y * 3) % 4) * (Math.PI / 2);
+        this.brush.push({ mesh: m, x, y });
+      }
+      heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(tree(i % 3, style === 'paint'), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; });
+    } else {
     for (let y = 0; y < heist.map.height; y++) for (let tx = 0; tx < heist.map.width; tx++) {
       if (!heist.map.isBush(tx, y)) continue;
       const c = centre({ x: tx, y });
       for (const [ox, oz] of [[-0.55, -0.45], [0.5, -0.5], [-0.45, 0.5], [0.55, 0.45]]) this.leaves.push(add('bush', c.x + ox, 0, c.z + oz, 1.25 + ((tx * 7 + y * 3) % 5) * 0.05));
     }
     for (const t of heist.map.trees) this.leaves.push(add('tree', t.x, 0, t.z, 5.2));
+    }
     this.arrows = [];
     this.scene.add(this.fire.mesh, this.rope);
     this.rope.frustumCulled = false;
@@ -181,23 +246,25 @@ export class Renderer {
 
     this.uploadLight(x, z);
     this.level.update(dt);
-    const face = (s: Sprite) => { s.mesh.rotation.y = yaw; };
+    const face = (s: Sprite) => { if (!s.mesh.userData.solid) s.mesh.rotation.y = yaw; };
+    const styled = this.style !== 'old';
+    this.stylist.uTime.value = now;
     const frame = (offset: number) => this.art.get(`flame_${Math.floor(now * 9 + offset) % 3}`);
     for (const f of this.flames) {
       f.sprite.mesh.visible = h.light.torches[f.torch].lit;
-      f.sprite.mat.uniforms.map.value = h.light.torches[f.torch].hearth ? this.art.get(`fx_flame_${Math.floor(now * 7 + f.torch) % 2}`) : frame(f.torch * 1.7);
+      if (!styled) f.sprite.mat.uniforms.map.value = h.light.torches[f.torch].hearth ? this.art.get(`fx_flame_${Math.floor(now * 7 + f.torch) % 2}`) : frame(f.torch * 1.7);
       face(f.sprite);
     }
     for (const s of this.still) { s.sprite.mesh.visible = s.shown(); face(s.sprite); }
-    for (const r of this.royals) r.pose(alpha, dt);
+    for (const w of this.wardens) w.pose(alpha, dt, now);
+    for (const b of this.brush) b.mesh.visible = !h.inLeaves() || Math.floor(x / 2) !== b.x || Math.floor(z / 2) !== b.y;
     for (const g of this.guards) {
-      this.poseGuard(g, alpha, dt, yaw);
-      if (this.royals.some((r) => r.guard === g.guard)) g.sprite.mesh.visible = false;
+      if (styled) g.sprite.mesh.visible = false; else this.poseGuard(g, alpha, dt, yaw);
       if (!g.lantern) continue;
       const { guard, lantern: { mesh } } = g, at = guard.pyaw + wrap(guard.yaw - guard.pyaw) * alpha;
       mesh.visible = h.light.lanterns[guard.lantern].lit;
       // Held out in the left hand, a little ahead.
-      mesh.position.set(lerp(guard.px, guard.x, alpha) - Math.cos(at) * 0.42 + forwardX(at) * 0.25, guard.y + 0.75, lerp(guard.pz, guard.z, alpha) + Math.sin(at) * 0.42 + forwardZ(at) * 0.25);
+      mesh.position.set(lerp(guard.px, guard.x, alpha) - Math.cos(at) * 0.42 + forwardX(at) * (styled ? 0.32 : 0.25), guard.y + 0.75, lerp(guard.pz, guard.z, alpha) + Math.sin(at) * 0.42 + forwardZ(at) * 0.25);
       face(g.lantern);
     }
     this.drawArrows(alpha, yaw);
@@ -209,7 +276,7 @@ export class Renderer {
     for (const l of this.leaves) { face(l); l.mesh.visible = Math.hypot(l.mesh.position.x - x, l.mesh.position.z - z) > 0.9; }
     this.fire.mesh.position.set(fire.x, fire.y, fire.z);
     this.fire.mesh.scale.setScalar(0.8);
-    this.fire.mat.uniforms.map.value = this.art.get(`fx_flame_${Math.floor(now * 8) % 2}`);
+    this.setArt(this.fire, `fx_flame_${Math.floor(now * 8) % 2}`);
     face(this.fire);
 
     this.torchUp = approach(this.torchUp, p.torch ? 1 : 0, dt * 5);
@@ -224,7 +291,7 @@ export class Renderer {
     this.heldTorch.mesh.position.set(tx, ty, 0);
     this.heldFlame.mesh.scale.setScalar(0.3);
     this.heldFlame.mesh.position.set(tx - 0.02, ty + 0.34, 0.1);
-    this.heldFlame.mat.uniforms.map.value = frame(0);
+    if (!styled) this.heldFlame.mat.uniforms.map.value = frame(0);
 
     const half2 = this.handCamera.right, hid = h.inLeaves();
     this.cover.forEach((c, i) => {
@@ -236,6 +303,19 @@ export class Renderer {
 
     this.poseBow(sway, dip);
 
+    this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
+    if (this.finish) {
+      this.gl.setRenderTarget(this.finish.scene);
+      this.gl.clear();
+      this.gl.render(this.scene, cam);
+      if (this.shared.uShowLight.value) return;
+      const t = { x: Math.floor(x / 2), y: Math.floor(z / 2) };
+      this.open = approach(this.open, h.map.outside(t.x, t.y, Math.min(h.map.floors - 1, floorAt(p.y))) ? 1 : 0, dt * 1.5);
+      this.finish.run(this.gl, cam, this.open, this.flash);
+      this.gl.clearDepth();
+      this.gl.render(this.hands, this.handCamera);
+      return;
+    }
     this.gl.setRenderTarget(this.target);
     this.gl.clear();
     this.gl.render(this.scene, cam);
@@ -243,7 +323,6 @@ export class Renderer {
       this.gl.clearDepth();
       this.gl.render(this.hands, this.handCamera);
     }
-    this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
     this.post.material.uniforms.uFlash.value.set(0.45, 0.02, 0.02, this.flash);
     this.post.render(this.gl, this.target, FINE);
   }
@@ -271,7 +350,7 @@ export class Renderer {
       const a = arrows[i];
       mesh.visible = !!a;
       if (!a) return;
-      mat.uniforms.map.value = this.art.get(ARROW_ART[a.kind]);
+      this.setArt({ mesh, mat }, ARROW_ART[a.kind]);
       // Turned to point the way it flies on screen, and shorter the straighter it flies from you.
       const across = a.vx * Math.cos(yaw) - a.vz * Math.sin(yaw), side = Math.hypot(across, a.vy), speed = Math.hypot(a.vx, a.vy, a.vz);
       const size = a.rest ? 0.5 : 0.6 * Math.max(0.4, speed ? side / speed : 1);
@@ -290,7 +369,7 @@ export class Renderer {
     const p = this.heist.player, d = p.drawn, lit = this.heist.gem(), size = 0.6;
     const up = d > 0;
     this.bowArm.visible = up;
-    this.hand.mesh.visible = !up;
+    this.hand.mesh.visible = !up && this.style === 'old';
     if (!up) return;
     // Held low on the right, pointing at the middle of the view.
     const x = 0.3 - sway, y = 0.2 - dip - (1 - Math.min(1, d * 4)) * 0.2, shake = d >= 1 ? Math.sin(performance.now() / 45) * 0.0015 : 0;
@@ -305,7 +384,7 @@ export class Renderer {
     pos.needsUpdate = true;
     (this.string.material as THREE.LineBasicMaterial).color.setRGB(0.6 * lit + 0.06, 0.56 * lit + 0.06, 0.45 * lit + 0.06);
     const s = 0.32, turn = -Math.PI / 4;
-    this.nocked.mat.uniforms.map.value = this.art.get(ARROW_ART[p.arrow]);
+    this.setArt(this.nocked, ARROW_ART[p.arrow]);
     this.nocked.mat.uniforms.uFixed.value = p.arrow === 'fire' ? 1 : lit;
     this.nocked.mesh.scale.setScalar(s);
     this.nocked.mesh.rotation.z = turn;
@@ -333,6 +412,14 @@ export class Renderer {
   /** Stars, and a moon where the moonlight comes from. */
   private night(): THREE.Object3D {
     const root = new THREE.Group(), pos: number[] = [], rng = new Rng(7);
+    if (this.style !== 'old') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(175, 32, 20), this.stylist.sky(new THREE.Vector3(CONFIG.light.moonFrom.x, 1, CONFIG.light.moonFrom.z)));
+      const towers = new THREE.Mesh(skyline(), this.stylist.far());
+      for (const m of [dome, towers]) { m.frustumCulled = false; m.userData.style = true; }
+      dome.renderOrder = -2;
+      root.add(dome, towers);
+      return root;
+    }
     for (let i = 0; i < 500; i++) {
       const a = rng.next() * Math.PI * 2, up = 0.05 + rng.next() * 0.95, r = Math.sqrt(1 - up * up);
       pos.push(Math.cos(a) * r * 150, up * 150, Math.sin(a) * r * 150);
@@ -397,7 +484,8 @@ export class Renderer {
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) return null;
     const px = new Uint8Array(4);
-    this.gl.readRenderTargetPixels(this.target, Math.floor((v.x * 0.5 + 0.5) * this.target.width), Math.floor((v.y * 0.5 + 0.5) * this.target.height), 1, 1, px);
+    const from = this.finish?.scene ?? this.target;
+    this.gl.readRenderTargetPixels(from, Math.floor((v.x * 0.5 + 0.5) * from.width), Math.floor((v.y * 0.5 + 0.5) * from.height), 1, 1, px);
     return px[0] / 255;
   }
 }
