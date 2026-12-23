@@ -4,4 +4,39 @@ A first-person stealth game about robbing the Ashen King while he sleeps. His mo
 
 Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world, art and retro look with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
-**Status:** planning. There is no code yet. Start with [docs/PLAN.md](docs/PLAN.md): the next task is the one-vault prototype.
+**Status:** a playable prototype: one vault, two guards, one crown and three ways in. It asks one question: **is creeping past a guard in the dark tense?**
+
+## Play it
+
+You need [Node.js](https://nodejs.org) 22.12 or newer, a mouse and a keyboard.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Then open the address it prints, usually http://localhost:5173.
+
+| Key | Does |
+|---|---|
+| W A S D | Move |
+| Shift | Run. It is loud |
+| C | Creep, or stand up |
+| Q, E | Lean |
+| F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind |
+| T | Your torch, on or off |
+| Click | Throw a pebble |
+| R | Start again at once |
+| M | Sound on or off |
+| Esc | Pause |
+
+The gem at the bottom shows how lit you are, and the bar beside it how much noise you just made. If a place looks dark to you, it is dark to the guards.
+
+## Work on it
+
+- `npm test` runs the rules without a browser, including a whole unseen heist by each way in.
+- `src/sim/config.ts` holds every number worth tuning.
+- [docs/PLAN.md](docs/PLAN.md) is the plan and what building this taught us. [docs/art-todo.md](docs/art-todo.md) lists the placeholder art.

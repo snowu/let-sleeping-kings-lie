@@ -1,0 +1,30 @@
+:root { color-scheme: dark; --bone: #e4dcc4; --dim: #9d957f; --gold: #deac34; --red: #d24a3a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--bone); user-select: none; }
+canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 0 #000, 0 0 4px #000; }
+#cross { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px; background: #e4dcc480; }
+#prompt { position: absolute; left: 0; right: 0; top: 57%; text-align: center; }
+#prompt b, #card b { display: inline-block; min-width: 1.7em; padding: 0 .4em; margin-right: .35em; text-align: center; border: 1px solid var(--dim); background: #000a; font-weight: normal; }
+#goal { position: absolute; left: 20px; top: 16px; color: var(--dim); }
+#bag { position: absolute; right: 20px; top: 16px; text-align: right; color: var(--dim); }
+#says { position: absolute; left: 8%; right: 8%; top: 20%; height: 0; }
+#says p { position: absolute; margin: 0; transform: translateX(-50%); white-space: nowrap; font-size: 17px; transition: opacity .4s; }
+#says .suspicious { color: #e8d27a; } #says .search { color: #f0a040; } #says .chase { color: #ff6a50; font-size: 21px; }
+#senses { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; }
+#stance { width: 74px; text-align: right; color: var(--dim); }
+#gem { width: 34px; height: 34px; transform: rotate(45deg); border: 2px solid #4a4538; background: #050507; }
+#gem i { display: block; width: 100%; height: 100%; background: radial-gradient(circle, #fff3c0, #f2b13c 65%, #a35a14); }
+#ear { width: 74px; height: 8px; border: 1px solid #4a4538; background: #050507; }
+#ear i { display: block; height: 100%; width: 0; background: #9fc3d8; }
+#card { position: fixed; inset: 0; display: none; place-items: center; background: #000b; text-align: center; padding: 20px; cursor: pointer; }
+#card.on { display: grid; }
+#card.light { background: none; pointer-events: none; }
+#card h1 { margin: 0 0 6px; font-size: 34px; font-weight: normal; letter-spacing: 1px; color: var(--gold); }
+#card.bad h1 { color: var(--red); }
+#card p { margin: 6px auto; max-width: 56ch; }
+#card dl { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 5px 18px; margin: 18px 0; }
+#card dt { text-align: right; } #card dd { margin: 0; text-align: left; }
+#card .go { margin-top: 18px; color: var(--gold); }

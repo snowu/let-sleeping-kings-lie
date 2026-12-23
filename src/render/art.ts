@@ -1,0 +1,33 @@
+import * as THREE from 'three';
+
+const FILES = {
+  textures: ['wall_throne', 'wall_throne_b', 'wall_throne_s', 'wall_throne_arms', 'floor_throne', 'ceil_throne', 'wall_crypt', 'wall_crypt_b',
+    'wall_crypt_cracked', 'floor_crypt', 'ceil_crypt', 'floor_cave_moss', 'door_wood', 'door_locked'],
+  props: ['sconce', 'flame_0', 'flame_1', 'flame_2', 'barrel', 'urn', 'chest', 'bones', 'crown', 'pebble'],
+  enemies: ['skeleton_0', 'skeleton_atk', 'skeleton_back_0', 'skeleton_back_atk', 'skeleton_side_0', 'skeleton_side_atk'],
+  viewmodels: ['vm_hand', 'vm_torch'],
+  icons: ['ic_key'],
+};
+
+/** Every sprite, loaded straight from public/art with hard pixels. */
+export class Art {
+  private readonly textures = new Map<string, THREE.Texture>();
+
+  static async load(): Promise<Art> {
+    const art = new Art(), loader = new THREE.TextureLoader();
+    await Promise.all(Object.entries(FILES).flatMap(([dir, names]) => names.map(async (name) => {
+      const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${dir}/${name}.png`);
+      t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.colorSpace = THREE.NoColorSpace;
+      art.textures.set(name, t);
+    })));
+    return art;
+  }
+
+  get(name: string): THREE.Texture {
+    const t = this.textures.get(name);
+    if (!t) throw new Error(`No art called ${name}`);
+    return t;
+  }
+}

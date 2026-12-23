@@ -1,0 +1,180 @@
+"""Draws the placeholder sprites listed in docs/art-todo.md. Needs Pillow.
+
+It never overwrites a file: once the artist has painted one, it is theirs.
+Delete a placeholder first if you want it redrawn.
+"""
+from pathlib import Path
+from PIL import Image
+
+ART = Path(__file__).resolve().parent.parent / 'public' / 'art'
+front = Image.open(ART / 'enemies/skeleton_0.png').convert('RGBA')
+swing = Image.open(ART / 'enemies/skeleton_atk.png').convert('RGBA')
+INK, BONE, SHADE = front.getpixel((11, 3)), front.getpixel((11, 4)), front.getpixel((11, 6))
+SPINE = front.getpixel((15, 14))
+STEEL, STEEL_DARK = front.getpixel((25, 8)), front.getpixel((26, 8))
+BLANK = (0, 0, 0, 0)
+
+
+def save(image, name):
+    path = ART / name
+    if path.exists():
+        print('kept   ', name)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    print('drew   ', name)
+
+
+def back(src):
+    """The front view turned round: no face, no eyes, a long spine, sword in the other hand."""
+    im = src.transpose(Image.FLIP_LEFT_RIGHT)
+    for y in range(4, 13):
+        for x in range(9, 23):
+            if im.getpixel((x, y))[3] and not (y >= 11 and x in (10, 21)):
+                im.putpixel((x, y), BONE)
+    for y in range(3, 13):  # a round skull with an outline and a shaded nape
+        half = {3: 5, 4: 6, 11: 5, 12: 4}.get(y, 7)
+        for x in range(8, 24):
+            inside = 16 - half <= x < 16 + half
+            edge = x in (16 - half - 1, 16 + half)
+            if inside:
+                im.putpixel((x, y), INK if y in (3, 12) else SHADE if y >= 10 or x > 20 else BONE)
+            elif edge and 3 < y < 12:
+                im.putpixel((x, y), INK)
+            elif y < 12 and 8 <= x <= 23:
+                im.putpixel((x, y), BLANK)
+    for x, y in ((13, 6), (14, 7), (14, 8)):  # an old crack
+        im.putpixel((x, y), SHADE)
+    for y in range(12, 24):
+        im.putpixel((15, y), BONE if y % 2 else SPINE)
+        im.putpixel((16, y), SPINE if y % 2 else SHADE)
+    return im
+
+
+SIDE = """
+................................
+................................
+................................
+...........000000000............
+..........0bbbbbbbbb0...........
+.........0bbbbbbbbbbb0..........
+.........0bbbbbbbbbbbb0.........
+.........0bbbbbbbb000b0.........
+.........0sbbbbbbb0*0b0.........
+.........0ssbbbbbb000bb0........
+..........0ssbbbbbbbb00.........
+...........00sbbb0b0b0..........
+.............0sb0bbb0...........
+.............0s000000...........
+............0bbbbb0.............
+............0b0bss0.............
+...........0sbbbbbb0............
+...........0s0b00s0.............
+...........0sb0bbbb0............
+...........0s00b000.............
+............0s0bbb0.............
+............0ssb0bbb0...........
+.............0s000bbb0..........
+............0bbbb0000...........
+............0bbbs0..............
+............0sb0b0..............
+.............0b0sb0.............
+.............0b00b0.............
+............0sb00sb0............
+............0b0.0b0.............
+............0bbb0bbb0...........
+............00000000............
+"""
+
+
+def side(raised):
+    """Facing right. The game mirrors it for the left."""
+    rows = SIDE.strip('\n').split('\n')
+    im = Image.new('RGBA', (32, 32), BLANK)
+    eye = front.getpixel((12, 8))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            im.putpixel((x, y), {'0': INK, 'b': BONE, 's': SHADE, '*': eye}.get(c, BLANK))
+    # The sword: held out in front, or lifted over the head.
+    x = 22 if not raised else 24
+    top, bottom = (13, 24) if not raised else (2, 13)
+    for y in range(top, bottom):
+        im.putpixel((x, y), STEEL)
+        im.putpixel((x + 1, y), STEEL_DARK)
+    for dx in (-1, 0, 1, 2):
+        im.putpixel((x + dx, bottom - 1), INK)
+    if raised:
+        for i in range(5):
+            im.putpixel((18 + i, 17 - i), BONE)
+            im.putpixel((18 + i, 18 - i), INK)
+        im.putpixel((23, 13), BONE)
+    return im
+
+
+def grid(text, colours):
+    rows = text.strip('\n').split('\n')
+    im = Image.new('RGBA', (len(rows[0]), len(rows)), BLANK)
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != '.':
+                im.putpixel((x, y), colours[c])
+    return im
+
+
+CROWN = """
+................
+................
+.......00.......
+......0rr0......
+.00...0rr0...00.
+0gg0.0hggd0.0gd0
+0ghd00hggd00hgd0
+0hggdhhggddhggd0
+0hggghhgggdhggd0
+0hgggggggggggdd0
+0hgggggggggggdd0
+0hrghgbbghgrgdd0
+0hrghgbbghgrgdd0
+0hggggggggggddd0
+.00000000000000.
+................
+"""
+PEBBLE = """
+........
+..0000..
+.0llmm0.
+0llmmmd0
+0lmmmdd0
+0mmmddd0
+.0dddd0.
+..0000..
+"""
+
+save(back(front), 'enemies/skeleton_back_0.png')
+save(back(swing), 'enemies/skeleton_back_atk.png')
+save(side(False), 'enemies/skeleton_side_0.png')
+save(side(True), 'enemies/skeleton_side_atk.png')
+save(grid(CROWN, {'0': (28, 16, 8, 255), 'g': (222, 172, 52, 255), 'h': (255, 230, 130, 255), 'd': (150, 98, 28, 255),
+                  'r': (196, 40, 44, 255), 'b': (70, 120, 210, 255)}), 'props/crown.png')
+save(grid(PEBBLE, {'0': (20, 20, 26, 255), 'l': (168, 168, 178, 255), 'm': (124, 124, 136, 255), 'd': (84, 84, 98, 255)}),
+     'props/pebble.png')
+
+
+def held_torch():
+    """A plain stick with a pitch-soaked head. The flame is drawn over it by the game."""
+    im = Image.new('RGBA', (48, 48), BLANK)
+    wood, light, dark = (122, 78, 42, 255), (160, 108, 60, 255), (78, 46, 26, 255)
+    pitch, glow = (52, 34, 26, 255), (214, 104, 34, 255)
+    for y in range(12, 48):
+        cx, half = 22 + (y - 12) // 6, 4 if y < 22 else 3
+        for x in range(cx - half - 1, cx + half + 2):
+            edge = x in (cx - half - 1, cx + half + 1) or y == 12
+            if y < 22:
+                c = INK if edge else glow if y < 15 else pitch if (x + y) % 4 else dark
+            else:
+                c = INK if edge else light if x < cx - 1 else dark if x > cx + 1 else wood
+            im.putpixel((x, y), c)
+    return im
+
+
+save(held_torch(), 'viewmodels/vm_torch.png')

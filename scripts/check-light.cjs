@@ -1,0 +1,62 @@
+/**
+ * Does the screen tell the truth? Draws the light value itself, reads the pixels
+ * back, and compares each spot of floor with the value the guards use there.
+ *
+ * Run `npm run dev` in one terminal, then:  node scripts/check-light.cjs [url]
+ * Needs Playwright, which is not one of the project's own dependencies.
+ */
+const { chromium } = require('playwright');
+
+const SPOTS = [ // tile x, tile y, degrees, extras
+  ['dark corner of the hall', 6.4, 5.5, -60, {}],
+  ['hall from the door', 6.4, 3.5, -90, {}],
+  ['hall with a torch out', 6.4, 3.5, -90, { off: [0] }],
+  ['hall by your own torch', 6.4, 3.5, -90, { torch: true }],
+  ['corridor', 9.6, 7.5, -90, {}],
+  ['guardroom', 17.4, 7.4, -45, {}],
+  ['vault', 17.3, 2.8, -70, {}],
+  ['start room, door open', 1.5, 2.5, -90, { open: [5, 2] }],
+];
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1120, height: 630 } });
+  await page.goto(process.argv[2] ?? 'http://localhost:5173/');
+  await page.waitForFunction(() => window.game);
+  let worst = 0;
+  for (const [name, x, y, degrees, extra] of SPOTS) {
+    const r = await page.evaluate(([x, y, degrees, extra]) => {
+      const { heist: h, view } = window.game, p = h.player, yaw = (degrees * Math.PI) / 180;
+      Object.assign(p, { x: x * 2, px: x * 2, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true });
+      h.guards.forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
+      h.light.torches.forEach((t, i) => { t.lit = !(extra.off ?? []).includes(i); });
+      if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
+      view.shared.uShowLight.value = 1;
+      view.draw(1, 0, yaw, -0.35, 0);
+      const diffs = [];
+      for (let fx = 0.1; fx < h.map.width * 2; fx += 0.23) for (let fz = 0.1; fz < h.map.height * 2; fz += 0.23) {
+        const d = Math.hypot(fx - p.x, fz - p.z);
+        // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
+        if (d > 9 || h.map.blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz)) continue;
+        if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz) || h.map.solidAt(fx, fz + o) || h.map.blocked(p.x, p.z, fx + o, fz + o))) continue;
+        // Props stand between you and some of the floor behind them.
+        const hidden = h.map.props.some((q) => {
+          const k = Math.max(0, Math.min(1, ((q.x - p.x) * (fx - p.x) + (q.z - p.z) * (fz - p.z)) / (d * d)));
+          return Math.hypot(p.x + (fx - p.x) * k - q.x, p.z + (fz - p.z) * k - q.z) < 0.7;
+        });
+        if (hidden || h.light.torches.some((t) => Math.hypot(t.x - fx, t.z - fz) < 0.6)) continue;
+        const drawn = view.drawnLight(fx, fz);
+        if (drawn !== null) diffs.push(Math.abs(drawn - h.lightAt(fx, fz)));
+      }
+      view.shared.uShowLight.value = 0;
+      if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 0; h.light.changed(d); }
+      diffs.sort((a, b) => a - b);
+      return { n: diffs.length, mean: diffs.reduce((a, b) => a + b, 0) / diffs.length, max: diffs.at(-1), here: h.lightAt(p.x, p.z) };
+    }, [x, y, degrees, extra]);
+    worst = Math.max(worst, r.max);
+    console.log(`${name.padEnd(26)} ${String(r.n).padStart(4)} spots   mean off by ${r.mean.toFixed(3)}   worst ${r.max.toFixed(3)}   you stand in ${r.here.toFixed(2)}`);
+  }
+  await browser.close();
+  if (!(worst < 0.1)) { console.error('The screen lies.'); process.exit(1); }
+  console.log('The screen tells the truth.');
+})();

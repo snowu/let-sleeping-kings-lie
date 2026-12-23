@@ -1,51 +1,59 @@
 import * as THREE from 'three';
 
 /**
- * PS1-flavoured shading:
- *  - vertices snap to the low-res pixel grid (wobble),
- *  - texture coordinates are partly affine (warp),
- *  - per-pixel point lights with hard quadratic falloff, gamma-space maths,
- *  - distance fog, emissive texels (alpha 250) ignore lighting.
- * A post pass then quantises to 15-bit colour with ordered dithering.
+ * From snowu/looting-simulator @ ab71db6f14cdf10bffc6668a82819f97965f1bc9
+ * (src/render/ps1.ts). The snapping, warp, emissive texels (alpha 250) and post
+ * pass are as they were. The lights are new: they read the same baked grid as
+ * the guards (src/sim/light.ts), so they stop at walls.
+ *
+ * On the floor, and on anything standing on it, `L` in the shader is exactly
+ * LightField.at(). Walls add a little shading by angle, never more light.
  */
 
-export const MAX_LIGHTS = 12;
+export const MAX_TORCHES = 8;
 
 export interface Shared {
-  uTime: { value: number };
-  uLightPos: { value: THREE.Vector4[] };
-  uLightColor: { value: THREE.Vector3[] };
-  uLightCount: { value: number };
+  /** Four torches to a texture: how much of each reaches a floor cell. */
+  uReachA: { value: THREE.Texture | null };
+  uReachB: { value: THREE.Texture | null };
+  /** Size of the grid in metres. */
+  uGrid: { value: THREE.Vector2 };
+  /** Position, and power (0 when out). */
+  uTorch: { value: THREE.Vector4[] };
+  uTorchRadius: { value: number };
+  /** The torch in your hand: x, z, radius, power. What you can see, it can reach. */
+  uHand: { value: THREE.Vector4 };
   uAmbient: { value: THREE.Color };
-  uFogColor: { value: THREE.Color };
-  uFogNear: { value: number };
-  uFogFar: { value: number };
+  uWarm: { value: THREE.Color };
   uSnap: { value: THREE.Vector2 };
   uAffine: { value: number };
+  /** 1 draws the light value itself, in grey: what the guards use. */
+  uShowLight: { value: number };
 }
 
 export function createShared(): Shared {
   return {
-    uTime: { value: 0 },
-    uLightPos: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) },
-    uLightColor: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
-    uLightCount: { value: 0 },
-    uAmbient: { value: new THREE.Color(0x181820) },
-    uFogColor: { value: new THREE.Color(0x000000) },
-    uFogNear: { value: 3 },
-    uFogFar: { value: 16 },
+    uReachA: { value: null },
+    uReachB: { value: null },
+    uGrid: { value: new THREE.Vector2(1, 1) },
+    uTorch: { value: Array.from({ length: MAX_TORCHES }, () => new THREE.Vector4()) },
+    uTorchRadius: { value: 9 },
+    uHand: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uAmbient: { value: new THREE.Color(0.15, 0.18, 0.28) },
+    uWarm: { value: new THREE.Color(1.75, 1.3, 0.85) },
     uSnap: { value: new THREE.Vector2(320, 240) },
-    uAffine: { value: 0.45 },
+    uAffine: { value: 0.1 },
+    uShowLight: { value: 0 },
   };
 }
 
 const VERT = /* glsl */ `
   uniform vec2 uSnap;
+  uniform float uSprite;
   varying vec2 vUv;
   varying vec3 vUvw;
-  varying vec3 vWorld;
+  varying vec3 vLitAt;
   varying vec3 vNormalW;
-  varying float vDepth;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vec4 view = viewMatrix * world;
@@ -60,98 +68,97 @@ const VERT = /* glsl */ `
     float w = max(clip.w, 0.05);
     vUv = uv;
     vUvw = vec3(uv * w, w);
-    vWorld = world.xyz;
+    // A sprite is lit as one thing, by the floor it stands on.
+    vLitAt = uSprite > 0.5 ? vec3(modelMatrix[3].x, 0.0, modelMatrix[3].z) : world.xyz;
     vNormalW = normalize(mat3(modelMatrix) * normal);
-    vDepth = -view.z;
   }
 `;
 
 const FRAG = /* glsl */ `
-  #define MAX_LIGHTS ${MAX_LIGHTS}
   uniform sampler2D map;
-  uniform vec4 uLightPos[MAX_LIGHTS];
-  uniform vec3 uLightColor[MAX_LIGHTS];
-  uniform int uLightCount;
+  uniform sampler2D uReachA;
+  uniform sampler2D uReachB;
+  uniform vec2 uGrid;
+  uniform vec4 uTorch[${MAX_TORCHES}];
+  uniform float uTorchRadius;
+  uniform vec4 uHand;
   uniform vec3 uAmbient;
-  uniform vec3 uFillLight;
-  uniform vec3 uFogColor;
-  uniform float uFogNear;
-  uniform float uFogFar;
+  uniform vec3 uWarm;
   uniform float uAffine;
-  uniform float uUnlit;
-  uniform float uTime;
-  uniform vec2 uPulse;
-  uniform vec4 uTint;
-  uniform float uOpacity;
+  uniform float uSprite;
+  uniform float uFixed;
+  uniform float uShowLight;
   varying vec2 vUv;
   varying vec3 vUvw;
-  varying vec3 vWorld;
+  varying vec3 vLitAt;
   varying vec3 vNormalW;
-  varying float vDepth;
+
+  // LightField's falloff(), line for line.
+  float falloff(float d, float radius) {
+    float a = clamp(1.0 - d / radius, 0.0, 1.0);
+    return a * a;
+  }
+
   void main() {
     vec2 uv = mix(vUv, vUvw.xy / vUvw.z, uAffine);
     vec4 tex = texture2D(map, uv);
     if (tex.a < 0.5) discard;
-    float emissive = (tex.a > 0.96 && tex.a < 0.99) ? 1.0 : 0.0;
+    // Only sprites may glow. The throne room's mortar would shine in a dark hall.
+    float emissive = (uSprite > 0.5 && tex.a > 0.96 && tex.a < 0.99) ? 1.0 : 0.0;
     vec3 n = normalize(vNormalW);
-    vec3 light = max(uAmbient, uFillLight);
-    for (int i = 0; i < MAX_LIGHTS; i++) {
-      if (i >= uLightCount) break;
-      vec3 d = uLightPos[i].xyz - vWorld;
+    // Floors and sprites take the light as it is; walls and ceilings lose some by angle.
+    float shaped = uSprite > 0.5 || n.y > 0.5 ? 0.0 : 0.45;
+    // Read the grid just in front of a wall, not inside it.
+    vec2 at = vLitAt.xz + (uSprite > 0.5 ? vec2(0.0) : n.xz * 0.14);
+    vec4 a = texture2D(uReachA, at / uGrid);
+    vec4 b = texture2D(uReachB, at / uGrid);
+    float reach[${MAX_TORCHES}];
+    reach[0] = a.r; reach[1] = a.g; reach[2] = a.b; reach[3] = a.a;
+    reach[4] = b.r; reach[5] = b.g; reach[6] = b.b; reach[7] = b.a;
+    float L = 0.0;
+    for (int i = 0; i < ${MAX_TORCHES}; i++) {
+      vec3 d = uTorch[i].xyz - vLitAt;
       float dist = length(d);
-      float att = clamp(1.0 - dist / uLightPos[i].w, 0.0, 1.0);
-      att *= att;
-      float lam = max(dot(n, d / max(dist, 0.0001)), 0.0) * 0.75 + 0.25;
-      light += uLightColor[i] * att * mix(lam, 1.0, uUnlit);
+      float lam = 1.0 - shaped * (1.0 - max(dot(n, d / max(dist, 0.001)), 0.0));
+      L += falloff(dist, uTorchRadius) * uTorch[i].w * reach[i] * lam;
     }
-    float phase = uTime * uPulse.y + dot(vWorld.xz, vec2(0.7, 1.3));
-    float glow = 1.0 + uPulse.x * (sin(phase) * 0.5 + 0.5);
-    vec3 col = tex.rgb * mix(min(light, vec3(1.3)), vec3(glow), emissive);
-    col = mix(col, uTint.rgb, uTint.a);
-    float fog = smoothstep(uFogNear, uFogFar, vDepth);
-    col = mix(col, uFogColor, fog * (1.0 - emissive * 0.7));
-    gl_FragColor = vec4(col, uOpacity);
+    vec2 h = uHand.xy - vLitAt.xz;
+    float hd = length(h);
+    L += falloff(hd, uHand.z) * uHand.w * (1.0 - shaped * (1.0 - max(dot(n.xz, h / max(hd, 0.001)), 0.0)));
+    L = min(L, 1.0);
+    if (uFixed >= 0.0) L = uFixed;
+    if (uShowLight > 0.5) { gl_FragColor = vec4(vec3(L), 1.0); return; }
+    vec3 light = uAmbient + uWarm * L;
+    // Sprites are painted brighter than walls, so they need less.
+    if (uSprite > 0.5) light = uAmbient * 1.15 + uWarm * L * 0.66;
+    gl_FragColor = vec4(tex.rgb * mix(light, vec3(1.0), emissive), 1.0);
   }
 `;
 
 export interface PS1MaterialOptions {
-  pulse?: [number, number];
-  /** Local residual heat; zero keeps ordinary materials unchanged. */
-  fillLight?: [number, number, number];
-  unlit?: boolean;
-  transparent?: boolean;
+  /** Stands on the floor and faces the camera. */
+  sprite?: boolean;
+  /** A set light value instead of the one where it stands: things in your hand, and flames. */
+  fixed?: number;
   side?: THREE.Side;
-  depthWrite?: boolean;
 }
 
 export type PS1Material = THREE.ShaderMaterial & {
-  uniforms: {
-    map: { value: THREE.Texture };
-    uTint: { value: THREE.Vector4 };
-    uUnlit: { value: number };
-    uOpacity: { value: number };
-    uPulse: { value: THREE.Vector2 };
-  };
+  uniforms: { map: { value: THREE.Texture }; uFixed: { value: number } };
 };
 
 export function ps1Material(shared: Shared, map: THREE.Texture, opts: PS1MaterialOptions = {}): PS1Material {
-  const mat = new THREE.ShaderMaterial({
+  return new THREE.ShaderMaterial({
     uniforms: {
       ...shared,
       map: { value: map },
-      uTint: { value: new THREE.Vector4(0, 0, 0, 0) },
-      uUnlit: { value: opts.unlit ? 1 : 0 },
-      uOpacity: { value: 1 },
-      uFillLight: { value: new THREE.Vector3(...(opts.fillLight ?? [0, 0, 0])) },
-      uPulse: { value: new THREE.Vector2(...(opts.pulse ?? [0, 0])) },
+      uSprite: { value: opts.sprite ? 1 : 0 },
+      uFixed: { value: opts.fixed ?? -1 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
     side: opts.side ?? THREE.FrontSide,
-    transparent: opts.transparent ?? false,
-    depthWrite: opts.depthWrite ?? true,
-  });
-  return mat as PS1Material;
+  }) as PS1Material;
 }
 
 // ---------------------------------------------------------------------------
@@ -173,31 +180,14 @@ const POST_FRAG = /* glsl */ `
   uniform vec4 uFlash;
   uniform float uFade;
   uniform float uVignette;
-  uniform float uLowHp;
   uniform float uBrightness;
-  uniform float uMono;
   varying vec2 vUv;
   float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   void main() {
     vec2 px = floor(vUv * uRes);
     vec3 c = texture2D(tDiffuse, (px + 0.5) / uRes).rgb;
-    // Display calibration (settings → brightness): a gamma lift applied to
-    // the scene before any UI-flavoured grading, so hit flashes, the
-    // low-HP wash and the death fade keep their authored strength while the
-    // dungeon mids move. pow() pins both ends — fog stays black, flashes
-    // stay white — which a linear gain would not.
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / uBrightness));
-    float g = dot(c, vec3(0.299, 0.587, 0.114));
-    // The Silent Picture. Luminance, then a contrast push about mid grey, so
-    // the walls go to silver and the fog goes to true black rather than to
-    // mud. The dither below is left alone on purpose: it grains the result
-    // the way nitrate stock does.
-    if (uMono > 0.0) {
-      float m = clamp((g - 0.5) * 1.35 + 0.5, 0.0, 1.0);
-      c = mix(c, vec3(m), uMono);
-    }
-    c = mix(c, vec3(g * 1.15, g * 0.8, g * 0.8), uLowHp * 0.55);
     c = mix(c, uFlash.rgb, uFlash.a);
     vec2 q = vUv - 0.5;
     c *= 1.0 - dot(q, q) * uVignette;
@@ -223,10 +213,8 @@ export class PostPass {
         uDither: { value: 0.65 },
         uFlash: { value: new THREE.Vector4(0, 0, 0, 0) },
         uFade: { value: 0 },
-        uVignette: { value: 0.65 },
-        uLowHp: { value: 0 },
-        uBrightness: { value: 1 },
-        uMono: { value: 0 },
+        uVignette: { value: 0.25 },
+        uBrightness: { value: 1.25 },
       },
       vertexShader: POST_VERT,
       fragmentShader: POST_FRAG,

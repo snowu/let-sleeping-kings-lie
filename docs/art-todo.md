@@ -1,0 +1,17 @@
+# Art to paint
+
+These are placeholders, drawn by `scripts/placeholder-art.py`. The script never overwrites a file, so paint over them freely.
+
+| File in `public/art/` | Size | What it must do |
+|---|---|---|
+| `enemies/skeleton_back_0` | 32 × 32 | Seen from behind, at a glance: no face, no red eyes. This is the view you creep up on |
+| `enemies/skeleton_back_atk` | 32 × 32 | The same with the sword raised: searching or chasing |
+| `enemies/skeleton_side_0` | 32 × 32 | Facing right. The game mirrors it for the left |
+| `enemies/skeleton_side_atk` | 32 × 32 | The same with the sword raised |
+| `props/crown` | 16 × 16 | The prize, on its pedestal |
+| `props/pebble` | 8 × 8 | Lying on the floor or in flight |
+| `viewmodels/vm_torch` | 48 × 48 | Your torch, held on the right. The flame is drawn over its head by the game |
+
+Pixels with alpha 250 glow in the dark on sprites, such as the guards' eyes. On walls and floors they do not: a glowing floor would look lit when it is not.
+
+Everything else in `public/art/` was copied from `snowu/looting-simulator` at commit `ab71db6f14cdf10bffc6668a82819f97965f1bc9`. Some of it is hand-painted: never overwrite it.

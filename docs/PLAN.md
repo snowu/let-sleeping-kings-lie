@@ -116,8 +116,8 @@ Both pause for two seconds at each point and look around. The hall pillars are t
 | Lean | 0.45 m, never through a wall |
 | Noise radius on stone: crouch, walk, run | 1, 5, 11 m |
 | On moss | Halved |
-| Noise radius: door, pebble, crack blow | 5, 8, 16 m |
-| Noise through a wall | Halved |
+| Noise radius: door, pebble, crack blow | 5, 8, 20 m |
+| Noise through a wall or a shut door | Halved. Pillars do not muffle |
 | Guard sight | 14 m, in a 110° cone, 60° for full strength |
 | Guard speed: patrol, search, chase | 1.3, 2.0, 4.2 m/s |
 | Time to be noticed at 4 m, in front | 0.5 s in full light, 4 s in the dark |
@@ -202,6 +202,33 @@ Each step ends in something you can run.
 5. Second guard, takedown, bodies, relighting.
 6. Key, crack, tunnel, crown, exit, result screen.
 7. Play it, tune the numbers, write down what was learned here.
+
+## What building it taught us
+
+The prototype is built, up to the owner playing it. Tuning so far was done by tests and scripted runs, not by hand.
+
+**Changed from the plan**
+
+- **A crack blow carries 20 m, not 16.** At 16, a guard in the far corner of the hall never heard it, and the loud way in was silent. Now the whole hall hears.
+- **The crack is a two-part job.** A search script found no unseen run that goes straight in after the blows. Breaking it, hiding while they search, then slipping back does work.
+- **Pillars hide you but do not muffle you.** Counting them as walls let a guard sleep through three hammer blows.
+- **The throne textures no longer glow.** Their mortar is painted to shine, which made a dark hall look lit. Only sprites may glow, so guards' eyes still do.
+- **`uAffine` is 0.1 and the vertex grid is twice as fine as the picture.** Judge the wobble by eye when playing.
+
+**Choices the plan left open**
+
+- You carry three pebbles. A pebble that lands near a guard sends them to search where it fell.
+- Noise alone never starts a chase: a guard must see you, or walk into you.
+- Guards miss a snuffed torch from up to 8 m, search, then light it again.
+- Guards shut the doors they open. A door you leave open stays open, and nobody remarks on it yet.
+- The moss is a strip down the middle of the hall, on row 3.
+- The nook holds a chest. It is only a line on the result screen.
+- Guards do not notice the glow of your torch on a wall, only you. If that feels like a lie, fix it.
+
+**Not checked**
+
+- Sixty frames a second on an ordinary laptop. The rules take well under 0.1 ms a step, but it was only drawn here without a graphics card.
+- How it sounds. The new sounds have never been heard.
 
 ## Done when
 
