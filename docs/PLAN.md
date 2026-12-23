@@ -1,0 +1,219 @@
+# Let Sleeping Kings Lie: the plan
+
+## Decided by the owner
+
+- The name is **Let Sleeping Kings Lie**. A web search in December 2026 found no game with it; trademarks and domains were not checked.
+- The bell (below) goes in the full game.
+- A separate game, not a Looting Simulator mode. It gets its own repository.
+- It is a sneaking game in the spirit of Thief, Dishonored and the stealth parts of Deus Ex.
+- The owner also loves Shadow Tactics: Blades of the Shogun.
+- It reuses Looting Simulator's assets to move fast, with much smoother mechanics.
+- **Handmade heists first.** Random fortresses can wait.
+- The first build is a prototype of one vault.
+
+Everything else here is a proposal. Change it when playing says so.
+
+## The game
+
+The Ashen King is asleep. You are a burglar in his fortress. Pick a job, case the place, take the prize, get out. Killing is possible, but messy.
+
+**What it must feel like**
+
+1. **Light and sound are the whole game.** You can always tell how visible and how loud you are, and why.
+2. **Movement is smooth and quick.** Being spotted starts a scramble, not a reload.
+3. **Every vault has at least three ways in.** None of them is the "right" one.
+4. **Guards are fair.** They tell you what they know, by voice and by posture, before they act on it.
+
+**What to take from Shadow Tactics**
+
+- **Guards cover each other.** Each one stands in another's view, so the puzzle is who to deal with first, and when.
+- **You can read what a guard sees.** It draws vision cones from above. In first person, posture, back views and the light gem must do that job.
+- **Tight maps you replay.** Knowing the map is the skill, and a cleaner run is the reward. Restarting must be instant.
+
+In the prototype, guard B's route ends inside the hall at (9, 5), so guard A is sometimes watched and sometimes alone. Tune the timing so that both happen.
+
+**Ideas for the full game** (not in the prototype)
+
+- **Your torch:** lit, you see everything and so do they. Out, you are nearly invisible and nearly blind.
+- **Senses by monster:** rats smell, bats hear, skeletons only see, wisps are moving lights.
+- **Guards notice changes:** a snuffed torch, an open door, a missing crown. They relight, search and call for help.
+- **Loot has weight and noise:** a full sack clinks, so greed makes the way out harder.
+- **Bodies stay:** a takedown is silent, but the body must be hidden.
+- **The King stirs:** each alarm wakes him a little. Fully awake, he hunts you himself.
+- **The bell** (decided): a bell hangs by the way out, and a full sack may brush it. If it rings, the King murmurs "Is it day?" and you get one chance to answer. The right answer is "No, sleep on." It comes from the [Welsh legend of Craig-y-Ddinas](https://d.lib.rochester.edu/camelot/text/morganwg-popular-tale-in-glamorgan.html), where a man overloaded with gold bumps the bell in the cave of Arthur's sleeping warriors.
+- **The Hand of Glory:** in folklore, a burglar's candle made from a hanged man's hand, and in some versions only its holder sees the light. Here, a light guards can't see, which burns down.
+- **Movement tools:** slide, mantle and one short blink.
+
+## The prototype
+
+One question: **is creeping past a guard in the dark tense?** If not, more content won't fix it.
+
+### In
+
+- Smooth first-person movement: walk, run, crouch, lean left and right.
+- Your own torch, on or off, and wall torches you can snuff.
+- Light that both the player and the guards obey.
+- Footstep noise that depends on speed and floor.
+- Two skeleton guards who patrol, get suspicious, search, chase and give up.
+- A takedown from behind. The body stays, and guards who see it raise the alarm.
+- A pebble to throw as a distraction.
+- One vault with three ways in, one crown, and the exit where you started.
+- A result screen: time, times seen, takedowns. One key restarts at once.
+
+### Out
+
+Saves, menus, the bell, the Hand of Glory, inventory, shops, other monsters, body carrying, slide, mantle, blink, the King, touch controls, procedural levels, and combat. A guard who reaches you catches you, and the heist restarts.
+
+### The vault
+
+The map is [vault-01.txt](vault-01.txt): 24 × 13 tiles of 2 metres, with x to the right and y down from the top left corner (0, 0).
+
+| Mark | Meaning |
+|---|---|
+| `#` | Wall |
+| `.` | Floor |
+| `P` | Pillar: blocks sight, light and movement |
+| `+` | Wooden door, closed but not locked. Opening it makes noise |
+| `S` | Start and exit |
+| `C` | The crown |
+| `D` | Locked vault door |
+| `K` | The key, on a hook in the guardroom |
+| `c` | Cracked wall: three loud blows open it |
+| `v` | Crawl tunnel: crouch only, no torch |
+
+The three ways in, each checked to work without the other two:
+
+| Way | Steps from start | What it costs |
+|---|---|---|
+| Cracked wall | 21 | Loud, in the hall, with a guard near |
+| Locked door | 29, after fetching the key (25 to the key) | You must enter the guardroom |
+| Crawl tunnel | 41 | Slow and pitch dark. It opens off the corridor at (15, 9), on guard B's route |
+
+**Wall torches**, each on the wall tile named and lighting the side given:
+
+| Tile | Lights | Where |
+|---|---|---|
+| (8, 0) | South | Hall, west |
+| (13, 0) | South | Hall, east |
+| (12, 6) | South | Corridor below the hall |
+| (18, 9) | North | Guardroom |
+| (17, 0) | South | Vault |
+
+**Patrols.** Guards open the doors on their route.
+
+- **Guard A** loops round the hall: (7, 1) → (14, 1) → (14, 5) → (7, 5).
+- **Guard B** goes back and forth between guardroom and hall: (18, 5) → (18, 7) → (9, 7) → (9, 5).
+
+Both pause for two seconds at each point and look around. The hall pillars are the cover. The room in the south-west is a storeroom to hide in, and the nook at (11–13, 9–11) is reached only by the tunnel: a good place for a small extra prize. Use moss on part of the hall floor as the quiet path.
+
+### Starting numbers
+
+| Thing | Value |
+|---|---|
+| Crouch, walk, run speed | 1.4, 2.8, 4.6 m/s |
+| Time to full speed | 0.12 s |
+| Player radius; eye height standing, crouched | 0.3 m; 1.6 m, 0.9 m |
+| Lean | 0.45 m, never through a wall |
+| Noise radius on stone: crouch, walk, run | 1, 5, 11 m |
+| On moss | Halved |
+| Noise radius: door, pebble, crack blow | 5, 8, 16 m |
+| Noise through a wall | Halved |
+| Guard sight | 14 m, in a 110° cone, 60° for full strength |
+| Guard speed: patrol, search, chase | 1.3, 2.0, 4.2 m/s |
+| Time to be noticed at 4 m, in front | 0.5 s in full light, 4 s in the dark |
+| Takedown reach | 1.2 m, from the rear 120°, on a guard who is not chasing |
+
+Running is a little faster than a chasing guard, so escape is possible but loud.
+
+### Guards
+
+Each guard has an awareness from 0 to 1. Sight fills it, by light, distance, angle and stance. Noise adds to it at once.
+
+| State | Enters | Does | Leaves |
+|---|---|---|---|
+| Patrol | Start | Walks the route | Awareness 0.35 |
+| Suspicious | 0.35 | Stops, turns to the cause, speaks | Falls below 0.2, or rises to 0.65 |
+| Search | 0.65, or a body, or a snuffed torch | Walks to the last known place, checks nearby corners | 15 s with nothing found |
+| Chase | 1.0 | Runs at you, calls the other guard | 4 s without seeing you: back to search |
+
+A guard knows only where they last saw or heard you, never where you are. After a search they relight snuffed torches on their route.
+
+**Show it:** each state has its own sound and posture. A small light gem on the HUD shows how lit you are, as in Thief.
+
+## Technical plan
+
+**Stack:** TypeScript, Vite, three.js and vitest, the same as Looting Simulator.
+
+**Shape:**
+
+```
+src/sim/      rules only, no three.js or DOM: map, light, sound, guards, player
+src/render/   three.js: level mesh, billboards, shader
+src/audio/    synthesised sound
+src/main.ts   input, loop, screens
+```
+
+Step the sim at a fixed 60 Hz and interpolate when drawing.
+
+### Solve these first
+
+1. **The old lights shine through walls.** Looting Simulator's shader has no shadows, so a torch lights the next room too. Here that would make the screen lie. Fix: for each wall torch, work out which spots on a fine floor grid (about 0.25 m) it can reach, and store that as a texture. The shader and the guards both read it. Snuffing a torch only turns off its layer. Do the same for the player's torch, or cast rays against the map in the shader.
+2. **Guards have no back.** Enemy sprites are front views only, so nobody can tell which way a guard is looking. The skeleton needs back and side views, chosen by the angle between camera and facing. Mirror one side for the other. Draw placeholders and list them in `docs/art-todo.md`.
+3. **The retro wobble will be worse here.** The shader snaps vertices to a coarse grid (`uSnap`) and warps textures (`uAffine`, 0.45). That was tuned for tile steps. With free movement and leaning it may swim, so start `uAffine` near 0.1 and judge it by eye.
+4. **Collision is continuous.** Move a circle against the tile grid, one axis at a time, so that you slide along walls.
+
+### What to take from Looting Simulator
+
+Copy from commit `ab71db6f14cdf10bffc6668a82819f97965f1bc9` of `snowu/looting-simulator`, which is public. Record that commit where you copy to.
+
+**Code**
+
+| File | Use | Note |
+|---|---|---|
+| `src/render/ps1.ts` | The retro material and post pass | Imports only three.js. Twelve lights at most. Texels with alpha 250 glow |
+| `src/audio/sfx.ts`, `src/core/math.ts` | Synthesised sound, no audio files | Has `step`, `door`, `locked`, `unlock`, `alert`, `snuff`, `secret`, `pickup`. Rename its two `looting-simulator-*` storage keys |
+| `src/render/level-mesh.ts` | Read for reference: tile and door sizes | Tied to the old floor type. Write a new, smaller one |
+
+Leave the old movement, enemy AI, level generator and `art-cache.ts`. They assume tile steps or the old art registry. Load PNGs directly, with nearest filtering.
+
+**Art**, from `public/art/`
+
+| Use | Files |
+|---|---|
+| Vault and hall | `textures/`: `wall_throne`, `wall_throne_b`, `wall_throne_s`, `wall_throne_arms`, `floor_throne`, `ceil_throne` |
+| Corridor, storeroom, tunnel | `textures/`: `wall_crypt`, `wall_crypt_b`, `wall_crypt_cracked`, `floor_crypt`, `ceil_crypt` |
+| Quiet floor | `textures/floor_cave_moss` |
+| Doors | `textures/`: `door_wood`, `door_locked` |
+| Torches | `props/`: `sconce`, `flame_0`, `flame_1`, `flame_2` |
+| Clutter | `props/`: `barrel`, `urn`, `chest`, `bones` |
+| Guards | `enemies/`: `skeleton_0`, `skeleton_atk` |
+| Your hand | `viewmodels/vm_hand` |
+
+Enemy and texture sprites are 32 × 32. The key can use `icons/ic_key`. The crown and the pebble have no sprite yet: draw placeholders.
+
+## Build order
+
+Each step ends in something you can run.
+
+1. Project set up, map loaded, walls drawn, smooth movement and collision.
+2. Wall torches with real occlusion, snuffing, your torch, the light gem.
+3. One guard: patrol, sight, the four states, back and side views.
+4. Noise, floors, doors and the pebble.
+5. Second guard, takedown, bodies, relighting.
+6. Key, crack, tunnel, crown, exit, result screen.
+7. Play it, tune the numbers, write down what was learned here.
+
+## Done when
+
+- The crown can be stolen by each of the three ways, without being seen and without a takedown.
+- Headless tests cover: a guard can't see through a wall or a closed door; standing in the dark is noticed far slower than in the light; snuffing a torch changes both the light data and what guards see; noise is weaker through walls; a guard never uses your true position after losing you; each way in works alone.
+- A screenshot from a dark corner matches the light value the guards use there.
+- It holds 60 frames a second on an ordinary laptop.
+- The owner has played it and answered the one question.
+
+## Still open
+
+- The first heist's name. Proposed: *The Loose Stone*, after [Herodotus's tale](https://en.wikipedia.org/wiki/Rhampsinit) of the builder who left one removable stone in the king's treasury.
+- Should being caught restart the heist, or give one escape first?
+- Will the finished game allow killing, and what does it cost?
+- Phones: Looting Simulator plays on them. Free movement needs its own touch controls.
