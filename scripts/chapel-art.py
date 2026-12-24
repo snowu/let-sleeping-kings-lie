@@ -58,7 +58,7 @@ def fresco(path):
     edge = np.sqrt(sum(nd.sobel(soft[..., i], 0) ** 2 + nd.sobel(soft[..., i], 1) ** 2 for i in range(3)))
     # Earth colours: less red, and every shadow a brown one.
     im = mix(np.repeat(grey[..., None], 3, 2) * col(255, 226, 184), im, np.full((h, w), 0.66))
-    im = np.clip((im - 0.02) * 1.0, 0, 1) ** 0.98
+    im = np.clip((im - 0.01) * 1.25, 0, 1) ** 0.68
     im = mix(im, np.broadcast_to(col(30, 18, 14), im.shape), step(0.45, 1.5, edge) * 0.72)
     # A border: a dark red band between two worn gold lines, with lozenges.
     yy, xx = np.mgrid[0:h, 0:w]
