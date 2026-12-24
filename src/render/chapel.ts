@@ -29,17 +29,19 @@ export function pointed(w: number, y0: number, spring: number, steps = 6): [numb
 export function buildChapel(paint: Paint): THREE.Object3D {
   const root = new THREE.Group(), stone = new Solid(), glass = new Solid(), rose = new Solid(), drape = new Solid(), shaft = new Solid(), mural = new Solid();
 
-  const frame = (f: Face, s: number, line: [number, number][], out: number, w: number, h: number, paint: 'stone' | 'pale' | 'gold' | 'wine') =>
+  const frame = (f: Face, s: number, line: [number, number][], out: number, w: number, h: number, paint: 'stone' | 'pale' | 'gold' | 'wine' | 'iron') =>
     stone.rib(line.map(([a, y]) => at(f, s + a, y, out)), [f.n[0], 0, f.n[1]], w, h, paint);
 
+  // Kings and guards by turns: the picture holds one of each, side by side.
+  let turn = 0;
   const lancet = (f: Face, s: number, y0: number, spring: number, w: number) => {
+    const who = turn++ % 2;
     const line = pointed(w, y0, spring), top = spring + w * 0.87;
-    const uv = line.map(([a, y]): [number, number] => [a / w + 0.5, (y - y0) / (top - y0)]);
+    const uv = line.map(([a, y]): [number, number] => [(who + 0.5 + (a / w) * 0.985) / 2, (y - y0) / (top - y0)]);
     glass.face([...line].map(([a, y]) => at(f, s + a, y, 0.03)), at(f, s, spring, -1), uv);
     frame(f, s, line, 0.06, 0.06, 0.07, 'pale');
-    // The bar down the middle, forking at the top.
-    frame(f, s, [[0, y0], [0, spring]], 0.05, 0.03, 0.03, 'stone');
-    for (const k of [-1, 1]) frame(f, s, [[0, spring - 0.05], [k * w * 0.14, spring + w * 0.28], [k * w * 0.3, spring + w * 0.42]], 0.05, 0.03, 0.025, 'stone');
+    // Thin iron bars hold the glass against the wind, clear of the faces.
+    for (const y of [0.57, 1.1, 2.17]) frame(f, s, [[-w / 2, y0 + y], [w / 2, y0 + y]], 0.045, 0.012, 0.012, 'iron');
     const a = at(f, s - w / 2 - 0.14, y0 - 0.14, 0), b = at(f, s + w / 2 + 0.14, y0, 0.2);
     stone.box(Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2]), Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2]), 'stone');
   };
@@ -158,10 +160,10 @@ export function buildChapel(paint: Paint): THREE.Object3D {
     stone.turned(x, z, S, [[R + 0.04, CAP], [R + 0.04, CAP + 0.1, 'gold'], [R, CAP + 0.1, 'gold'], [R + 0.2, CAP + 0.5, 'wine'], [R + 0.24, CAP + 0.5, 'gold'], [R + 0.24, CAP + 0.62, 'gold'], [R - 0.04, CAP + 0.62, 'gold'], [R - 0.04, 5.6, 'pale']]);
   }
   // Thin pointed ribs under the painted sky. You can see, shoot and climb between them.
-  const spring = CAP + 0.6, high = 5.5, turn = 0.74 * Math.PI / 2;
+  const spring = CAP + 0.6, high = 5.5, bend = 0.74 * Math.PI / 2;
   const vault = (x0: number, z0: number, x1: number, z1: number, paint: 'pale' | 'gold' | 'wine') => {
     const line: P3[] = [], len = Math.hypot(x1 - x0, z1 - z0);
-    for (let i = 0; i <= 12; i++) { const u = i / 12, t = 1 - Math.abs(1 - 2 * u); line.push([x0 + (x1 - x0) * u, spring + (high - spring) * (Math.sin(t * turn) / Math.sin(turn)), z0 + (z1 - z0) * u]); }
+    for (let i = 0; i <= 12; i++) { const u = i / 12, t = 1 - Math.abs(1 - 2 * u); line.push([x0 + (x1 - x0) * u, spring + (high - spring) * (Math.sin(t * bend) / Math.sin(bend)), z0 + (z1 - z0) * u]); }
     stone.rib(line, [-(z1 - z0) / len, 0, (x1 - x0) / len], 0.09, 0.09, paint);
   };
   const r = 0.7;

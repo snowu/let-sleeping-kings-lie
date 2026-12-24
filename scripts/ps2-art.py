@@ -314,5 +314,5 @@ mail = ((xx + (yy // 8 % 2) * 4) % 8 - 4) ** 2 + (yy % 8 - 4) ** 2
 M['mail'] = bake(step(16, 9, mail) * step(1, 5, mail), np.ones((N, N, 3)) * (0.18 + 0.75 * step(17, 9, mail) * step(1, 6, mail) * (0.6 + 0.6 * noise(174, 1.6, 2, 40)))[..., None], 1.6)
 save('kinds', np.vstack([np.clip(M[k] * 0.72, 0, 1) for k in ('cloth', 'metal', 'wood', 'stone', 'leather', 'mail')]), (128, 768))
 
-# mural, drape, glass, rose and brush are not painted here. They were made small from an older
-# look (scripts/style-art.py, up to commit 58cfaed), and are waiting to be painted properly.
+# mural, glass and rose come from chapel-art.py. drape and brush were made small from an older look
+# (scripts/style-art.py, up to commit 58cfaed), and drape is waiting to be painted properly.

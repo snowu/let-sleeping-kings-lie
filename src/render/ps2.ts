@@ -88,7 +88,7 @@ export const FRAG_PS2 = (tone: string): string => /* glsl */ `
     }
     float rim = pow(1.0 - max(dot(n, view), 0.0), 3.0);
     if (uModel > 0.5 && !card) c += rim * lamp * tone(L) * 0.16;
-    if (uPane > 0.5) c = own.rgb * vec3(0.3, 0.36, 0.42);
+    if (uPane > 0.5) c = own.rgb * vec3(0.6, 0.64, 0.7);
     if (own.a > 0.96 && own.a < 0.99) c = own.rgb * 1.6;
     if (own.a > 0.93 && own.a < 0.955) c = vec3(0.004);
     gl_FragColor = vec4(c, 1.0);

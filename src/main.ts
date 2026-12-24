@@ -31,6 +31,7 @@ const TITLE_VIEW = { x: 6, z: 28.4, px: 6, pz: 28.4 };
 const GALLERY = { id: 'gallery', make: () => gallery(records(), curtainOpen()) };
 
 async function main(): Promise<void> {
+  sound.recall();
   sound.fetch();
   listen();
   const hud = new Hud();
@@ -158,6 +159,7 @@ async function main(): Promise<void> {
   }, true);
   document.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-install]')) { install(); return; }
+    if ((e.target as HTMLElement).closest('.volume')) return;
     if (!ui.touch || (e.target as HTMLElement).closest('#touch button, #install-banner')) return;
     if (playing && (heist.phase === 'playing' || performance.now() - endedAt < 700)) return;
     // Full screen and sideways, where the phone allows it.
@@ -168,9 +170,12 @@ async function main(): Promise<void> {
     press(e.target);
     begin();
   });
+  // The slider: hear it as you move it, and once more when you let go.
+  document.addEventListener('input', (e) => { const t = e.target as HTMLInputElement; if (t.closest('.volume')) sound.setVolume(Number(t.value) / 100); });
+  document.addEventListener('change', (e) => { if ((e.target as HTMLElement).closest('.volume')) { sound.unlock(); void sound.ready.then(() => sound.play('stone', { gain: 0.5 })); } });
   document.addEventListener('mousedown', (e) => {
     // A tap also makes a mouse event. It has been dealt with as a tap.
-    if (ui.touch || (e.target as HTMLElement).closest('[data-install], #install-banner')) return;
+    if (ui.touch || (e.target as HTMLElement).closest('[data-install], #install-banner, .volume')) return;
     if (document.pointerLockElement !== canvas) {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});

@@ -80,8 +80,15 @@ const FAINT = 0.004;
 /** What is left of the high notes, after walls, corners and air. */
 const bright = (h: Heard | undefined): number => (h ? (15000 * 0.035 ** h.muffle) / (1 + h.far / 14) + 150 : 15000);
 
-/** How loud the whole mix is, before the limiter. */
-const MASTER = 2.3;
+/** How loud the whole mix is with the slider at the top, after the limiter. */
+const FULL = 1;
+/** Before the limiter: how close to it an ordinary moment comes. */
+const DRIVE = 1.8;
+const KEY = 'kings:volume';
+/** Where the slider starts, 0 to 1. */
+const START = 0.6;
+/** The slider as your ears take it: half way sounds half as loud. */
+export const loudness = (v: number): number => FULL * v ** 2;
 
 /** A place around your head: the shape of your ears, and a plain left and right, which deep sounds need. */
 interface Spot { in: GainNode; out: GainNode; pans: PannerNode[] }
@@ -91,13 +98,15 @@ export class Sound {
   private voices = 0;
   private head = { x: 0, z: 0, yaw: 0 };
   private ctx: BaseAudioContext | null = null;
-  private readonly out: Partial<Record<'dry' | 'echo' | 'all', GainNode>> = {};
+  private readonly out: Partial<Record<'dry' | 'echo' | 'end', GainNode>> = {};
   private readonly spaces: Partial<Record<Space, GainNode>> = {};
   private readonly made = new Map<string, AudioBuffer>();
   private readonly raw = new Map<string, Promise<ArrayBuffer>>();
   private readonly last = new Map<string, number>();
   private readonly loops = new Map<string, Loop3>();
   private muted = false;
+  /** Where the slider stands, 0 to 1. Kept on this device. */
+  volume = START;
   /** Settles once every file has been read and decoded. */
   ready: Promise<void> = Promise.resolve();
 
@@ -121,12 +130,12 @@ export class Sound {
   /** Builds the mix. Tests give it an offline context. */
   start(c: BaseAudioContext): void {
     this.ctx = c;
-    const all = c.createGain(), limit = c.createDynamicsCompressor(), dry = c.createGain(), echo = c.createGain();
-    all.gain.value = this.muted ? 0 : MASTER;
+    const all = c.createGain(), limit = c.createDynamicsCompressor(), dry = c.createGain(), echo = c.createGain(), end = c.createGain();
+    all.gain.value = DRIVE; end.gain.value = this.level();
     limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.12;
     dry.connect(all);
-    all.connect(limit).connect(c.destination);
-    Object.assign(this.out, { dry, echo, all });
+    all.connect(limit).connect(end).connect(c.destination);
+    Object.assign(this.out, { dry, echo, end });
     for (const [name, [seconds, bright]] of Object.entries(SPACES) as [Space, [number, number, number]][]) {
       const send = c.createGain(), room = c.createConvolver();
       send.gain.value = name === 'open' ? SPACES.open[2] : 0;
@@ -140,10 +149,23 @@ export class Sound {
     })).then(() => undefined);
   }
 
-  toggleMute(): void {
-    this.muted = !this.muted;
-    if (this.out.all) this.out.all.gain.setTargetAtTime(this.muted ? 0 : MASTER, this.ctx!.currentTime, 0.03);
+  private level(): number { return this.muted ? 0 : loudness(this.volume); }
+  private apply(): void { this.out.end?.gain.setTargetAtTime(this.level(), this.ctx!.currentTime, 0.03); }
+
+  toggleMute(): void { this.muted = !this.muted; this.apply(); }
+
+  /** Reads what the slider was last set to. */
+  recall(): void {
+    try { const v = Number(localStorage.getItem(KEY) ?? START); if (v >= 0 && v <= 1) this.volume = v; } catch { /* A private window. */ }
   }
+  /** Moves the slider. That also brings the sound back if it was off. */
+  setVolume(v: number): void {
+    this.volume = Math.min(1, Math.max(0, v));
+    this.muted = false;
+    this.apply();
+    try { localStorage.setItem(KEY, String(this.volume)); } catch { /* Until you close the page, then. */ }
+  }
+  get silent(): boolean { return this.muted; }
 
   play(name: Sample, o: Play = {}): void {
     const c = this.ctx;

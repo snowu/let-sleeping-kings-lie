@@ -7,6 +7,7 @@ import { BUILDINGS } from './sim/estate';
 import { LEVELS } from './sim/levels';
 import { STOREYS } from './sim/tower';
 import type { Action, Heist } from './sim/heist';
+import { sound } from './audio/sound';
 import { ui } from './ui';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
@@ -165,6 +166,9 @@ function heists(hall = false): string {
   return `<div class="heists">${hall ? '<button data-level="gallery"><strong>The King\'s Gallery</strong>Back to the paintings.</button>' : ''}${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
 }
 
+/** The sound slider, for the title and the pause card. */
+const volume = () => `<label class="volume">Volume <input type="range" min="0" max="100" value="${sound.silent ? 0 : Math.round(sound.volume * 100)}" aria-label="Volume"></label>`;
+
 const TOUCH = '<p class="how">Left thumb: move, and push far to run. Right thumb: look. Hold the bow to draw, slide to aim, let go to shoot.</p>';
 
 const KEYS = `<dl class="keys">${[
@@ -181,10 +185,10 @@ export const title = () => `<div>
   <p class="go">${ui.touch ? 'Tap to walk into the gallery' : 'Click to walk into the gallery'}</p>
   <p>Or go straight to a heist:</p>
   ${heists()}
-  <p class="install"></p>
+  ${volume()}<p class="install"></p>
 </div>${how()}`;
 
-export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}<p class="install"></p></div>${how()}`;
+export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}${volume()}<p class="install"></p></div>${how()}`;
 export const caught = (dream = false) => `<div><h1>${dream ? 'The dream broke' : 'Caught'}</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
 /** `old` is your best before this run, if you had one. */

@@ -399,6 +399,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
 - Sounds stay where they are as you turn your head. What is behind you is a little duller.
 - What a guard says comes from the guard, on their own storey. No more than three speak at once.
+- **A volume slider** (asked for by the owner) is on the title and the pause card. It is kept on the device and starts at 60%, about 12 dB below the first version, which was too loud. `M` still turns the sound off and on.
 - The limiter catches only the loudest peaks. Before, it lifted faint sounds until everything seemed near.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
