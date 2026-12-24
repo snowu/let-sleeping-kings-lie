@@ -168,7 +168,12 @@ static Hit estate(V p) {
   if (p.z < 26) { V t = p - V{-7.2f, 2.0f, 13.2f}; float bend = .5f * sinf(t.y * .33f), tr = (len2(t.x - bend, t.z) - .62f + .028f * t.y - .5f * exp(-max(t.y, 0.f) * 1.3f) + .06f * sinf(atan2f(t.z, t.x - bend) * 7 + t.y)) * .7f; add(h, max(tr, t.y - 13), WOOD); add(h, seg(t, {.5f, 6.2f, 0}, {4.4f, 9.6f, .6f}, .2f), WOOD); add(h, seg(t, {.3f, 7.5f, 0}, {-3.6f, 11, .5f}, .22f), WOOD); add(h, seg(t, {.4f, 5.2f, 0}, {2.6f, 6.6f, -1}, .12f), WOOD);
     float o = 1e9; for (auto q : {V{4.8f, 10.1f, .6f}, V{2.2f, 12.2f, -.4f}, V{-1.2f, 13.4f, .8f}, V{-4.2f, 11.6f, .2f}, V{1, 14.8f, .6f}, V{3.4f, 14, 1.4f}, V{3.1f, 6.9f, -1.2f}}) o = min(o, len((t - q) * V{.8f, 1.25f, .8f}) - (q.y < 7 ? .75f : 1.75f)); if (o < 1.4f) { o += (fbm(t * 1.5f, 5) - .47f) * 2.5f; o *= .4f; } else o -= .9f; add(h, o, LEAF);
     // Reeds.
-    float n = land(p.x, p.z); if (p.z > 6 && p.z < 17 && p.y - n < 1.6f) { float gx = rep(p.x, .16f), gz = rep(p.z, .22f); int ix = (int)roundf(p.x / .16f), iz = (int)roundf(p.z / .22f); float r = hashi(ix, iz, 5); if (r > .62f) { float up = p.y - n; add(h, max(len2(gx - (r - .8f) * .3f * up * up, gz) - .012f * (1.2f - up / (r * 1.3f)), up - r * 1.3f) * .4f, LEAF); }; }
+    float n = land(p.x, p.z); { float up = p.y - n; if (p.z > 5 && p.z < 18 && up < 3) {
+      // Reeds. A step never goes past the nearest ones, or they come out in pieces.
+      if (up > 1.75f) h.d = min(h.d, max(up - 1.7f, .03f) * .6f); else { float b = 9; int cx = (int)roundf(p.x / .16f), cz = (int)roundf(p.z / .22f);
+        for (int v = -1; v <= 1; v++) for (int w = -2; w <= 2; w++) { int ix = cx + w, iz = cz + v; float r = hashi(ix, iz, 5); if (r < .62f || iz < 28 || iz > 76) continue; float tall = .55f + (r - .62f) * 2.7f, u = clampf(up / tall), a = hashi(ix, iz, 6) - .5f, g = hashi(ix, iz, 7) - .5f;
+          float dx = p.x - ix * .16f - a * .1f - (.05f + a * .28f) * u * u, dz = p.z - iz * .22f - g * .12f - g * .2f * u * u; b = min(b, max(len2(dx, dz * .8f) - .0095f * (1.04f - u * u * u), up - tall)); }
+        add(h, b * .6f, LEAF); h.d = min(h.d, max(.05f, b * .6f)); } } }
     figure(h, p, {3.1f, land(3.1f, 8.6f) - .05f, 8.6f}, 2.9f, RED); figure(h, p, {4.35f, land(4.35f, 9.1f) - .05f, 9.1f}, 3.4f, BLUE); }
   // A boat on the water.
   { V b = p - V{-1.5f, -.3f, 30}; float hull = (len({b.x * .36f, b.y * 1.5f, b.z * 1.1f}) - .62f) * .6f; hull = max(max(hull, b.y - .28f + .07f * cosf(b.x * 1.3f)), -(len({b.x * .38f, (b.y - .2f) * 1.5f, b.z * 1.2f}) - .5f) * .6f); add(h, hull, WOOD); add(h, len((b - V{-.4f, .55f, 0}) * V{1.4f, .75f, 1.4f}) - .42f, RED); add(h, len(b - V{-.4f, 1.15f, 0}) - .15f, RED); add(h, seg(b, {-.1f, .7f, 0}, {1.4f, -.4f, -1.1f}, .025f), WOOD); }
