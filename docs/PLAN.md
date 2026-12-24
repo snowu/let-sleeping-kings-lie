@@ -386,6 +386,14 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - It is drawn by its own daylight (`src/render/day.ts`, `src/render/orchard.ts`): a sun, real shadows and bright shade.
 - A test thief gets out in about 70 seconds. Running straight for the crown always wakes the dream.
 
+**The PS2 look, on trial.** The owner asked whether the whole game could look like a PS2 game. Add `?ps2` to the address to see it; without that, nothing changes. Not decided: whether it replaces shadow and mist.
+
+- Small, dirty textures with the light baked in (`public/art/ps2`, painted by `scripts/ps2-art.py`), and a grain of cloth, metal, wood or stone on every model.
+- About half as many sides on every model, leaves on cut-out cards, a round shadow under each guard, smeared reflections on metal.
+- 448 lines, thinner mist, more bloom, 16-bit colour (`src/render/ps2.ts`, `src/look.ts`).
+- It reads the same light as the guards do, and `scripts/check-light.cjs <url>?ps2` checks it.
+- It shows more in the dark than shadow and mist does, so the lamp at the foot of the screen matters more.
+
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ArrowKind } from '../sim/arrows';
+import { PS2 } from '../look';
 import { Rng } from '../sim/math';
 import { arrowParts } from './arms';
 import { CROWNS, cushion } from './crowns';
@@ -65,12 +66,25 @@ function leaf(s: Solid, at: P3, dir: P3, size: number, paint: Colour, rng: Rng):
   s.face([at, [mid[0] + side[0], mid[1] + side[1], mid[2] + side[2]], tip, [mid[0] - side[0], mid[1] - side[1], mid[2] - side[2]]], [at[0], at[1] - 5, at[2]], paint);
 }
 
+/** Two cards across each other: the way a console grew leaves. */
+export function clump(s: Solid, cell: number, at: P3, size: number, rng: Rng, n: P3 = [0, 1, 0], planes = 2): void {
+  const turn = rng.next() * Math.PI;
+  for (let i = 0; i < planes; i++) {
+    const a = turn + (i / planes) * Math.PI, t = cell === 2 ? 0 : (rng.next() - 0.5) * 0.7;
+    s.card(cell, at, [Math.cos(a) * size, 0, Math.sin(a) * size], [-Math.sin(a) * t * size, size * (cell === 2 ? 0.7 : 1), Math.cos(a) * t * size], n);
+  }
+}
+
 const GREENS: Colour[] = ['leaf', 'leaf2', 'leaf3'];
 
 /** A tile of brush, two metres across and as high as your chest. */
 export function bush(kind: number): THREE.BufferGeometry {
   return made(`bush${kind}`, (s) => {
     const rng = new Rng(40 + kind);
+    if (PS2) {
+      for (const [x, z, y, r] of [[-0.5, -0.5, 0.5, 0.62], [0.5, -0.45, 0.6, 0.66], [-0.45, 0.5, 0.55, 0.6], [0.55, 0.45, 0.48, 0.6], [0, 0, 0.72, 0.68], [0.05, -0.75, 0.35, 0.45], [-0.75, 0.05, 0.38, 0.45], [0.72, 0, 0.4, 0.45], [0, 0.75, 0.35, 0.45]]) clump(s, 0, [x, y, z], r, rng, [x * 0.8, 0.7, z * 0.8], 3);
+      return;
+    }
     for (let i = 0; i < 520; i++) {
       const lump = i % 5, cx = [-0.5, 0.5, -0.45, 0.55, 0][lump], cz = [-0.5, -0.45, 0.5, 0.45, 0][lump], r = [0.55, 0.5, 0.52, 0.56, 0.6][lump], h = [0.95, 1.1, 1.0, 0.9, 1.2][lump];
       const a = rng.next() * Math.PI * 2, t = rng.next(), up = Math.sqrt(t), out = Math.sqrt(1 - t);
@@ -97,7 +111,8 @@ export function tree(kind: number): THREE.BufferGeometry {
         radii.push(r * (1 - (i / 4) * (left ? 0.38 : 0.95)));
       }
       s.tube(line, radii, 'bark', left > 2 ? 9 : 5);
-      if (left <= 1) for (let i = 0; i < 2; i++) { const q = line[1 + Math.floor(rng.next() * 4)]; leaf(s, [q[0] + (rng.next() - 0.5) * 0.4, q[1] + (rng.next() - 0.5) * 0.3, q[2] + (rng.next() - 0.5) * 0.4], [rng.next() - 0.5, rng.next() * 0.7 - 0.2, rng.next() - 0.5], 0.22, GREENS[Math.floor(rng.next() * 2.99)], rng); }
+      if (PS2 && left === 1) clump(s, 1, [line[3][0], line[3][1] + 0.1, line[3][2]], 0.75, rng);
+      else if (!PS2 && left <= 1) for (let i = 0; i < 2; i++) { const q = line[1 + Math.floor(rng.next() * 4)]; leaf(s, [q[0] + (rng.next() - 0.5) * 0.4, q[1] + (rng.next() - 0.5) * 0.3, q[2] + (rng.next() - 0.5) * 0.4], [rng.next() - 0.5, rng.next() * 0.7 - 0.2, rng.next() - 0.5], 0.22, GREENS[Math.floor(rng.next() * 2.99)], rng); }
       if (!left) return;
       for (let i = 0, n = left > 3 ? 4 : 3; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + rng.next() * 1.2, wide = 0.55 + rng.next() * 0.5;

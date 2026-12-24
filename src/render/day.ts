@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { PS2 } from '../look';
+import { SKIN_GLSL, skin } from './ps2';
 import { LIGHT_GLSL, Shared } from './light';
 
 /** Towards the sun of the dreams. High, but far enough over to throw a shadow. */
@@ -23,6 +25,7 @@ const FRAG = /* glsl */ `
   varying vec3 vWorld; varying vec3 vNormalW; varying vec3 vLitAt; varying vec2 vUv; varying float vTall;
   ${LIGHT_GLSL}
   ${SKY_GLSL}
+  ${PS2 ? SKIN_GLSL : ''}
   float open(sampler2D depth, vec3 at, float px, float bias) {
     float sum = 0.0, turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     for (int i = 0; i < 9; i++) {
@@ -39,7 +42,10 @@ const FRAG = /* glsl */ `
     float far = length(view);
     view /= far;
     vec3 a = abs(n);
-    vec2 flat2 = a.y > max(a.x, a.z) ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
+    ${PS2 ? `float metal; vec4 tex = skin(a, metal);
+    leaf = leaf || vUv.x > 1.5;
+    vec3 paint = pow(tex.rgb, vec3(2.0)) * (leaf ? 1.05 : uMetres > 0.0 ? 1.1 : 0.62);
+    if (metal > 0.5) tex.a = 0.88;` : `vec2 flat2 = a.y > max(a.x, a.z) ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
     vec4 tex = texture2D(map, uMetres > 0.0 ? flat2 / uMetres : vUv);
     vec3 paint = pow(tex.rgb, vec3(2.2));
     if (uMetres > 0.0) {
@@ -49,7 +55,7 @@ const FRAG = /* glsl */ `
       // An old summer: nothing is as bright as paint out of the pot.
       float grey = dot(paint, vec3(0.3, 0.55, 0.15));
       paint = leaf ? mix(vec3(grey), paint, 0.55) * vec3(1.0, 0.82, 0.42) * 0.85 : mix(vec3(grey), paint, 0.9) * 0.72;
-    }
+    }`}
     vec4 s = uFrom * vec4(vWorld + n * 0.05, 1.0);
     vec3 at = s.xyz * 0.5 + 0.5;
     float sun = min(open(tStill, at, 0.0011, 0.0009), open(tMoving, at, 0.0013, 0.0022)), dotted = dot(n, uSun);
@@ -86,11 +92,17 @@ const PLACE = 'varying vec3 vDir; void main() { vDir = position; gl_Position = p
 export class Day {
   private readonly shades = [2048, 1024].map((s) => new THREE.WebGLRenderTarget(s, s, { depthTexture: new THREE.DepthTexture(s, s, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
   private readonly from = new THREE.OrthographicCamera();
-  private readonly plain = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
+  private readonly plain: THREE.Material;
   private readonly own = { tStill: { value: this.shades[0].depthTexture }, tMoving: { value: this.shades[1].depthTexture }, uFrom: { value: new THREE.Matrix4() }, uSun: { value: SUN } };
   private drawn = false;
 
-  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture, private readonly vert: string) {}
+  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture, private readonly vert: string) {
+    this.plain = !PS2 ? new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }) : new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { uCards: { value: get('cards') } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D uCards; varying vec2 vUv; void main() { if (vUv.x > 1.5 && texture2D(uCards, vec2((vUv.x - 2.0) / 3.0, vUv.y)).a < 0.42) discard; gl_FragColor = vec4(1.0); }',
+    });
+  }
 
   /** For a new dream of this size, in metres. */
   begin(wide: number, deep: number): void {
@@ -106,7 +118,7 @@ export class Day {
 
   material(map: THREE.Texture, name: string, metres: number, model: boolean): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { ...this.shared, ...this.own, map: { value: map }, uTint: { value: new THREE.Vector3(...(DAY[name] ?? [0.4, 0.4, 0.4])) }, uMetres: { value: metres }, uModel: { value: +model }, uFixed: { value: -1 } },
+      uniforms: { ...this.shared, ...this.own, map: { value: map }, uTint: { value: new THREE.Vector3(...(DAY[name] ?? [0.4, 0.4, 0.4])) }, uMetres: { value: metres }, ...(PS2 ? { ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!name } } : {}), uModel: { value: +model }, uFixed: { value: -1 } },
       vertexShader: this.vert, fragmentShader: FRAG, side: metres ? THREE.FrontSide : THREE.DoubleSide,
     });
   }

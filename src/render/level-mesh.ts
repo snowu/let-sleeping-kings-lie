@@ -8,6 +8,10 @@ import { dress } from './dress';
 import { type Curtain, buildGallery } from './gallery';
 import { buildLandmarks, greatBell } from './landmarks';
 import { orchard } from './orchard';
+import { PS2 } from '../look';
+import { Rng } from '../sim/math';
+import { clump } from './models';
+import { Solid } from './solid';
 import type { Surface } from './style';
 
 export type Paint = (tex: Surface) => THREE.Material;
@@ -140,6 +144,17 @@ export class LevelMesh {
       this.bell = new THREE.Mesh(greatBell(), paint('palette'));
       this.bell.position.set(p.x, (p.y ?? 0) + 4.6, p.z);
       this.root.add(this.bell);
+    }
+    if (PS2 && !map.noon) {
+      // Tufts of grass where the ground is open.
+      const tufts = new Map<string, Solid>(), rng = new Rng(21);
+      for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.at(x, y) === ',' || map.at(x, y) === 'T') {
+        const key = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`, s = tufts.get(key) ?? new Solid();
+        s.tall = 0;
+        tufts.set(key, s);
+        for (let i = 0; i < 3; i++) clump(s, 2, [(x + rng.next()) * TILE, 0.12, (y + rng.next()) * TILE], 0.18 + rng.next() * 0.14, rng);
+      }
+      for (const s of tufts.values()) { const m = new THREE.Mesh(s.build(), paint('palette')); m.name = 'tufts'; this.root.add(m); }
     }
     if (heist.level.id === 'estate') this.root.add(buildChapel(paint));
     if (heist.level.frames) { const g = buildGallery(heist, paint); this.breath = g.breath; this.curtain = g.curtain; this.root.add(g.root); }

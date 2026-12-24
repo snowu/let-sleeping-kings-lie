@@ -61,6 +61,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
       h.light.torches.forEach((t, i) => { t.lit = !(extra.off ?? []).includes(i); });
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
       view.shared.uShowLight.value = 1;
+      // Blades of grass stand between you and the ground, as props do. The ground is what counts.
+      view.scene.traverse((o) => { if (o.name === 'tufts') o.visible = false; });
       view.draw(1, 0, yaw, -0.35, 0);
       const floor = +extra.up || 0, blocked = (a, b, c, d) => h.map.blocked(a, b, c, d, true, floor);
       const leaves = view.brush.map((b) => b.mesh.position), diffs = [];

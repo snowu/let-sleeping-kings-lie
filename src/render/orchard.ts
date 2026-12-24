@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Heist } from '../sim/heist';
 import { TILE, centre } from '../sim/map';
 import { Rng } from '../sim/math';
+import { PS2 } from '../look';
+import { clump } from './models';
 import { surround } from './gallery';
 import { Colour, P3, Solid } from './solid';
 
@@ -31,7 +33,9 @@ export function fruitTree(kind: number): THREE.BufferGeometry {
     s.tube([[top[0] * 0.75, 1.15, top[2] * 0.4], [top[0] + c[0] * 0.12, 2.0, top[2] + c[2] * 0.12], [c[0] * 0.5 + j() * 0.3, 2.65 + rng.next() * 0.3, c[2] * 0.5], c], [0.13, 0.13, 0.08, 0.03], 'bark', 7);
   }
   for (const [c, r] of lumps) {
-    for (let i = 0, n = Math.round(520 * r * r); i < n; i++) {
+    s.tall = LEAF;
+    if (PS2) for (let i = 0; i < 7; i++) { const a = rng.next() * Math.PI * 2, y = rng.next() * 1.4 - 0.6, m: P3 = [Math.cos(a) * 0.6, y, Math.sin(a) * 0.6], z = r * (0.62 + rng.next() * 0.2); clump(s, 0, [c[0] + m[0] * r, Math.max(2.45 + z * 0.75, c[1] + y * r * 0.7), c[2] + m[2] * r], z, rng, [m[0] * 0.8, 0.6 + y * 0.4, m[2] * 0.8]); }
+    else for (let i = 0, n = Math.round(520 * r * r); i < n; i++) {
       const a = rng.next() * Math.PI * 2, y = rng.next() * 1.9 - 0.9, o = Math.sqrt(Math.max(0, 1 - y * y)), deep = 0.72 + rng.next() * 0.36, m: P3 = [Math.cos(a) * o, y, Math.sin(a) * o];
       const at: P3 = [c[0] + m[0] * r * deep * 1.12, Math.max(2.45, c[1] + y * r * deep * 0.86), c[2] + m[2] * r * deep * 1.12];
       s.tall = LEAF;
@@ -52,19 +56,21 @@ export function orchard(heist: Heist): THREE.BufferGeometry {
     const c = centre({ x, y });
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
       if (!inside(x + dx, y + dy) || solid(x + dx, y + dy)) continue;
-      for (let i = 0; i < 620; i++) {
+      if (PS2) for (let i = 0; i < 5; i++) { const a = (i + rng.next()) * 0.4 - 1; clump(s, 0, [c.x + dx * 0.95 - dy * a, i % 2 ? HEDGE - 0.05 : rng.next() * 2.6, c.z + dy * 0.95 + dx * a], 0.26 + rng.next() * 0.12, rng, [dx * 0.8, 0.5, dy * 0.8]); }
+      else for (let i = 0; i < 620; i++) {
         const a = rng.next() * 2.14 - 1.07, h = rng.next() * HEDGE, out = 0.97 + rng.next() * 0.09;
         const l = Math.hypot(1, 0.3), n: P3 = [dx / l, 0.3 / l, dy / l];
         leaf(s, [c.x + dx * out - dy * a, h, c.z + dy * out + dx * a], n, 0.1 + rng.next() * 0.08, rng.next() < 0.45 ? 'leaf3' : GREENS[Math.floor(rng.next() * 2)], rng);
       }
     }
-    for (let i = 0; i < 200; i++) leaf(s, [c.x + (rng.next() * 2 - 1) * 1.03, HEDGE + (rng.next() - 0.5) * 0.1, c.z + (rng.next() * 2 - 1) * 1.03], [0, 1, 0], 0.1 + rng.next() * 0.08, GREENS[Math.floor(rng.next() * 2)], rng);
+    if (!PS2) for (let i = 0; i < 200; i++) leaf(s, [c.x + (rng.next() * 2 - 1) * 1.03, HEDGE + (rng.next() - 0.5) * 0.1, c.z + (rng.next() * 2 - 1) * 1.03], [0, 1, 0], 0.1 + rng.next() * 0.08, GREENS[Math.floor(rng.next() * 2)], rng);
   }
   // Grass stands up off the ground, longest where nobody walks.
   for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
     const g = map.at(x, y);
     if (g !== ',' && g !== 'T') continue;
-    for (let i = 0; i < 190; i++) {
+    if (PS2) for (let i = 0; i < 5; i++) clump(s, 2, [(x + rng.next()) * TILE, 0.1, (y + rng.next()) * TILE], 0.16 + rng.next() * 0.12, rng);
+    else for (let i = 0; i < 190; i++) {
       const px = (x + rng.next()) * TILE, pz = (y + rng.next()) * TILE, a = rng.next() * Math.PI * 2, tuft = 0.5 + 0.5 * Math.sin(px * 1.9 + Math.sin(pz * 1.3) * 2) * Math.sin(pz * 1.7), h = 0.07 + rng.next() * 0.07 + tuft * 0.13, w = 0.008, bend = h * 0.55, b = rng.next() * 6.283;
       s.shaped([[px - Math.cos(a) * w, -0.01, pz - Math.sin(a) * w], [px + Math.cos(a) * w, -0.01, pz + Math.sin(a) * w], [px + Math.cos(b) * bend, h, pz + Math.sin(b) * bend]], [Math.cos(b) * 0.3, 0.95, Math.sin(b) * 0.3], rng.next() < 0.5 ? 'leaf2' : 'leaf');
     }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+import { PS2 } from '../look';
+
 export type P3 = [number, number, number];
 /** Flat colours for things that are modelled, not papered: stone trim, robes, gold. */
 const COLOURS = {
@@ -19,6 +21,14 @@ const COLOURS = {
 } satisfies Record<string, number[]>;
 export type Colour = keyof typeof COLOURS;
 const NAMES = Object.keys(COLOURS) as Colour[];
+/** What each colour is made of, for the PS2 look: cloth, metal, wood, stone, leather, mail. */
+const MADE: Partial<Record<Colour, number>> = {
+  stone: 3, pale: 3, slate: 3, bone: 4, gold: 1, steel: 1, iron: 1, brass: 1, lead: 1, wood: 2, bark: 2.5, yew: 2, horn: 2, leather: 4, hide: 4, ink: 5,
+};
+export const KINDS = NAMES.map((n) => MADE[n] ?? 0);
+/** Fewer sides, as a console could afford. */
+const spare = (n: number): number => (!PS2 ? n : n >= 12 ? Math.max(7, Math.round(n * 0.45)) : n >= 8 ? 6 : Math.min(n, 5));
+const sparse = (n: number): number => (!PS2 ? n : n >= 5 ? Math.max(4, Math.round(n * 0.45)) : n);
 
 export function paletteTexture(): THREE.DataTexture {
   const data = new Uint8Array(NAMES.flatMap((n) => { const c: number[] = COLOURS[n]; return [c[0], c[1], c[2], c[3] ?? 255]; }));
@@ -63,6 +73,15 @@ export class Solid {
     for (let i = 1; i < p.length - 1; i++) for (const k of [0, i, i + 1]) { this.pos.push(...p[k]); this.nrm.push(...n); this.uv.push(u, 0.5); this.lit.push(this.tall); }
   }
 
+  /** A cut-out picture: 0 a clump of leaves, 1 a twig, 2 a tuft of grass. `across` and `up` are half its size, and it is lit as if it faced `n`. */
+  card(cell: number, c: P3, across: P3, up: P3, n: P3): void {
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+      this.pos.push(c[0] + across[0] * a + up[0] * b, c[1] + across[1] * a + up[1] * b, c[2] + across[2] * a + up[2] * b);
+      this.nrm.push(...n); this.lit.push(this.tall);
+      this.uv.push(2 + cell + (a + 1) / 2 * 0.98 + 0.01, (b + 1) / 2 * 0.98 + 0.01);
+    }
+  }
+
   /** Eight corners: the low four in order, then the high four above them. */
   hexa(c: P3[], paint: Colour): void {
     const mid = c.reduce<P3>((m, p) => [m[0] + p[0] / 8, m[1] + p[1] / 8, m[2] + p[2] / 8], [0, 0, 0]);
@@ -75,6 +94,8 @@ export class Solid {
 
   /** Rings of [radius, height, colour of the band below it], stacked up an axis. Radius is to the flat of a side. */
   turned(x: number, z: number, sides: number, rings: [number, number, Colour?][], turn = 0.5, depth = 1): void {
+    const round = sides >= 12;
+    if (round) sides = spare(sides);
     const k = 1 / Math.cos(Math.PI / sides);
     const at = (r: number, y: number, i: number): P3 => { const a = ((i + turn) / sides) * Math.PI * 2; return [x + Math.cos(a) * r * k, y, z + Math.sin(a) * r * k * depth]; };
     for (let j = 1; j < rings.length; j++) {
@@ -83,7 +104,7 @@ export class Solid {
       const first = this.pos.length;
       for (let i = 0; i < sides; i++) this.face(r1 < 1e-4 ? [at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i)] : r0 < 1e-4 ? [at(r1, y1, i), at(r1, y1, i + 1), at(r0, y0, i)] : [at(r0, y0, i), at(r0, y0, i + 1), at(r1, y1, i + 1), at(r1, y1, i)], mid, paint);
       // Many sides are meant to read as round.
-      if (sides >= 12 && Math.abs(y1 - y0) > 0.03) for (let i = first; i < this.pos.length; i += 3) {
+      if (round && Math.abs(y1 - y0) > 0.03) for (let i = first; i < this.pos.length; i += 3) {
         const nx = this.pos[i] - x, nz = (this.pos[i + 2] - z) / depth, l = Math.hypot(nx, nz) || 1, ny = (r0 - r1) / (y1 - y0), m = Math.hypot(1, ny);
         this.nrm[i] = nx / l / m; this.nrm[i + 1] = ny / m; this.nrm[i + 2] = nz / l / m;
       }
@@ -109,6 +130,7 @@ export class Solid {
 
   /** A surface given point by point, `u` and `v` from 0 to 1. Draw it from both sides. */
   sheet(at: (u: number, v: number) => P3, nu: number, nv: number, paint: Colour | ((u: number, v: number) => Colour)): void {
+    nu = sparse(nu); nv = sparse(nv);
     const e = 0.01, normal = (u: number, v: number): P3 => {
       const a = sub(at(u + e, v), at(u - e, v)), b = sub(at(u, Math.min(1, v + e)), at(u, Math.max(0, v - e)));
       const n: P3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], l = Math.hypot(...n) || 1;
@@ -122,6 +144,7 @@ export class Solid {
 
   /** A round limb along a line of points, each with its own thickness. `round`: light it as it swells and narrows, too. */
   tube(line: P3[], radii: number[], paint: Colour, sides = 10, flat = 1, round = false): void {
+    sides = spare(sides);
     const rings = line.map((p, i) => {
       const d = sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]), l = Math.hypot(...d) || 1, t: P3 = [d[0] / l, d[1] / l, d[2] / l];
       const ref: P3 = Math.abs(t[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0];

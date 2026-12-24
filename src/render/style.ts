@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Day } from './day';
+import { PS2 } from '../look';
+import { FINAL_PS2, FRAG_PS2, VERT_PS2, skin } from './ps2';
 import { HUES, LIGHT_GLSL, Shared } from './light';
 
 /** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
@@ -142,26 +144,26 @@ const FLAME = /* glsl */ `
 export class Stylist {
   readonly uTime = { value: 0 };
   readonly day: Day;
-  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) { this.day = new Day(shared, get, VERT); }
+  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) { this.day = new Day(shared, get, PS2 ? VERT_PS2(VERT) : VERT); }
 
   surface(tex: Surface): THREE.ShaderMaterial {
     const [name, metres] = SURFACES[tex];
-    if (this.shared.uDay.value) return this.day.material(this.get(name || 'palette'), name, metres, false);
-    return this.make(name ? this.get(name) : this.get('palette'), { metres, pane: tex === 'glass' || tex === 'rose' });
+    if (this.shared.uDay.value) return this.day.material(this.get(PS2 && (name === 'stone' || name === 'slates') ? 'hedge' : name || 'palette'), name, metres, false);
+    return this.make(name ? this.get(name) : this.get('palette'), { metres, papered: !!name, pane: tex === 'glass' || tex === 'rose' });
   }
 
   /** For models, which take their colours from the palette. */
   /** `shine`: it is polished, like a crown. */
   model(fixed = -1, shine = false): THREE.ShaderMaterial { return this.make(this.get('palette'), { model: true, fixed, shine }); }
 
-  private make(map: THREE.Texture, o: { metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean }): THREE.ShaderMaterial {
+  private make(map: THREE.Texture, o: { papered?: boolean; metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean }): THREE.ShaderMaterial {
     if (this.shared.uDay.value && o.model && (o.fixed ?? -1) < 0) return this.day.material(map, '', 0, true);
     return new THREE.ShaderMaterial({
       uniforms: {
-        ...this.shared, map: { value: map },
+        ...this.shared, map: { value: map }, ...(PS2 ? { ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!o.papered } } : {}),
         uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uShine: { value: +!!o.shine }, uFixed: { value: o.fixed ?? -1 },
       },
-      vertexShader: VERT, fragmentShader: FRAG, side: o.model ? THREE.DoubleSide : THREE.FrontSide,
+      vertexShader: PS2 ? VERT_PS2(VERT) : VERT, fragmentShader: PS2 ? FRAG_PS2(TONE) : FRAG, side: o.model || (PS2 && !o.papered) ? THREE.DoubleSide : THREE.FrontSide,
     });
   }
 
@@ -251,7 +253,7 @@ const AIR = /* glsl */ `
     float through = 1.0, last = 0.0;
     // Offset by a fixed pattern, so that the steps never show as bands or crawl.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float thick = 0.085;
+    float thick = ${PS2 ? '0.045' : '0.085'};
     for (int i = 0; i < 36; i++) {
       float t = pow((float(i) + jitter) / 36.0, 1.6) * len, dt = pow((float(i) + 1.0) / 36.0, 1.6) * len - last;
       last += dt;
@@ -340,7 +342,7 @@ export class Finish {
       air: mat(AIR, { ...shared, uTime: stylist.uTime, tDepth: { value: this.scene.depthTexture }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uOpen: { value: 0 } }),
       merge: mat(MERGE, { tScene: { value: this.scene.texture }, tAir: { value: this.air.texture }, tDepth: { value: this.scene.depthTexture }, uHalf: { value: new THREE.Vector2(1 / this.air.width, 1 / this.air.height) } }),
       blur: mat(BLUR, { tMap: { value: null }, uStep: { value: new THREE.Vector2() }, uFloor: { value: 0 } }),
-      final: mat(FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uDay: shared.uDay, uFlash: { value: new THREE.Vector4() } }),
+      final: mat(PS2 ? FINAL_PS2 : FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uDay: shared.uDay, uFlash: { value: new THREE.Vector4() } }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.air);
     this.stage.add(this.quad);
@@ -365,7 +367,7 @@ export class Finish {
     for (const [round, wide] of [1, 2.6].entries()) for (const across of [1, 0]) {
       blur.uniforms.tMap.value = from;
       blur.uniforms.uStep.value.set((across * wide * 4) / this.w, ((1 - across) * wide * 4) / this.h);
-      blur.uniforms.uFloor.value = round === 0 && across ? (this.shared.uDay.value ? 0.86 : 0.55) : 0;
+      blur.uniforms.uFloor.value = round === 0 && across ? (this.shared.uDay.value ? 0.86 : PS2 ? 0.4 : 0.55) : 0;
       const to = this.soft[across];
       this.pass(gl, blur, to);
       from = to.texture;

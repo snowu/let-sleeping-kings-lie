@@ -9,6 +9,8 @@ import type { Art } from './art';
 import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
+import { PS2 } from '../look';
+import { LINES, blob } from './ps2';
 import { ui } from '../ui';
 import { Warden } from './warden';
 import { PLINTH, plinth } from '../sim/gallery';
@@ -81,8 +83,8 @@ export class Renderer {
   }
 
   /** The most lines to draw. It comes down until the picture runs smoothly, and never creeps back up by itself. */
-  private lines = ui.touch ? 720 : 1080;
-  private slow = { time: 0, frames: 0, before: 0, settled: false };
+  private lines = PS2 ? LINES : ui.touch ? 720 : 1080;
+  private slow = { time: 0, frames: 0, before: 0, settled: PS2 };
 
   /** Every second and a half of play: if frames take too long, draw fewer pixels. If that does not help, pixels were not the trouble. */
   pace(dt: number): void {
@@ -204,6 +206,7 @@ export class Renderer {
     this.knives = [0, 1, 2, 3].map(() => add('knife', 0, -5, 0, 1.4));
     for (const w of this.wardens) {
       this.scene.add(w.root);
+      if (PS2) w.root.add(blob(this.shared));
       if (w.guard.lantern >= 0) this.lanterns.push({ warden: w, thing: add('lantern', w.guard.x, w.guard.y, w.guard.z, 0.5) });
     }
     this.brush = [];

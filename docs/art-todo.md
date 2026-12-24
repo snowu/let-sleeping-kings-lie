@@ -10,4 +10,6 @@ The three paintings in the king's gallery are `public/art/paintings/vault-01.web
 
 `noon.webp` hangs with them. It is a picture of the dream level itself, worked over by `scripts/dream-painting.cjs` and `.py`, so it is the weakest of the four and the first to repaint. The orchard, the dreamers and the crown of blossom are models: `src/render/orchard.ts` and `crowns.ts`.
 
+The PS2 look on trial has its own 22 small pictures in `public/art/ps2`, painted by `scripts/ps2-art.py`. `mural`, `drape`, `glass` and `rose` are the old ones made small, so they still look too much like a children's book.
+
 The app icon is `scripts/icon.svg`, drawn at three sizes in `public/icons/`.
