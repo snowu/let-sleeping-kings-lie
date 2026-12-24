@@ -340,6 +340,17 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - Phones start at 720 lines, computers at 1080. If frames take longer than 1/48 s, the picture gets coarser step by step, to 432 or 720, and stops if that does not help.
 - Tested only with a phone emulated in a browser. Whether a real phone keeps up with 670,000 triangles is not known.
 
+**The Bell Tower**, the third heist (the idea agreed by the owner; the map is **proposed**, not built)
+
+- One tower in a churchyard, seven storeys, drawn in `docs/tower-0.txt` to `tower-6.txt`. New letters: `r`, `l` and `u` are stairs, rising east, west and north; the storey above is open over them.
+- **The crown** stands in the belfry beside the great bell. Everything else is on the way up.
+- **Four ways up,** each checked by script to work without the others: the stairs, crossing every room to a locked last door, with the key in the clock-keeper's room; the scaffolding outside, in moonlight; the bell ropes and the clock's weight shaft; and a chimney behind the furnace wall, which must be broken open.
+- **The bell** rings for 12 s every 3 minutes, and the clock can be heard winding up before it does. While it rings no guard hears anything. That is when to run, break the wall or drag a body. They still see.
+- **Ten guards.** One, with a lantern, walks the stairs from the ground to the fifth floor and back, so no floor is ever safe for long. When the crown goes, the great bell rings and they all start climbing.
+- **Ways out:** the gate you came by, and the postern in the north-east. Down is quicker than up, and louder.
+- Three false walls, seven things to find.
+- **What the game must learn first:** stairs, for you and for guards, who then can follow a chase from floor to floor; doors, keys and the crown above the ground floor; the bell.
+
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**
