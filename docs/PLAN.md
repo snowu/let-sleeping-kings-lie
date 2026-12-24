@@ -326,6 +326,20 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - Light rolls off softly: a flame is an ember-red pool, not a white flash, and takes a moment to catch and to die. Fire arrows light 7 m and burn for 10 s, not 14, but guards read the same light, so a fire still gives you away.
 - The copied arcade sounds are gone. Real recordings, placed in space, with an echo that fits where you stand. See [credits.md](credits.md).
 
+**Dragging bodies** (asked for by the owner)
+
+- `F` beside a body takes hold of it, `F` again leaves it. You go bent double at 1.3 m/s, with no run, bow, torch or hook; reaching for any of them, or rolling, lets go. It scrapes: 3 m for every 0.8 m, more on gravel.
+- Left in a bush it is hidden for good. Left in the dark it is only harder to see. Either way the guard is still missed after 35 s.
+- A sleeper who wakes in your hands wakes for real. A body can slip from your grip at a corner, but never comes through a wall.
+- The first time you hide in leaves, a hint says what they are for. It shows once per device.
+
+**Phones, and installing it** (asked for by the owner)
+
+- `src/touch.ts`: the left thumb moves from wherever it lands, and runs if pushed far; the right looks. Buttons light up when they would do something. The bow button also aims.
+- It is a web app: `public/manifest.webmanifest` and `src/sw.js`. Installed, it opens full screen and plays without a connection. The page comes from the network when there is one, so a new version shows at once.
+- Phones start at 720 lines, computers at 1080. If frames take longer than 1/48 s, the picture gets coarser step by step, to 432 or 720, and stops if that does not help.
+- Tested only with a phone emulated in a browser. Whether a real phone keeps up with 670,000 triangles is not known.
+
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
 **Known flaws, in the order to take them**
@@ -351,4 +365,4 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - The first heist's name. Proposed: *The Loose Stone*, after [Herodotus's tale](https://en.wikipedia.org/wiki/Rhampsinit) of the builder who left one removable stone in the king's treasury.
 - Should being caught restart the heist, or give one escape first?
 - Will the finished game allow killing, and what does it cost?
-- Phones: Looting Simulator plays on them. Free movement needs its own touch controls.
+- Phones: is it fun with two thumbs, or does it need easier rules there?

@@ -103,6 +103,9 @@ export function voice(h: Heist, hud: Hud): void {
       case 'pick': mine('leather', 0.18); break;
       case 'takedown': here('punch', 0.6); here('cloth', 0.3, { after: 0.08 }); here('mutter', 0.16, { rate: 0.6, dull: 900 }); here('thump', 0.5, { after: 0.45 }); here('plate', 0.12, { after: 0.48, rate: 0.7 }); break;
       case 'pull': here('leaves', 0.5); here('punch', 0.45, { after: 0.1 }); here('leaves', 0.35, { after: 0.4, rate: 0.85 }); break;
+      case 'grab': here('cloth', 0.35); here('plate', 0.1, { after: 0.06, rate: 0.8 }); break;
+      case 'scrape': here('cloth', 0.28, { rate: 0.6, dull: 1800 }); here(groundAt(h, e as Vec & { y: number }), 0.22, { rate: 0.6, after: 0.05 }); if (Math.random() < 0.4) here('plate', 0.07, { rate: 0.7, after: 0.1 }); break;
+      case 'let go': here('thump', 0.25, { rate: 1.1 }); here(h.guards.some((g) => g.stowed && g.x === e.x && g.z === e.z) ? 'leaves' : 'cloth', 0.35); break;
       case 'swing': here('blade', 0.55, { rate: 0.75 }); here('whoosh', 0.18, { rate: 1.6 }); break;
       case 'aim': here('blade', 0.3, { rate: 1.3 }); hud.say(pick(['Up there!', 'Get down from there!', 'I can see you up there!']), 'chase', pan); break;
       case 'throw': here('whoosh', 0.4, { rate: 1.7 }); break;

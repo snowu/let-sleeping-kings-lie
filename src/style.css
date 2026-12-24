@@ -1,7 +1,8 @@
 :root { color-scheme: dark; --mist: #dfe6e4; --dim: #93a2a6; --night: #0b1012; --warm: #ecd9ae; --red: #e8563f; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+body { -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 body { font: 17px/1.45 Spectral, Georgia, serif; color: var(--mist); user-select: none; }
 canvas { display: block; width: 100%; height: 100%; }
 
@@ -30,7 +31,7 @@ canvas { display: block; width: 100%; height: 100%; }
 #ear i { display: block; height: 4px; margin-top: -1px; width: 0; border-radius: 2px; background: var(--mist); }
 
 #card { position: fixed; inset: 0; display: none; padding: clamp(20px, 5vh, 56px) clamp(20px, 6vw, 96px); cursor: pointer; background: #060a0cc8; overflow-y: auto; }
-#card.on { display: flex; flex-direction: column; justify-content: center; gap: 4vh; }
+#card.on { display: flex; flex-direction: column; justify-content: safe center; gap: 4vh; }
 #card.title { background: linear-gradient(90deg, #070b0de6 0, #070b0da8 42%, #070b0d00 72%), linear-gradient(0deg, #070b0dd0 0, #070b0d00 34%); }
 #card.title h1 { font-size: clamp(46px, 8.2vh, 88px); max-width: 7.6em; }
 #card.light { background: linear-gradient(90deg, #060a0cd0, #060a0c00 70%); pointer-events: none; }
@@ -40,7 +41,7 @@ canvas { display: block; width: 100%; height: 100%; }
 #card .go { margin-top: 18px; color: var(--warm); }
 #card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 22px; margin: 18px 0; }
 #card dt { color: var(--dim); } #card dd { margin: 0; }
-.heists { display: grid; gap: 4px; margin-top: 22px; max-width: 460px; }
+.heists { display: grid; align-items: start; gap: 4px; margin-top: 22px; max-width: 460px; }
 .heists button { padding: 10px 14px; margin-left: -14px; font: inherit; line-height: 1.35; text-align: left; color: var(--dim); cursor: pointer; background: none; border: 0; border-radius: 3px; }
 .heists strong { display: block; font: 400 30px/1.1 'Grenze Gotisch', Spectral, serif; color: var(--warm); }
 .heists button:hover, .heists button:focus-visible { background: #dfe6e41c; color: var(--mist); outline: none; }
@@ -48,3 +49,51 @@ canvas { display: block; width: 100%; height: 100%; }
 .keys div { display: flex; gap: 8px; } #card .keys dt { color: var(--mist); }
 
 #plan { position: fixed; inset: 0; margin: auto; width: auto; height: auto; max-width: 92vw; max-height: 90vh; box-shadow: 0 0 80px 30px #000; }
+
+#hint { position: absolute; left: 0; right: 0; bottom: 92px; margin: auto; max-width: 34em; padding: 0 20px; text-align: center; color: var(--warm); }
+.install:empty { display: none; }
+.install { color: var(--dim); }
+.install button { margin-right: .6em; padding: 8px 16px; font: inherit; color: var(--night); background: var(--warm); border: 0; border-radius: 3px; cursor: pointer; }
+#card .how { font-size: 15px; color: var(--dim); }
+
+/* Playing with two thumbs. Everything keeps clear of notches and rounded corners. */
+#touch { --l: max(18px, env(safe-area-inset-left)); --r: max(18px, env(safe-area-inset-right)); --b: max(16px, env(safe-area-inset-bottom)); --t: max(12px, env(safe-area-inset-top)); position: fixed; inset: 0; touch-action: none; }
+#touch button { position: absolute; display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border: 1.5px solid #dfe6e440; border-radius: 50%; background: #0b101266; color: #dfe6e499; font: 500 13px/1.1 Spectral, serif; text-transform: capitalize; touch-action: none; }
+#touch svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#touch button.on { color: var(--warm); border-color: #ecd9aea0; }
+#touch button.down { background: #dfe6e440; }
+#touch .t-use { right: calc(var(--r) + 74px); bottom: calc(var(--b) + 4px); width: 72px; height: 72px; }
+#touch .t-bow { right: var(--r); bottom: calc(var(--b) + 78px); width: 72px; height: 72px; }
+#touch .t-roll { right: calc(var(--r) + 4px); bottom: calc(var(--b) + 8px); }
+#touch .t-hook { right: calc(var(--r) + 84px); bottom: calc(var(--b) + 90px); }
+#touch .t-crouch { right: calc(var(--r) + 160px); bottom: calc(var(--b) + 8px); }
+#touch .t-arrow { right: var(--r); bottom: calc(var(--b) + 160px); width: 72px; height: 38px; border-radius: 19px; }
+#touch .t-ease { left: calc(var(--l) + 60px); bottom: calc(var(--b) + 150px); }
+#touch .t-leanL { left: var(--l); top: calc(var(--t) + 58px); width: 48px; height: 48px; }
+#touch .t-leanR { left: calc(var(--l) + 60px); top: calc(var(--t) + 58px); width: 48px; height: 48px; }
+#touch .t-pause { right: var(--r); top: var(--t); width: 44px; height: 44px; }
+#touch .t-map { right: calc(var(--r) + 54px); top: var(--t); width: 44px; height: 44px; }
+#touch .t-torch { right: calc(var(--r) + 108px); top: var(--t); width: 44px; height: 44px; }
+#touch.over button:not(.t-pause), #touch.over .stick { display: none; }
+#touch.over { pointer-events: none; } #touch.over .t-pause { pointer-events: auto; }
+.stick { position: absolute; width: 104px; height: 104px; margin: -52px; border: 1.5px solid #dfe6e440; border-radius: 50%; pointer-events: none; }
+.stick i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; border-radius: 50%; background: #dfe6e455; }
+.stick.run { border-color: var(--red); }
+#turn { display: none; position: fixed; inset: 0; place-items: center; background: #0b1012; font: 400 34px/1.1 'Grenze Gotisch', serif; }
+@media (hover: none) and (pointer: coarse) {
+  #goal { left: max(18px, env(safe-area-inset-left)); top: 12px; font-size: 15px; }
+  #bag { right: calc(max(18px, env(safe-area-inset-right)) + 164px); top: 12px; font-size: 14px; }
+  #bag span, #bag span + br { display: none; }
+  #senses { bottom: max(14px, env(safe-area-inset-bottom)); gap: 12px; }
+  #stance, #ear { width: 62px; font-size: 14px; }
+  #prompt { font-size: 17px; } #hint { bottom: 70px; font-size: 15px; max-width: 24em; }
+  @media (orientation: portrait) { #turn { display: grid; } }
+}
+@media (max-height: 520px) {
+  #card { gap: 10px; padding: 14px max(24px, env(safe-area-inset-left)); }
+  #card.title h1, #card h1 { font-size: 38px; margin-bottom: 6px; max-width: none; }
+  #card p { margin: 4px 0; font-size: 15px; }
+  #card dl { margin: 6px 0; font-size: 15px; gap: 0 18px; }
+  .heists { margin-top: 6px; grid-template-columns: 1fr 1fr; max-width: 640px; gap: 4px 24px; }
+  .heists strong { font-size: 25px; } .heists button { font-size: 14px; padding: 8px 14px; }
+}

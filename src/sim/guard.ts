@@ -124,7 +124,7 @@ export class Guard {
   }
 
   /** `sleep` seconds, or for good. */
-  takeDown(sleep = 0): void { this.asleep = sleep; this.bodyFound = false; this.gone = 0; this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
+  takeDown(sleep = 0): void { this.asleep = sleep; this.bodyFound = this.stowed = false; this.gone = 0; this.state = 'down'; this.sees = false; this.awareness = 0; this.path = []; }
 
   step(h: Heist, dt: number): void {
     this.px = this.x; this.pz = this.z; this.pyaw = this.yaw; this.phead = this.head; this.pgait = this.gait;
@@ -135,6 +135,7 @@ export class Guard {
         const dx = this.pulledTo.x - this.x, dz = this.pulledTo.z - this.z, d = Math.hypot(dx, dz), s = 4 * dt;
         if (d > 0.5) { this.x += (dx / d) * s; this.z += (dz / d) * s; } else { this.pulledTo = null; this.stowed = true; }
       }
+      if (h.player.dragging === this) this.trail(h, dt);
       // It goes out as they fall.
       if (this.lantern >= 0) h.light.lanterns[this.lantern].lit = false;
       if (this.asleep <= 0) return;
@@ -174,9 +175,25 @@ export class Guard {
     by.alarm(h, this.points[this.way]);
   }
 
+  /** Dragged by the arms, on a short rope: it comes only as far as you pull it, and catches on corners. */
+  private trail(h: Heist, dt: number): void {
+    const p = h.player, c = CONFIG.player, dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz), from = { x: this.x, z: this.z };
+    if (d > c.dragLength) {
+      const s = Math.min(d - c.dragLength, 3 * dt);
+      this.x += (dx / d) * s;
+      this.z += (dz / d) * s;
+      h.map.resolve(this, 0.25, true, this.floor);
+      h.scrape(this, Math.hypot(this.x - from.x, this.z - from.z));
+    }
+    // Head first. Those who only sleep lie on their backs, so their head is behind them.
+    if (d > 0.3) this.yaw = wrap(this.yaw + wrap(yawTo(dx, dz) + (this.asleep > 0 ? Math.PI : 0) - this.yaw) * (1 - Math.exp(-dt * 6)));
+    if (Math.hypot(p.x - this.x, p.z - this.z) > c.dragSlip || h.floor() !== this.floor) h.release();
+  }
+
   /** Up again, and sure that someone did this. */
   wake(h: Heist): void {
     if (this.state !== 'down' || this.asleep === 0) return;
+    if (h.player.dragging === this) h.release();
     this.asleep = 0;
     this.state = 'patrol';
     this.goal = null;

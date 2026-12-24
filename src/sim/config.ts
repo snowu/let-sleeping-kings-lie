@@ -26,6 +26,10 @@ export const CONFIG = {
     /** From within the leaves, how far you can reach to pull someone in, and how long it takes. */
     pullReach: 2.5,
     pullTime: 0.5,
+    /** Dragging a body: slow, bent double, both hands full. How far behind you it trails, and when it slips from your grip. */
+    dragSpeed: 1.3,
+    dragLength: 1.15,
+    dragSlip: 2,
   },
 
   noise: {
@@ -33,6 +37,9 @@ export const CONFIG = {
     roll: 5,
     /** Dragging someone into the leaves. */
     pull: 4,
+    /** A body scraping along behind you: how far it carries, and how often in metres. */
+    drag: 3,
+    strideDrag: 0.8,
     walk: 7,
     run: 14,
     mossFactor: 0.5,

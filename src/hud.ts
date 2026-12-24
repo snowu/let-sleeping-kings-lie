@@ -5,9 +5,11 @@ import type { Climb } from './sim/hook';
 import { BUILDINGS } from './sim/estate';
 import { LEVELS } from './sim/levels';
 import type { Action, Heist } from './sim/heist';
+import { ui } from './ui';
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
-const key = (k: string, text: string): string => `<b>${k}</b>${text}`;
+/** With fingers there are no keys: the buttons light up instead. */
+const key = (k: string, text: string): string => (ui.touch ? text : `<b>${k}</b>${text}`);
 
 export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -15,6 +17,8 @@ function describe(a: Action, h: Heist): string {
   switch (a.kind) {
     case 'takedown': return key('F', 'Take down');
     case 'pull': return key('F', 'Pull them into the leaves');
+    case 'drag': return key('F', 'Drag the body');
+    case 'let go': return key('F', h.map.isBush(Math.floor(a.guard.x / 2), Math.floor(a.guard.z / 2)) && !a.guard.floor ? 'Leave the body in the leaves' : 'Let go of the body');
     case 'crown': return key('F', 'Take the crown');
     case 'key': return key('F', 'Take the key');
     case 'prize': return key('F', 'Empty the chest');
@@ -42,10 +46,24 @@ export class Hud {
     $(id).innerHTML = html;
   }
 
-  update(h: Heist, hook: Climb | null): void {
+  /** Something worth knowing, said once ever, the first time it matters. */
+  private readonly told = new Set<string>();
+  private hintLeft = 0;
+  private hint(id: string, text: string): void {
+    if (this.told.has(id)) return;
+    this.told.add(id);
+    // Private windows may refuse to remember. Then it is said again next time.
+    try { if (localStorage.getItem(`hint-${id}`)) return; localStorage.setItem(`hint-${id}`, '1'); } catch { /* fine */ }
+    this.set('hint', text);
+    this.hintLeft = 9;
+  }
+
+  update(h: Heist, hook: Climb | null, dt: number): void {
+    if (this.hintLeft > 0 && (this.hintLeft -= dt) <= 0) this.set('hint', '');
+    if (h.phase === 'playing' && h.inLeaves()) this.hint('leaves', `Keep still in the leaves and you cannot be seen. When a guard comes close, ${ui.touch ? 'tap the hand' : 'press F'} to pull them in.`);
     const p = h.player;
     const a = h.phase === 'playing' ? h.action() : null;
-    this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', 'Let go') : p.hang ? key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
+    this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
       : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
     this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
@@ -56,7 +74,7 @@ export class Hud {
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
     $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
-    this.set('stance', p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.crouched ? 'creeping' : 'standing');
+    this.set('stance', p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.dragging ? 'dragging' : p.crouched ? 'creeping' : 'standing');
     this.gem.style.opacity = h.gem().toFixed(2);
     const fade = Math.max(0, 1 - (h.time - h.noise.at) / 0.7);
     this.ear.style.width = `${Math.min(1, h.noise.radius / CONFIG.noise.run) * fade * 100}%`;
@@ -116,20 +134,25 @@ function heists(): string {
   return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
 }
 
+const TOUCH = '<p class="how">Left thumb: move, and push far to run. Right thumb: look. Hold the bow to draw, slide to aim, let go to shoot.</p>';
+
 const KEYS = `<dl class="keys">${[
   ['W A S D', 'Move'], ['Shift', 'Run (loud)'], ['C', 'Creep, or stand up'], ['Q E', 'Lean'], ['Space', 'Roll. While you hang: let go'],
-  ['F', 'Use, snuff, take down from behind'], ['Click', 'Hold to draw the bow. Right click eases it'], ['1 – 4', 'Water, moss, noise, fire'],
+  ['F', 'Use, snuff, take down from behind, drag a body'], ['Click', 'Hold to draw the bow. Right click eases it'], ['1 – 4', 'Water, moss, noise, fire'],
   ['G', 'Grappling hook: up, over, or hang'], ['T', 'Your torch'], ['Tab', 'Hold to see your map'], ['R', 'Start again'], ['M', 'Sound on or off'],
 ].map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 
-export const TITLE = `<div>
+const how = () => (ui.touch ? TOUCH : KEYS);
+
+export const title = () => `<div>
   <h1>Let Sleeping<br>Kings Lie</h1>
   <p>Find the crown, take it, and get out.<br>Where it looks dark to you, it is dark to the guards.</p>
   ${heists()}
-</div>${KEYS}`;
+  <p class="install"></p>
+</div>${how()}`;
 
-export const PAUSED = `<div><h1>Paused</h1><p class="go">Click to go on</p><p>Or start another heist:</p>${heists()}</div>${KEYS}`;
-export const CAUGHT = '<div><h1>Caught</h1><p><b>R</b>Try again</p></div>';
+export const paused = () => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>Or start another heist:</p>${heists()}<p class="install"></p></div>${how()}`;
+export const caught = () => `<div><h1>Caught</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
 export function result(h: Heist): string {
   const seen = h.timesSeen, down = h.takedowns, loot = h.level.finds.filter((f) => f.kind === 'treasure');
@@ -143,6 +166,6 @@ export function result(h: Heist): string {
       <dt>Treasures</dt><dd>${loot.filter((f) => f.taken).length + +h.player.prize} of ${loot.length + 1}</dd>
       <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>
     </dl>
-    <p class="go"><b>R</b>Again. Or press Esc to choose another heist</p>
+    <p class="go">${ui.touch ? 'Tap to go again. Or pause to choose another heist' : '<b>R</b>Again. Or press Esc to choose another heist'}</p>
   </div>`;
 }

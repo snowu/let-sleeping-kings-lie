@@ -20,13 +20,15 @@ npm run dev
 
 Then open the address it prints, usually http://localhost:5173.
 
+On a phone, open the same page and hold it sideways: left thumb moves, right thumb looks. To install it, use the button on the title screen, or on an iPhone tap Share, then Add to Home Screen.
+
 | Key | Does |
 |---|---|
 | W A S D | Move |
 | Shift | Run. It is loud, and stands you up if you were creeping |
 | C | Creep, or stand up |
 | Q, E | Lean |
-| F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind |
+| F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind, drag a body |
 | T | Your torch, on or off |
 | Click | Hold to draw the bow, let go to shoot |
 | Right click | Ease the bow without shooting |

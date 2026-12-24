@@ -47,6 +47,8 @@ export interface Player extends Vec {
   crouched: boolean;
   /** Seconds since the last roll began, and which way it went. */
   rolled: number; rollX: number; rollZ: number;
+  /** Whose body you are dragging. */
+  dragging: Guard | null;
   /** Seconds until your hands are free again. */
   busy: number;
   eye: number; peye: number;
@@ -73,12 +75,12 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'secret' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' }
   | { type: 'find'; name: string }
 );
 
 export type Action =
-  | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
+  | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'drag'; guard: Guard } | { kind: 'let go'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
   | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find };
 
@@ -120,6 +122,7 @@ export class Heist {
   events: HeistEvent[] = [];
   private stride = 0;
   private swing = 0;
+  private scraped = 0;
 
   constructor(readonly level: Level = vault01(), seed = 1) {
     this.map = level.map;
@@ -130,14 +133,14 @@ export class Heist {
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
     this.player = {
-      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0,
+      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0, dragging: null,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
       torch: false, flare: 0, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'secret', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -151,6 +154,11 @@ export class Heist {
     if (this.player.busy > 0) {
       this.player.busy -= dt;
       input = { ...input, right: 0, ahead: 0, roll: false, use: false, hook: false, draw: false, crouch: true };
+    }
+    if (this.player.dragging) {
+      // Rolling, or reaching for anything else, lets go. Then you are free to do it.
+      if (input.roll || input.hook || input.draw || input.torch) this.release();
+      else input = { ...input, run: false, crouch: true, lean: 0 };
     }
     if (this.player.climb) this.haul(input, dt); else if (this.player.hang) this.dangle(input, dt); else this.move(input, dt);
     if (input.hook) this.throwHook(input);
@@ -191,6 +199,25 @@ export class Heist {
       if (stuck) this.say('tap', k);
       if (stuck || k.left <= 0) this.knives.splice(i, 1);
     }
+  }
+
+  /** Leave the body here. In the leaves, nobody will find it. */
+  release(): void {
+    const g = this.player.dragging;
+    if (!g) return;
+    this.player.dragging = null;
+    const t = tileOf(g.x, g.z);
+    g.stowed = !g.floor && this.map.isBush(t.x, t.y);
+    this.say('let go', g);
+  }
+
+  /** The body scrapes along, louder on gravel and boards. Called as it moves. */
+  scrape(g: Guard, moved: number): void {
+    this.scraped += moved;
+    if (this.scraped < CONFIG.noise.strideDrag) return;
+    this.scraped = 0;
+    this.say('scrape', g);
+    this.makeNoise(g, CONFIG.noise.drag * this.map.stepFactor(g.x, g.z, g.floor), 'step');
   }
 
   // --- The vault ----------------------------------------------------------
@@ -309,7 +336,7 @@ export class Heist {
     let r = input.right, a = input.ahead;
     const len = Math.hypot(r, a);
     if (len > 1) { r /= len; a /= len; }
-    const top = p.crouched ? c.crouchSpeed : input.run && p.drawn === 0 ? c.runSpeed : c.walkSpeed;
+    const top = p.dragging ? c.dragSpeed : p.crouched ? c.crouchSpeed : input.run && p.drawn === 0 ? c.runSpeed : c.walkSpeed;
     const fx = forwardX(p.yaw), fz = forwardZ(p.yaw);
     const wx = (fx * a - fz * r) * top, wz = (fz * a + fx * r) * top;
     const dvx = wx - p.vx, dvz = wz - p.vz, dv = Math.hypot(dvx, dvz);
@@ -511,6 +538,7 @@ export class Heist {
       return behind <= (CONFIG.guard.takedownArc / 2) * (Math.PI / 180) && !this.map.blocked(p.x, p.z, g.x, g.z, true, g.floor);
     };
     if (p.climb || p.hang) return null;
+    if (p.dragging) return { kind: 'let go', guard: p.dragging };
     const floor = this.floor();
     if (this.inLeaves()) {
       // Anyone who comes too near and has not seen you, whichever way they face.
@@ -543,6 +571,7 @@ export class Heist {
     if (!this.map.crackBroken) offer(centre(this.map.crack), { kind: 'crack' }, 2.2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
     this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
+    for (const guard of this.guards) if (guard.state === 'down' && !guard.stowed && !guard.pulledTo) offer(guard, { kind: 'drag', guard });
     for (const arrow of this.arrows) if (arrow.rest) offer(arrow, { kind: 'arrow', arrow });
     for (const find of this.level.finds) if (!find.taken) offer(find, { kind: 'find', find });
     // A false wall only gives itself away to someone right in front of it.
@@ -576,6 +605,15 @@ export class Heist {
         this.say('pull', a.guard);
         this.makeNoise(p, CONFIG.noise.pull, 'step');
         break;
+      case 'drag':
+        p.dragging = a.guard;
+        p.drawn = 0;
+        this.scraped = 0;
+        // It takes both hands.
+        if (p.torch) this.toggleTorch();
+        this.say('grab', a.guard);
+        break;
+      case 'let go': this.release(); break;
       case 'crown': p.crown = true; this.say('crown', p); this.say('grind', centre(this.map.crown)); break;
       case 'key': p.key = true; this.say('key', p); break;
       case 'arrow':

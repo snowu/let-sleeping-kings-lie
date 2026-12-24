@@ -175,7 +175,7 @@ export class Warden {
     // They crumple, then lie: on their face for good, on their back if they only sleep.
     const back = g.asleep > 0 ? 1 : -1;
     this.body.rotation.set(fallen * back * Math.PI * 0.5, 0, 0);
-    this.body.position.set(0, fallen * (back > 0 ? 0.2 : 0.17) - buckle * 0.22, fallen * back * 0.9);
+    this.body.position.set(0, fallen * (back > 0 ? 0.2 : 0.17) - buckle * 0.22, fallen * back * -0.9);
     this.cape.mesh.visible = true;
     if (!near && this.fall === 0) return;
     const { drag, twist } = this, stand = 1 - fallen;
