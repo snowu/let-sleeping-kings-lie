@@ -314,11 +314,5 @@ mail = ((xx + (yy // 8 % 2) * 4) % 8 - 4) ** 2 + (yy % 8 - 4) ** 2
 M['mail'] = bake(step(16, 9, mail) * step(1, 5, mail), np.ones((N, N, 3)) * (0.18 + 0.75 * step(17, 9, mail) * step(1, 6, mail) * (0.6 + 0.6 * noise(174, 1.6, 2, 40)))[..., None], 1.6)
 save('kinds', np.vstack([np.clip(M[k] * 0.72, 0, 1) for k in ('cloth', 'metal', 'wood', 'stone', 'leather', 'mail')]), (128, 768))
 
-# Kept from the old look, but small and dirty.
-for name, size in (('mural', (192, 216)), ('drape', (160, 100)), ('glass', (64, 192)), ('rose', (128, 128)), ('brush', (256, 256))):
-    im = np.asarray(Image.open(ROOT / 'style' / f'{name}.webp').convert('RGB').resize(size, Image.LANCZOS), float) / 255
-    if name not in ('brush', 'glass', 'rose'):
-        g = np.asarray(Image.fromarray((noise(180, 1.4, 1) * 255).astype('uint8')).resize(size), float) / 255
-        grey = im.mean(2, keepdims=True)
-        im = (grey + (im - grey) * 0.7) * (0.45 + 0.75 * g)[..., None] * col((255, 238, 205))
-    save(name, im)
+# mural, drape, glass, rose and brush are not painted here. They were made small from an older
+# look (scripts/style-art.py, up to commit 58cfaed), and are waiting to be painted properly.

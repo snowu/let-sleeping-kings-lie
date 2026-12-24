@@ -1,14 +1,9 @@
 import * as THREE from 'three';
-import { PS2 } from '../look';
 import { SKIN_GLSL, skin } from './ps2';
 import { LIGHT_GLSL, Shared } from './light';
 
 /** Towards the sun of the dreams. High, but far enough over to throw a shadow. */
 export const SUN = new THREE.Vector3(0.5, 1, 0.34).normalize();
-/** What each surface is made of by day. The painted pictures only lend it their grain. */
-const DAY: Record<string, [number, number, number]> = {
-  grass: [0.115, 0.12, 0.036], gravel: [0.3, 0.225, 0.14], stone: [0.014, 0.019, 0.007], slates: [0.02, 0.027, 0.01], moss: [0.1, 0.2, 0.05],
-};
 /** Moving things cast on a layer of their own, so that the orchard's shadows are only drawn once. */
 export const MOVING = 1;
 
@@ -20,12 +15,12 @@ const SKY_GLSL = /* glsl */ `
 `;
 
 const FRAG = /* glsl */ `
-  uniform sampler2D map; uniform vec3 uTint; uniform float uMetres; uniform float uShowLight; uniform float uModel;
+  uniform sampler2D map; uniform float uMetres; uniform float uShowLight; uniform float uModel;
   uniform sampler2D tStill; uniform sampler2D tMoving; uniform mat4 uFrom;
   varying vec3 vWorld; varying vec3 vNormalW; varying vec3 vLitAt; varying vec2 vUv; varying float vTall;
   ${LIGHT_GLSL}
   ${SKY_GLSL}
-  ${PS2 ? SKIN_GLSL : ''}
+  ${SKIN_GLSL}
   float open(sampler2D depth, vec3 at, float px, float bias) {
     float sum = 0.0, turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     for (int i = 0; i < 9; i++) {
@@ -42,21 +37,10 @@ const FRAG = /* glsl */ `
     float far = length(view);
     view /= far;
     vec3 a = abs(n);
-    ${PS2 ? `float metal; vec4 tex = skin(a, metal);
+    float metal; vec4 tex = skin(a, metal);
     leaf = leaf || vUv.x > 1.5;
     vec3 paint = pow(tex.rgb, vec3(2.0)) * (leaf ? 1.05 : uMetres > 0.0 ? 1.1 : 0.62);
-    if (metal > 0.5) tex.a = 0.88;` : `vec2 flat2 = a.y > max(a.x, a.z) ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
-    vec4 tex = texture2D(map, uMetres > 0.0 ? flat2 / uMetres : vUv);
-    vec3 paint = pow(tex.rgb, vec3(2.2));
-    if (uMetres > 0.0) {
-      float lum = dot(tex.rgb, vec3(0.35, 0.5, 0.15)), broad = texture2D(map, flat2 / (uMetres * 5.3)).g;
-      paint = uTint * (0.45 + 1.1 * lum) * (0.65 + 0.7 * broad);
-    } else {
-      // An old summer: nothing is as bright as paint out of the pot.
-      float grey = dot(paint, vec3(0.3, 0.55, 0.15));
-      paint = leaf ? mix(vec3(grey), paint, 0.55) * vec3(1.0, 0.82, 0.42) * 0.85 : mix(vec3(grey), paint, 0.9) * 0.72;
-    }`}
-    vec4 s = uFrom * vec4(vWorld + n * 0.05, 1.0);
+    if (metal > 0.5) tex.a = 0.88;    vec4 s = uFrom * vec4(vWorld + n * 0.05, 1.0);
     vec3 at = s.xyz * 0.5 + 0.5;
     float sun = min(open(tStill, at, 0.0011, 0.0009), open(tMoving, at, 0.0013, 0.0022)), dotted = dot(n, uSun);
     vec3 warm = vec3(4.6, 3.6, 2.2), light = warm * max(dotted, 0.0) * sun;
@@ -97,7 +81,7 @@ export class Day {
   private drawn = false;
 
   constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture, private readonly vert: string) {
-    this.plain = !PS2 ? new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }) : new THREE.ShaderMaterial({
+    this.plain = new THREE.ShaderMaterial({
       side: THREE.DoubleSide, uniforms: { uCards: { value: get('cards') } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D uCards; varying vec2 vUv; void main() { if (vUv.x > 1.5 && texture2D(uCards, vec2((vUv.x - 2.0) / 3.0, vUv.y)).a < 0.42) discard; gl_FragColor = vec4(1.0); }',
@@ -118,7 +102,7 @@ export class Day {
 
   material(map: THREE.Texture, name: string, metres: number, model: boolean): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { ...this.shared, ...this.own, map: { value: map }, uTint: { value: new THREE.Vector3(...(DAY[name] ?? [0.4, 0.4, 0.4])) }, uMetres: { value: metres }, ...(PS2 ? { ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!name } } : {}), uModel: { value: +model }, uFixed: { value: -1 } },
+      uniforms: { ...this.shared, ...this.own, map: { value: map }, uMetres: { value: metres }, ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!name }, uModel: { value: +model }, uFixed: { value: -1 } },
       vertexShader: this.vert, fragmentShader: FRAG, side: metres ? THREE.FrontSide : THREE.DoubleSide,
     });
   }

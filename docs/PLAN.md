@@ -156,7 +156,7 @@ A guard knows only where they last saw or heard you, never where you are. After 
 ```
 src/sim/      rules only, no three.js or DOM: map, light, sound, guards, player
 src/render/   three.js: level mesh, billboards, shader
-src/audio/    synthesised sound
+src/audio/    what you hear: recordings, placed in space
 src/main.ts   input, loop, screens
 ```
 
@@ -171,7 +171,7 @@ Step the sim at a fixed 60 Hz and interpolate when drawing.
 
 ### What to take from Looting Simulator
 
-How the prototype began. The code for sound is still in use; the art and the retro material are not.
+How the prototype began. None of the copied art, retro material or sounds are still in use.
 
 Copy from commit `ab71db6f14cdf10bffc6668a82819f97965f1bc9` of `snowu/looting-simulator`, which is public. Record that commit where you copy to.
 
@@ -386,13 +386,20 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - It is drawn by its own daylight (`src/render/day.ts`, `src/render/orchard.ts`): a sun, real shadows and bright shade.
 - A test thief gets out in about 70 seconds. Running straight for the crown always wakes the dream.
 
-**The PS2 look, on trial.** The owner asked whether the whole game could look like a PS2 game. Add `?ps2` to the address to see it; without that, nothing changes. Not decided: whether it replaces shadow and mist.
+**The PS2 look** (decided by the owner, with the mist and darkness of shadow and mist kept). It is the only look.
 
 - Small, dirty textures with the light baked in (`public/art/ps2`, painted by `scripts/ps2-art.py`), and a grain of cloth, metal, wood or stone on every model.
-- About half as many sides on every model, leaves on cut-out cards, a round shadow under each guard, smeared reflections on metal.
-- 448 lines, thinner mist, more bloom, 16-bit colour (`src/render/ps2.ts`, `src/look.ts`).
-- It reads the same light as the guards do, and `scripts/check-light.cjs <url>?ps2` checks it.
-- It shows more in the dark than shadow and mist does, so the lamp at the foot of the screen matters more.
+- Few sides on every model, leaves on cut-out cards, a round shadow under each guard, smeared reflections on metal.
+- 448 lines, bloom, 16-bit colour (`src/render/ps2.ts`). The mist is nearly as thick as it was before the change.
+- What is unlit is nearly black, and blacker farther off. That glow is the same everywhere, so it says nothing about how well you are hidden.
+
+**Sound has a place** (asked for by the owner: it had no direction, and distance hardly mattered).
+
+- `src/audio/hearing.ts` follows sound outwards from your ear through every opening. A guard behind a wall is heard from the doorway, as far off as the way round is long, and duller. A shut door muffles; a wall lets through 16%. Only what you hear works this way: what guards hear is still `Heist.carries`.
+- Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
+- Sounds stay where they are as you turn your head. What is behind you is a little duller.
+- What a guard says comes from the guard, on their own storey. No more than three speak at once.
+- The limiter catches only the loudest peaks. Before, it lifted faint sounds until everything seemed near.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 

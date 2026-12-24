@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-import { PS2 } from '../look';
 
 export type P3 = [number, number, number];
 /** Flat colours for things that are modelled, not papered: stone trim, robes, gold. */
@@ -21,14 +20,14 @@ const COLOURS = {
 } satisfies Record<string, number[]>;
 export type Colour = keyof typeof COLOURS;
 const NAMES = Object.keys(COLOURS) as Colour[];
-/** What each colour is made of, for the PS2 look: cloth, metal, wood, stone, leather, mail. */
+/** What each colour is made of: cloth, metal, wood, stone, leather, mail. */
 const MADE: Partial<Record<Colour, number>> = {
   stone: 3, pale: 3, slate: 3, bone: 4, gold: 1, steel: 1, iron: 1, brass: 1, lead: 1, wood: 2, bark: 2.5, yew: 2, horn: 2, leather: 4, hide: 4, ink: 5,
 };
 export const KINDS = NAMES.map((n) => MADE[n] ?? 0);
 /** Fewer sides, as a console could afford. */
-const spare = (n: number): number => (!PS2 ? n : n >= 12 ? Math.max(7, Math.round(n * 0.45)) : n >= 8 ? 6 : Math.min(n, 5));
-const sparse = (n: number): number => (!PS2 ? n : n >= 5 ? Math.max(4, Math.round(n * 0.45)) : n);
+const spare = (n: number): number => (n >= 12 ? Math.max(7, Math.round(n * 0.45)) : n >= 8 ? 6 : Math.min(n, 5));
+const sparse = (n: number): number => (n >= 5 ? Math.max(4, Math.round(n * 0.45)) : n);
 
 export function paletteTexture(): THREE.DataTexture {
   const data = new Uint8Array(NAMES.flatMap((n) => { const c: number[] = COLOURS[n]; return [c[0], c[1], c[2], c[3] ?? 255]; }));

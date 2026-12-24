@@ -78,7 +78,7 @@ export const FRAG_PS2 = (tone: string): string => /* glsl */ `
     if (uHued > 0.5) lamp = mix(lamp, warmth(L, vLitAt.xz), 0.85);
     vec3 light = lamp * tone(L) * (0.42 + 0.72 * facing);
     // The same everywhere, so it says nothing about how well you are hidden.
-    vec3 dim = vec3(0.15, 0.18, 0.235) * (0.8 + 0.3 * n.y + 0.12 * abs(n.x)) * (0.5 + 0.6 * exp(-off / 12.0));
+    vec3 dim = vec3(0.09, 0.112, 0.145) * (0.8 + 0.3 * n.y + 0.12 * abs(n.x)) * (0.35 + 0.85 * exp(-off / 9.0));
     vec3 c = own.rgb * (dim + light * (uFixed >= 0.0 ? 0.75 : 1.0)) * 1.75;
     // Metal: a smeared picture of nowhere in particular, slid over it by the way it faces.
     if (metal > 0.0) {

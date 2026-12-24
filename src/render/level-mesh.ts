@@ -8,7 +8,6 @@ import { dress } from './dress';
 import { type Curtain, buildGallery } from './gallery';
 import { buildLandmarks, greatBell } from './landmarks';
 import { orchard } from './orchard';
-import { PS2 } from '../look';
 import { Rng } from '../sim/math';
 import { clump } from './models';
 import { Solid } from './solid';
@@ -145,7 +144,7 @@ export class LevelMesh {
       this.bell.position.set(p.x, (p.y ?? 0) + 4.6, p.z);
       this.root.add(this.bell);
     }
-    if (PS2 && !map.noon) {
+    if (!map.noon) {
       // Tufts of grass where the ground is open.
       const tufts = new Map<string, Solid>(), rng = new Rng(21);
       for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) if (map.at(x, y) === ',' || map.at(x, y) === 'T') {

@@ -257,11 +257,11 @@ async function main(): Promise<void> {
       left += dt;
       while (left >= CONFIG.step && heist.phase === 'playing' && !dive) { step(); left -= CONFIG.step; }
     } else if (playing && heist.phase === 'caught' && now - endedAt > 2500) restart();
-    if (playing) ambience(heist, dt);
+    if (playing) ambience(heist, dt, yaw, pitch);
+    sound.settle(dt);
     const hook = heist.phase === 'playing' && !dive ? heist.hookAim(yaw, pitch) : null;
     hud.update(heist, hook, playing ? dt : 0);
     if (playing && ui.touch) fingers.update(heist, !!hook, crouch);
-    if (playing) view.pace(dt);
     view.draw(heist.phase === 'playing' ? left / CONFIG.step : 1, dt, yaw, pitch, now / 1000);
   };
   requestAnimationFrame(frame);

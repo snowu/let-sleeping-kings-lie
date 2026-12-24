@@ -1,7 +1,10 @@
+import { Heard, fall, kept } from './hearing';
+
 /**
  * Plays the recorded sounds in public/sound (see docs/credits.md), and a few made
- * here from noise. Everything goes through one mix: a dry path, an echo that
- * depends on where you stand, and a limiter, so nothing can ever blare.
+ * here from noise. What happens in the world is placed around your head, and
+ * stays where it is as you turn. An echo depends on where you stand, and a
+ * limiter only catches the very loudest, so that far stays far.
  */
 const FILES = {
   stone: ['footstep_concrete_000', 'footstep_concrete_001', 'footstep_concrete_002', 'footstep_concrete_003', 'footstep_concrete_004'],
@@ -57,11 +60,10 @@ export interface Play {
   rate?: number;
   /** Seconds from now. */
   after?: number;
-  pan?: number;
-  /** 0 beside you … 1 as far as sound goes: farther is duller, and more echo than voice. */
-  far?: number;
-  /** Behind a wall. */
-  wall?: boolean;
+  /** Where it reaches you from. Without it, it is your own: close and dry. */
+  from?: Heard;
+  /** It keeps its full strength for this many metres. */
+  reach?: number;
   /** Takes off everything above this, in Hz. */
   dull?: number;
   /** How far the speed may wander, so that no two are quite alike. */
@@ -69,16 +71,32 @@ export interface Play {
 }
 
 /** Seconds of echo, how bright it is, and how much of it there is. */
-const SPACES: Record<Space, [number, number, number]> = { open: [0.5, 1800, 0.1], room: [0.9, 3200, 0.24], hall: [2.8, 2600, 0.5] };
+const SPACES: Record<Space, [number, number, number]> = { open: [0.5, 1800, 0.06], room: [0.8, 3000, 0.16], hall: [2.6, 2600, 0.34] };
+
+/** So many sounds at once, and then the faint ones are left out. */
+const VOICES = 24;
+/** Fainter than this is not worth playing. */
+const FAINT = 0.004;
+/** What is left of the high notes, after walls, corners and air. */
+const bright = (h: Heard | undefined): number => (h ? (15000 * 0.035 ** h.muffle) / (1 + h.far / 14) + 150 : 15000);
+
+/** How loud the whole mix is, before the limiter. */
+const MASTER = 2.3;
+
+/** A place around your head: the shape of your ears, and a plain left and right, which deep sounds need. */
+interface Spot { in: GainNode; out: GainNode; pans: PannerNode[] }
+interface Loop3 { src: AudioBufferSourceNode[]; gain: GainNode; pan?: Spot; dull: BiquadFilterNode; used: boolean; idle: number }
 
 export class Sound {
+  private voices = 0;
+  private head = { x: 0, z: 0, yaw: 0 };
   private ctx: BaseAudioContext | null = null;
   private readonly out: Partial<Record<'dry' | 'echo' | 'all', GainNode>> = {};
   private readonly spaces: Partial<Record<Space, GainNode>> = {};
   private readonly made = new Map<string, AudioBuffer>();
   private readonly raw = new Map<string, Promise<ArrayBuffer>>();
   private readonly last = new Map<string, number>();
-  private readonly loops = new Map<string, { gain: GainNode; pan: StereoPannerNode; dull: BiquadFilterNode }>();
+  private readonly loops = new Map<string, Loop3>();
   private muted = false;
   /** Settles once every file has been read and decoded. */
   ready: Promise<void> = Promise.resolve();
@@ -104,8 +122,8 @@ export class Sound {
   start(c: BaseAudioContext): void {
     this.ctx = c;
     const all = c.createGain(), limit = c.createDynamicsCompressor(), dry = c.createGain(), echo = c.createGain();
-    all.gain.value = this.muted ? 0 : 1;
-    limit.threshold.value = -14; limit.knee.value = 10; limit.ratio.value = 8; limit.attack.value = 0.003; limit.release.value = 0.18;
+    all.gain.value = this.muted ? 0 : MASTER;
+    limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.12;
     dry.connect(all);
     all.connect(limit).connect(c.destination);
     Object.assign(this.out, { dry, echo, all });
@@ -124,7 +142,7 @@ export class Sound {
 
   toggleMute(): void {
     this.muted = !this.muted;
-    if (this.out.all) this.out.all.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx!.currentTime, 0.03);
+    if (this.out.all) this.out.all.gain.setTargetAtTime(this.muted ? 0 : MASTER, this.ctx!.currentTime, 0.03);
   }
 
   play(name: Sample, o: Play = {}): void {
@@ -137,43 +155,110 @@ export class Sound {
     this.last.set(name, i);
     const buffer = this.made.get(files[i]);
     if (!buffer) return;
-    const at = c.currentTime + (o.after ?? 0), far = Math.min(1, o.far ?? 0), vary = o.vary ?? 0.06;
-    const src = c.createBufferSource(), dull = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(), send = c.createGain();
+    const at = c.currentTime + (o.after ?? 0), vary = o.vary ?? 0.06, h = o.from;
+    const level = (o.gain ?? 1) * (h ? fall(h.far, o.reach ?? 2) * kept(h.muffle) : 1);
+    if (level < FAINT || (this.voices >= VOICES && level < 0.08)) return;
+    const src = c.createBufferSource(), dull = c.createBiquadFilter(), gain = c.createGain(), send = c.createGain(), pan = h && this.panner(h);
     src.buffer = buffer;
     src.playbackRate.value = (o.rate ?? 1) * (1 + (Math.random() * 2 - 1) * vary);
     dull.type = 'lowpass';
     dull.Q.value = 0.3;
-    dull.frequency.value = Math.min(o.dull ?? 14000, o.wall ? 650 : 14000 * (1 - far) ** 2 + 1100);
-    gain.gain.value = (o.gain ?? 1) * (o.wall ? 0.7 : 1) * (1 - far) ** 1.5 * (1 + (Math.random() - 0.5) * 0.2);
-    pan.pan.value = (o.pan ?? 0) * 0.8;
-    // Far away you hear the place more than the thing.
-    send.gain.value = 1 + far * 1.5;
-    src.connect(dull).connect(gain).connect(pan).connect(this.out.dry!);
-    gain.connect(send).connect(this.out.echo!);
+    dull.frequency.value = Math.min(o.dull ?? 15000, bright(h) * this.ahead(h));
+    gain.gain.value = level * (1 + (Math.random() - 0.5) * 0.2);
+    // Farther away you hear a little more of the place. The echo keeps to its side.
+    send.gain.value = h ? 1 + Math.min(1, h.far / 18) : 0.7;
+    src.connect(dull).connect(gain);
+    if (pan) gain.connect(pan.in);
+    const end = pan ? pan.out : gain;
+    end.connect(this.out.dry!);
+    end.connect(send).connect(this.out.echo!);
     src.start(at);
-    src.onended = () => { for (const n of [src, dull, gain, pan, send]) n.disconnect(); };
+    this.voices++;
+    src.onended = () => { this.voices--; for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans] : [])]) n.disconnect(); };
   }
 
-  /** Something that never stops, only comes and goes. Several fires can each have their own `id`. */
-  loop(name: Loop, level: number, id: string = name, panned = 0, dulled = 14000): void {
+  /** A place around your head. How loud it is there is ours to say, not the panner's. */
+  private panner(h: Heard): Spot {
+    const c = this.ctx!, s: Spot = { in: c.createGain(), out: c.createGain(), pans: [] };
+    for (const [model, share] of [['HRTF', 0.4], ['equalpower', 0.85]] as const) {
+      const p = c.createPanner(), g = c.createGain();
+      p.panningModel = model;
+      p.rolloffFactor = 0;
+      g.gain.value = share;
+      s.in.connect(g).connect(p).connect(s.out);
+      s.pans.push(p);
+    }
+    this.put(s, h);
+    return s;
+  }
+  /** What is behind you is a little duller. */
+  private ahead(h?: Heard): number {
+    if (!h) return 1;
+    const dx = h.x - this.head.x, dz = h.z - this.head.z, d = Math.hypot(dx, dz);
+    return d < 0.5 ? 1 : 0.7 + 0.3 * Math.min(1, 1 + (-dx * Math.sin(this.head.yaw) - dz * Math.cos(this.head.yaw)) / d);
+  }
+  private put(s: Spot, h: Heard, slide = 0): void {
+    const now = this.ctx!.currentTime;
+    for (const p of s.pans) for (const [a, v] of [[p.positionX, h.x], [p.positionY, h.y], [p.positionZ, h.z]] as const) if (slide) a.setTargetAtTime(v, now, slide); else a.value = v;
+  }
+
+  /** Your head: where it is, and which way it faces. Once a frame, so that turning moves every sound. */
+  listen(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    this.head = { x, z, yaw };
+    const l = this.ctx?.listener;
+    if (!l) return;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), c = Math.cos(pitch), s = Math.sin(pitch);
+    const at = [x, y, z], way = [fx * c, s, fz * c, -fx * s, c, -fz * s];
+    // Firefox still has only the old way of saying it.
+    if (!l.positionX) { l.setPosition(x, y, z); l.setOrientation(way[0], way[1], way[2], way[3], way[4], way[5]); return; }
+    [l.positionX, l.positionY, l.positionZ].forEach((a, i) => { a.value = at[i]; });
+    [l.forwardX, l.forwardY, l.forwardZ, l.upX, l.upY, l.upZ].forEach((a, i) => { a.value = way[i]; });
+  }
+
+  /** Something that never stops, only comes and goes. Say it every frame: what is not said again fades away. With `from` it has a place; without, it is all around you. */
+  loop(name: Loop, level: number, id: string = name, from?: Heard, dulled = 15000, reach = 2): void {
     const c = this.ctx, buffer = this.made.get(LOOPS[name]);
     if (!c || !buffer) return;
+    const loud = level * (from ? fall(from.far, reach) * kept(from.muffle) : 1), tone = Math.min(dulled, bright(from) * this.ahead(from));
     let l = this.loops.get(id);
     if (!l) {
-      if (level <= 0) return;
-      const src = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner(), dull = c.createBiquadFilter();
-      src.buffer = this.seamless(LOOPS[name], buffer);
-      src.loop = true;
+      if (loud < FAINT / 2) return;
+      const gain = c.createGain(), dull = c.createBiquadFilter(), pan = from && this.panner(from), whole = this.seamless(LOOPS[name], buffer), start = Math.random() * whole.duration;
       dull.type = 'lowpass';
+      dull.Q.value = 0.3;
+      dull.frequency.value = tone;
       gain.gain.value = 0;
-      src.connect(dull).connect(gain).connect(pan).connect(this.out.dry!);
-      src.start(0, Math.random() * src.buffer.duration);
-      l = { gain, pan, dull };
+      // The weather is two different stretches of itself, one to each side.
+      const src = (pan ? [0] : [-0.85, 0.85]).map((side, i) => {
+        const s = c.createBufferSource();
+        s.buffer = whole;
+        s.loop = true;
+        if (pan) s.connect(dull); else { const p = c.createStereoPanner(); p.pan.value = side; s.connect(p).connect(dull); }
+        s.start(0, (start + i * whole.duration * 0.43) % whole.duration);
+        return s;
+      });
+      dull.connect(gain);
+      if (pan) { gain.connect(pan.in); pan.out.connect(this.out.dry!); } else gain.connect(this.out.dry!);
+      l = { src, gain, pan, dull, used: true, idle: 0 };
       this.loops.set(id, l);
     }
-    l.gain.gain.setTargetAtTime(level, c.currentTime, 0.25);
-    l.pan.pan.setTargetAtTime(panned * 0.7, c.currentTime, 0.08);
-    l.dull.frequency.setTargetAtTime(dulled, c.currentTime, 0.2);
+    l.used = true;
+    l.idle = 0;
+    l.gain.gain.setTargetAtTime(loud, c.currentTime, 0.2);
+    l.dull.frequency.setTargetAtTime(tone, c.currentTime, 0.2);
+    if (l.pan && from) this.put(l.pan, from, 0.08);
+  }
+
+  /** The end of a frame: whatever was not said again dies away, and is let go. */
+  settle(dt: number): void {
+    for (const [id, l] of this.loops) {
+      if (!l.used) {
+        if (!l.idle) l.gain.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.2);
+        l.idle += dt;
+        if (l.idle > 1.5) { for (const s of l.src) s.stop(); l.gain.disconnect(); l.pan?.out.disconnect(); this.loops.delete(id); }
+      }
+      l.used = false;
+    }
   }
 
   /** Where you are, for the echo. */

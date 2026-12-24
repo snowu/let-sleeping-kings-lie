@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { Day } from './day';
-import { PS2 } from '../look';
 import { FINAL_PS2, FRAG_PS2, VERT_PS2, skin } from './ps2';
 import { HUES, LIGHT_GLSL, Shared } from './light';
 
-/** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
+/** Each surface: its picture in public/art/ps2, and how many metres one covers. 0: it keeps its own place. */
 const SURFACES = {
   stone: ['stone', 3], ceil_stone: ['stone', 4], ashlar: ['ashlar', 3], plaster: ['plaster', 5], timber: ['timber', 0],
   flags: ['flags', 4], boards: ['boards', 2.5], ceil_boards: ['boards', 3], ceiling: ['ceiling', 4], slates: ['slates', 3], leads: ['plaster', 6],
@@ -58,71 +57,6 @@ const TONE = /* glsl */ `
   }
 `;
 
-const FRAG = /* glsl */ `
-  uniform sampler2D map;
-  uniform float uModel;
-  uniform float uMetres;
-  uniform float uPane;
-  uniform float uShine;
-  uniform float uFixed;
-  uniform float uShowLight;
-  varying vec3 vWorld;
-  varying vec3 vNormalW;
-  varying vec3 vLitAt;
-  varying vec2 vUv;
-  varying float vTall;
-  ${LIGHT_GLSL}
-  ${TONE}
-
-  void main() {
-    vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0), a = abs(n);
-    vec2 flat2 = a.y > max(a.x, a.z) ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
-    vec4 tex = texture2D(map, uMetres > 0.0 ? flat2 / uMetres : vUv, 0.7);
-    vec2 lit = seen(vLitAt, n, uModel, vTall);
-    float L = uFixed >= 0.0 ? uFixed : lit.x, moon = uFixed >= 0.0 ? 0.0 : lit.x > 0.0 ? min(lit.y / lit.x, 1.0) : 0.0;
-    if (uShowLight > 0.5) { gl_FragColor = vec4(vec3(L), 1.0); return; }
-    bool glow = uModel > 0.5 && tex.a > 0.96 && tex.a < 0.99;
-
-    // Which way the light comes from: up the slope of the light itself.
-    vec2 at = vLitAt.xz;
-    float st = clamp(floor((vLitAt.y + 0.05) / 3.0), 0.0, uFloors - 1.0), e = uModel > 0.5 ? 0.45 : 0.6;
-    vec2 slope = vec2(grid(at + vec2(e, 0.0), st).r - grid(at - vec2(e, 0.0), st).r, grid(at + vec2(0.0, e), st).r - grid(at - vec2(0.0, e), st).r);
-    vec3 from = normalize(vec3(slope.x * 5.0, 0.55, slope.y * 5.0) + vec3(0.25, 0.3, 0.2) * moon);
-    // Paint has a surface: lift it a little out of the flat.
-    float lum = dot(tex.rgb, vec3(0.35, 0.5, 0.15));
-    vec3 px = dFdx(vWorld), py = dFdy(vWorld);
-    vec3 r1 = cross(py, n), r2 = cross(n, px);
-    float det = dot(px, r1);
-    vec3 lift = (dFdx(lum) * r1 + dFdy(lum) * r2) * sign(det) / max(abs(det), 1e-6);
-    n = normalize(n - clamp(lift * 0.03, -0.5, 0.5) * smoothstep(9.0, 2.0, length(cameraPosition - vWorld)));
-    float facing = dot(n, from);
-    vec3 view = normalize(cameraPosition - vWorld);
-    float rim = pow(1.0 - max(dot(normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0), view), 0.0), 3.0);
-
-    // Things are nearly black. What you see of them is the light on their edges.
-    float paint = 0.45 + 0.8 * lum, off = length(cameraPosition - vWorld);
-    vec3 amber = warmth(L, vLitAt.xz), steel = vec3(0.46, 0.57, 0.64);
-    vec3 light = mix(amber, steel, moon) * tone(L) * (0.34 + 0.4 * max(facing, 0.0));
-    // Your eyes get used to the dark: what is near is never quite black. It says nothing
-    // about how well you are hidden, so it is cold, faint, and the same everywhere.
-    vec3 eyes = vec3(0.09, 0.117, 0.138) * exp(-off / 11.0) * (0.75 + 0.35 * n.y + 0.2 * a.x);
-    vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uFixed >= 0.0 ? 0.5 : uModel > 0.5 ? 0.16 : 0.62));
-    if (uModel > 0.5) c += rim * mix(amber, steel, moon) * tone(L) * 0.42;
-    if (tex.a > 0.86 && tex.a < 0.9) c *= mix(vec3(1.0), tex.rgb / max(lum, 0.05), 0.6) * (0.3 + 1.35 * lum);
-    // Polished metal and stones throw back the light that falls on them, and none of their own.
-    if (uShine > 0.5) {
-      vec3 back = reflect(-view, n);
-      float glint = pow(max(dot(back, from), 0.0), 22.0) * 1.5 + smoothstep(0.1, 0.75, back.y) * 0.32 + smoothstep(0.55, 0.95, abs(back.x)) * 0.16;
-      c = tex.rgb * (vec3(0.03, 0.035, 0.04) + eyes + mix(vec3(0.95, 0.85, 0.72), mix(amber, steel, moon), 0.45) * tone(L) * (0.3 + 0.5 * max(facing, 0.0) + glint) * 1.25);
-    }
-    if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
-    if (glow) c = tex.rgb * 0.9;
-    // Nothing under the hood, whatever light falls on it.
-    if (uModel > 0.5 && tex.a > 0.93 && tex.a < 0.955) c = vec3(0.007, 0.008, 0.011);
-    gl_FragColor = vec4(c, 1.0);
-  }
-`;
-
 const FLAME = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
@@ -144,11 +78,11 @@ const FLAME = /* glsl */ `
 export class Stylist {
   readonly uTime = { value: 0 };
   readonly day: Day;
-  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) { this.day = new Day(shared, get, PS2 ? VERT_PS2(VERT) : VERT); }
+  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) { this.day = new Day(shared, get, VERT_PS2(VERT)); }
 
   surface(tex: Surface): THREE.ShaderMaterial {
     const [name, metres] = SURFACES[tex];
-    if (this.shared.uDay.value) return this.day.material(this.get(PS2 && (name === 'stone' || name === 'slates') ? 'hedge' : name || 'palette'), name, metres, false);
+    if (this.shared.uDay.value) return this.day.material(this.get(name === 'stone' || name === 'slates' ? 'hedge' : name || 'palette'), name, metres, false);
     return this.make(name ? this.get(name) : this.get('palette'), { metres, papered: !!name, pane: tex === 'glass' || tex === 'rose' });
   }
 
@@ -160,10 +94,10 @@ export class Stylist {
     if (this.shared.uDay.value && o.model && (o.fixed ?? -1) < 0) return this.day.material(map, '', 0, true);
     return new THREE.ShaderMaterial({
       uniforms: {
-        ...this.shared, map: { value: map }, ...(PS2 ? { ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!o.papered } } : {}),
+        ...this.shared, map: { value: map }, ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!o.papered },
         uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uShine: { value: +!!o.shine }, uFixed: { value: o.fixed ?? -1 },
       },
-      vertexShader: PS2 ? VERT_PS2(VERT) : VERT, fragmentShader: PS2 ? FRAG_PS2(TONE) : FRAG, side: o.model || (PS2 && !o.papered) ? THREE.DoubleSide : THREE.FrontSide,
+      vertexShader: VERT_PS2(VERT), fragmentShader: FRAG_PS2(TONE), side: o.model || !o.papered ? THREE.DoubleSide : THREE.FrontSide,
     });
   }
 
@@ -253,7 +187,7 @@ const AIR = /* glsl */ `
     float through = 1.0, last = 0.0;
     // Offset by a fixed pattern, so that the steps never show as bands or crawl.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float thick = ${PS2 ? '0.045' : '0.085'};
+    float thick = 0.076;
     for (int i = 0; i < 36; i++) {
       float t = pow((float(i) + jitter) / 36.0, 1.6) * len, dt = pow((float(i) + 1.0) / 36.0, 1.6) * len - last;
       last += dt;
@@ -304,21 +238,6 @@ const BLUR = /* glsl */ `
   }
 `;
 
-const FINAL = /* glsl */ `
-  uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec4 uFlash; uniform float uDay; varying vec2 vUv;
-  void main() {
-    vec3 c = texture2D(tMap, vUv).rgb;
-    c += texture2D(tBloom, vUv).rgb * 0.5;
-    c = c / (1.0 + max(c - 0.6, 0.0) * mix(0.9, 0.25, uDay));
-    vec2 q = vUv - 0.5;
-    c *= 1.0 - dot(q, q) * mix(0.85, 0.45, uDay);
-    c = mix(c, uFlash.rgb, uFlash.a);
-    // Just enough grain to keep dark gradients from banding.
-    c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-    gl_FragColor = vec4(c, 1.0);
-  }
-`;
-
 /** Everything between the drawn scene and the screen, light in the air and all. */
 export class Finish {
   readonly scene: THREE.WebGLRenderTarget;
@@ -342,7 +261,7 @@ export class Finish {
       air: mat(AIR, { ...shared, uTime: stylist.uTime, tDepth: { value: this.scene.depthTexture }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uOpen: { value: 0 } }),
       merge: mat(MERGE, { tScene: { value: this.scene.texture }, tAir: { value: this.air.texture }, tDepth: { value: this.scene.depthTexture }, uHalf: { value: new THREE.Vector2(1 / this.air.width, 1 / this.air.height) } }),
       blur: mat(BLUR, { tMap: { value: null }, uStep: { value: new THREE.Vector2() }, uFloor: { value: 0 } }),
-      final: mat(PS2 ? FINAL_PS2 : FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uDay: shared.uDay, uFlash: { value: new THREE.Vector4() } }),
+      final: mat(FINAL_PS2, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uDay: shared.uDay, uFlash: { value: new THREE.Vector4() } }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.air);
     this.stage.add(this.quad);
@@ -367,7 +286,7 @@ export class Finish {
     for (const [round, wide] of [1, 2.6].entries()) for (const across of [1, 0]) {
       blur.uniforms.tMap.value = from;
       blur.uniforms.uStep.value.set((across * wide * 4) / this.w, ((1 - across) * wide * 4) / this.h);
-      blur.uniforms.uFloor.value = round === 0 && across ? (this.shared.uDay.value ? 0.86 : PS2 ? 0.4 : 0.55) : 0;
+      blur.uniforms.uFloor.value = round === 0 && across ? (this.shared.uDay.value ? 0.86 : 0.42) : 0;
       const to = this.soft[across];
       this.pass(gl, blur, to);
       from = to.texture;

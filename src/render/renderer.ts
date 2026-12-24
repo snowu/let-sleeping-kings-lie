@@ -9,9 +9,7 @@ import type { Art } from './art';
 import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
-import { PS2 } from '../look';
 import { LINES, blob } from './ps2';
-import { ui } from '../ui';
 import { Warden } from './warden';
 import { PLINTH, plinth } from '../sim/gallery';
 import { MOVING } from './day';
@@ -82,29 +80,9 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
-  /** The most lines to draw. It comes down until the picture runs smoothly, and never creeps back up by itself. */
-  private lines = PS2 ? LINES : ui.touch ? 720 : 1080;
-  private slow = { time: 0, frames: 0, before: 0, settled: PS2 };
-
-  /** Every second and a half of play: if frames take too long, draw fewer pixels. If that does not help, pixels were not the trouble. */
-  pace(dt: number): void {
-    const s = this.slow;
-    if (s.settled) return;
-    s.time += dt;
-    s.frames++;
-    if (s.time < 1.5) return;
-    const mean = s.time / s.frames, least = ui.touch ? 432 : 720;
-    s.time = s.frames = 0;
-    if (s.before && mean > s.before * 0.92) { this.lines = Math.round(this.lines / 0.8); s.settled = true; }
-    else if (mean > 1 / 48 && this.lines * 0.8 >= least) { s.before = mean; this.lines = Math.round(this.lines * 0.8); }
-    else { s.before = 0; return; }
-    this.resize();
-  }
-
   private resize(): void {
     this.finish?.dispose();
-    // Full resolution, up to what a laptop can keep up with.
-    const dpr = window.devicePixelRatio || 1, k = Math.min(dpr, this.lines / Math.min(window.innerWidth, window.innerHeight)), w = Math.ceil(window.innerWidth * k), h = Math.ceil(window.innerHeight * k);
+    const dpr = window.devicePixelRatio || 1, k = Math.min(dpr, LINES / Math.min(window.innerWidth, window.innerHeight)), w = Math.ceil(window.innerWidth * k), h = Math.ceil(window.innerHeight * k);
     this.gl.setSize(w, h, false);
     this.finish = new Finish(this.shared, this.stylist, w, h);
     this.frame(w / h);
@@ -206,7 +184,7 @@ export class Renderer {
     this.knives = [0, 1, 2, 3].map(() => add('knife', 0, -5, 0, 1.4));
     for (const w of this.wardens) {
       this.scene.add(w.root);
-      if (PS2) w.root.add(blob(this.shared));
+      w.root.add(blob(this.shared));
       if (w.guard.lantern >= 0) this.lanterns.push({ warden: w, thing: add('lantern', w.guard.x, w.guard.y, w.guard.z, 0.5) });
     }
     this.brush = [];
