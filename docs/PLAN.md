@@ -337,6 +337,8 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 - `src/touch.ts`: the left thumb moves from wherever it lands, and runs if pushed far; the right looks. Buttons light up when they would do something. The bow button also aims.
 - It is a web app: `public/manifest.webmanifest` and `src/sw.js`. Installed, it opens full screen and plays without a connection. The page comes from the network when there is one, so a new version shows at once.
+- Installing works as in Hubward, Spritewright and Hex Lab (`src/install.ts`): a banner over the title or pause card, quiet for 30 days after "Not now", with a button on those cards that always stays.
+- The manifest `id` must stay `/let-sleeping-kings-lie/`. It counts from the address all the owner's games share, so `./` meant the same app as Looting Simulator, which could make a browser refuse to install both.
 - Phones start at 720 lines, computers at 1080. If frames take longer than 1/48 s, the picture gets coarser step by step, to 432 or 720, and stops if that does not help.
 - Tested only with a phone emulated in a browser. Whether a real phone keeps up with 670,000 triangles is not known.
 

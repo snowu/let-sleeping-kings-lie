@@ -2,7 +2,7 @@
   "name": "Let Sleeping Kings Lie",
   "short_name": "Sleeping Kings",
   "description": "A first-person stealth game about robbing the Ashen King while he sleeps.",
-  "id": "./",
+  "id": "/let-sleeping-kings-lie/",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
