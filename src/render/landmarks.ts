@@ -37,6 +37,12 @@ const KINDS: Record<string, Build> = {
   },
   chimney: chimney(2.6, 0.55),
   stack: chimney(5, 0.9),
+  // Eight sides of slate over the stone stage, with a small spire at each corner.
+  steeple: (s, x, y, z) => {
+    s.turned(x, z, 8, [[8.6, y], [8.6, y + 0.7, 'pale'], [7.2, y + 1.1, 'slate'], [3.4, y + 13, 'slate'], [1.1, y + 25, 'slate'], [0.1, y + 31, 'slate']]);
+    s.turned(x, z, 6, [[0.05, y + 30.6], [0.3, y + 31.2, 'gold'], [0.04, y + 31.8, 'gold'], [0, y + 33.5, 'gold']]);
+    for (const i of [-1, 1]) for (const j of [-1, 1]) s.turned(x + i * 8, z + j * 8, 6, [[0.85, y], [0.85, y + 2.4, 'stone'], [1.05, y + 2.4, 'slate'], [0, y + 8, 'slate']]);
+  },
   cupola: (s, x, y, z) => {
     s.box(x - 1.2, y, z - 1.2, x + 1.2, y + 1.1, z + 1.2, 'wood');
     for (const i of [-1, 1]) for (const j of [-1, 1]) s.box(x + i * 1.05 - 0.13, y + 1.1, z + j * 1.05 - 0.13, x + i * 1.05 + 0.13, y + 2.3, z + j * 1.05 + 0.13, 'wood');
@@ -54,7 +60,16 @@ const KINDS: Record<string, Build> = {
   },
 };
 
-export const isLandmark = (kind: string): boolean => kind in KINDS || kind === 'spire';
+/** Hung by its crown, so that it turns about the beam. */
+export function greatBell(): THREE.BufferGeometry {
+  const s = new Solid();
+  s.box(-0.3, -0.25, -3, 0.3, 0.3, 3, 'wood');
+  s.turned(0, 0, 28, [[0, -0.2, 'gold'], [0.45, -0.22, 'gold'], [0.95, -0.45, 'gold'], [1.12, -0.9, 'gold'], [1.2, -1.9, 'gold'], [1.42, -2.6, 'gold'], [1.85, -3.1, 'gold'], [1.95, -3.25, 'pale'], [1.8, -3.25, 'ink'], [1.3, -2.4, 'ink'], [0, -0.5, 'ink']]);
+  s.tube([[0, -0.6, 0], [0, -2.7, 0], [0, -3.05, 0], [0, -3.4, 0]], [0.07, 0.09, 0.26, 0.1], 'iron', 10);
+  return s.build();
+}
+
+export const isLandmark = (kind: string): boolean => kind in KINDS || kind === 'spire' || kind === 'bell';
 
 export function buildLandmarks(props: readonly Prop[]): THREE.BufferGeometry {
   const s = new Solid();

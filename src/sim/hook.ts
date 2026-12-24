@@ -118,6 +118,6 @@ export function ceilingFor(map: VaultMap, x: number, z: number, floor: Floor): n
 }
 
 /** True where there is nothing under your feet on this storey. */
-export function overEdge(h: Heist, x: number, z: number, floor: Floor): boolean {
-  return floor > 0 && h.map.ground(x, z, floor * STOREY) < floor * STOREY;
+export function overEdge(h: Heist, x: number, z: number, y: number): boolean {
+  return y - h.map.ground(x, z, y) > 0.5;
 }

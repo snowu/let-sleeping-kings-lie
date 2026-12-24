@@ -4,7 +4,7 @@ import { LIGHT_GLSL, Shared } from './light';
 /** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
 const SURFACES = {
   stone: ['stone', 3], ceil_stone: ['stone', 4], ashlar: ['ashlar', 3], plaster: ['plaster', 5], timber: ['timber', 0],
-  flags: ['flags', 4], boards: ['boards', 2.5], ceil_boards: ['boards', 3], ceiling: ['ceiling', 4], slates: ['slates', 3],
+  flags: ['flags', 4], boards: ['boards', 2.5], ceil_boards: ['boards', 3], ceiling: ['ceiling', 4], slates: ['slates', 3], leads: ['plaster', 6],
   grass: ['grass', 4], moss: ['moss', 3], gravel: ['gravel', 3],
   door: ['door', 0], cracked: ['cracked', 0], sealed: ['sealed', 0], drape: ['drape', 0], mural: ['mural', 0], glass: ['glass', 0], rose: ['rose', 0],
   palette: ['', 0],
@@ -162,6 +162,8 @@ export class Stylist {
           c += vec3(0.5, 0.56, 0.58) * (pow(max(m, 0.0), 26.0) * 0.32 + pow(max(m, 0.0), 220.0) * 0.4);
           c *= 0.82 + 0.4 * smoothstep(0.3, 0.7, cloud);
           c = mix(c, vec3(0.86, 0.89, 0.87), disc);
+          // Below the hills, seen from a height: a sea of mist, darker the nearer it lies.
+          c = mix(c, mix(vec3(0.33, 0.385, 0.405), vec3(0.07, 0.085, 0.095), smoothstep(0.03, 0.5, -d.y)), smoothstep(0.0, 0.035, -d.y));
           gl_FragColor = vec4(c, 1.0);
         }`,
       side: THREE.BackSide, depthWrite: false,

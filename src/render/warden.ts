@@ -112,7 +112,7 @@ export class Warden {
   /** `near`: close enough for the cloth to be worth moving. */
   pose(alpha: number, dt: number, now: number, near = true): void {
     const g = this.guard, down = g.state === 'down', yaw = g.pyaw + wrap(g.yaw - g.pyaw) * alpha, seed = g.name.length * 2.3;
-    this.root.position.set(lerp(g.px, g.x, alpha), g.y, lerp(g.pz, g.z, alpha));
+    this.root.position.set(lerp(g.px, g.x, alpha), lerp(g.py, g.y, alpha), lerp(g.pz, g.z, alpha));
     this.root.rotation.y = yaw;
     if (this.state !== g.state) {
       if (g.state !== 'patrol' && g.state !== 'down') this.start = 1;

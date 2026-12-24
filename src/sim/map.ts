@@ -12,9 +12,14 @@ export const floorAt = (y: number): Floor => Math.max(0, Math.floor((y + 0.05) /
 
 /** `y` is a height in metres; left out, it is the ground floor. */
 export interface Vec { x: number; z: number; y?: number }
-export interface Tile { x: number; y: number }
+export interface Tile { x: number; y: number; /** Left out, the ground. */ floor?: Floor }
+
+/** One tile of a flight of stairs: which way it climbs, and its place among the `n` of its flight. */
+export interface Ramp { dx: number; dy: number; i: number; n: number }
+const CLIMBS: Record<string, [number, number]> = { r: [1, 0], l: [-1, 0], u: [0, -1] };
 
 export interface Door extends Tile {
+  floor: Floor;
   /** True when you walk through it north to south, so the leaf spans x. */
   ns: boolean;
   vault: boolean;
@@ -34,7 +39,7 @@ export interface Secret extends Tile { floor: Floor; open: boolean }
 export interface Prop extends Vec { kind: string; half: number }
 
 /** Where the art and the quiet floor go. The map file only holds shape. */
-export type Zone = 'hall' | 'vault' | 'crypt' | 'yard' | 'house' | 'chapel' | 'roof';
+export type Zone = 'hall' | 'vault' | 'crypt' | 'yard' | 'house' | 'chapel' | 'roof' | 'scaffold';
 
 export interface MapOptions {
   /** Open to the night above its top storey. */
@@ -44,7 +49,7 @@ export interface MapOptions {
   mossy?: (x: number, y: number) => boolean;
 }
 
-export const centre = (t: Tile): Vec => ({ x: t.x * TILE + TILE / 2, z: t.y * TILE + TILE / 2 });
+export const centre = (t: Tile): Vec => ({ x: t.x * TILE + TILE / 2, z: t.y * TILE + TILE / 2, ...(t.floor ? { y: t.floor * STOREY } : {}) });
 export const tileOf = (x: number, z: number): Tile => ({ x: Math.floor(x / TILE), y: Math.floor(z / TILE) });
 
 export class VaultMap {
@@ -67,7 +72,11 @@ export class VaultMap {
   readonly trees: Vec[] = [];
   readonly floors: number;
   readonly sky: boolean;
+  /** Can you walk from storey to storey? */
+  readonly stairs: boolean;
+  private readonly ramps = new Map<number, Ramp>();
   private readonly rows: string[];
+  private readonly opens?: Uint8Array;
   private readonly layers: string[][];
 
   /** One drawing per storey, from the ground up. `_` has nothing under it, unless there is a wall below to stand on. */
@@ -81,24 +90,62 @@ export class VaultMap {
     if (this.layers.some((l) => l.length !== this.height)) throw new Error('Every storey must be the same size');
     if (this.layers.flat().some((r) => r.length !== this.width)) throw new Error('Every row of the map must be the same length');
     const find = (c: string): Tile => {
-      const y = this.rows.findIndex((r) => r.includes(c));
-      if (y < 0) throw new Error(`The map has no ${c}`);
-      return { x: this.rows[y].indexOf(c), y };
+      for (let floor = 0; floor < this.floors; floor++) {
+        const y = this.layers[floor].findIndex((r) => r.includes(c));
+        if (y >= 0) return { x: this.layers[floor][y].indexOf(c), y, ...(floor ? { floor } : {}) };
+      }
+      throw new Error(`The map has no ${c}`);
     };
     this.start = find('S');
     this.crown = find('C');
     this.key = find('K');
     this.crack = find('c');
     for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
-      for (let floor = 0; floor < this.floors; floor++) if (this.at(x, y, floor) === 's') this.secrets.push({ x, y, floor, open: false });
-      const c = this.at(x, y);
-      if (c === 'T') this.trees.push(centre({ x, y }));
-      if (c !== '+' && c !== 'D') continue;
-      this.doors.push({
-        x, y, ns: this.at(x - 1, y) === '#' && this.at(x + 1, y) === '#',
-        vault: c === 'D', locked: c === 'D', open: false, t: 0, autoClose: 0,
-      });
+      for (let floor = 0; floor < this.floors; floor++) {
+        const c = this.at(x, y, floor), climbs = CLIMBS[c];
+        if (c === 's') this.secrets.push({ x, y, floor, open: false });
+        if (c === 'T' && !floor) this.trees.push(centre({ x, y }));
+        if (c === '+' || c === 'D') this.doors.push({
+          x, y, floor, ns: this.at(x - 1, y, floor) === '#' && this.at(x + 1, y, floor) === '#',
+          vault: c === 'D', locked: c === 'D', open: false, t: 0, autoClose: 0,
+        });
+        if (climbs) {
+          const [dx, dy] = climbs;
+          let i = 0, n = 1;
+          while (this.at(x - dx * (i + 1), y - dy * (i + 1), floor) === c) i++;
+          while (this.at(x + dx * n, y + dy * n, floor) === c) n++;
+          this.ramps.set(this.id(x, y, floor), { dx, dy, i, n: i + n });
+        }
+      }
     }
+    this.stairs = this.ramps.size > 0;
+    const opens = new Uint8Array(this.width * this.height * this.floors);
+    for (let floor = 0; floor < this.floors; floor++) for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) opens[this.id(x, y, floor)] = +this.isOpen(x, y, floor);
+    this.opens = opens;
+  }
+
+  /** One number for every tile of every storey. */
+  id(x: number, y: number, floor: Floor = 0): number { return (floor * this.height + y) * this.width + x; }
+  ramp(x: number, y: number, floor: Floor): Ramp | undefined { return this.stairs ? this.ramps.get(this.id(x, y, floor)) : undefined; }
+  /** How far up its storey a spot on the stairs is. */
+  private rise(r: Ramp, t: Tile, x: number, z: number): number {
+    const u = x / TILE - t.x, v = z / TILE - t.y, k = r.dx > 0 ? u : r.dx < 0 ? 1 - u : r.dy > 0 ? v : 1 - v;
+    return ((r.i + k) / r.n) * STOREY;
+  }
+  /** Which storey's drawing these feet are on. The stairs belong to the storey they rise from. */
+  drawnOn(x: number, z: number, y: number): Floor {
+    const f = floorAt(y), t = tileOf(x, z);
+    return f && this.ramp(t.x, t.y, f - 1) ? f - 1 : f;
+  }
+  onStairs(p: Vec): boolean {
+    const t = tileOf(p.x, p.z), y = p.y ?? 0;
+    return this.stairs && !!this.ramp(t.x, t.y, this.drawnOn(p.x, p.z, y));
+  }
+  /** Which storey's walls are around someone here. Half way up the stairs it is the next one. */
+  storey(x: number, z: number, y: number): Floor {
+    if (!this.stairs) return floorAt(y);
+    const t = tileOf(x, z), f = this.drawnOn(x, z, y);
+    return this.ramp(t.x, t.y, f) ? f + +(y - f * STOREY > STOREY / 2) : floorAt(y);
   }
 
   at(x: number, y: number, floor: Floor = 0): string {
@@ -108,8 +155,17 @@ export class VaultMap {
   }
   /** Is there nothing over this tile on this storey? The top of a wall is something. */
   isOpen(x: number, y: number, floor: Floor = 0): boolean {
+    // Light and sight ask this all the time, and the drawing never changes.
+    if (this.opens && x >= 0 && y >= 0 && x < this.width && y < this.height && floor < this.floors) return this.opens[this.id(x, y, floor)] === 1;
     const c = this.at(x, y, floor + 1);
-    return (c === '_' || c === 'P') && this.at(x, y, floor) !== '#';
+    if (c !== '_' && !(c === 'P' && this.shaft(x, y, floor + 1))) return false;
+    // A false wall holds up its roof like any other.
+    const under = this.at(x, y, floor);
+    return under !== '#' && under !== 's';
+  }
+  /** A column with air beside it comes up from the storey below. Any other stands on the boards. */
+  private shaft(x: number, y: number, floor: Floor): boolean {
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.at(x + dx, y + dy, floor) === '_');
   }
   /** Could you stand on this storey here, with something under you? */
   standable(x: number, y: number, floor: Floor): boolean {
@@ -122,7 +178,7 @@ export class VaultMap {
     for (let f = floor; f < this.floors; f++) if (!this.isOpen(x, y, f)) return false;
     return true;
   }
-  doorAt(x: number, y: number): Door | undefined { return this.doors.find((d) => d.x === x && d.y === y); }
+  doorAt(x: number, y: number, floor: Floor = 0): Door | undefined { return this.doors.find((d) => d.x === x && d.y === y && d.floor === floor); }
   /** Too low to stand in: the old tunnel, and the vents. */
   isTunnel(x: number, y: number, floor: Floor = 0): boolean { return this.at(x, y, floor) === 'v'; }
 
@@ -142,7 +198,7 @@ export class VaultMap {
     if (c === 'T') return [cx - 0.35, cz - 0.35, cx + 0.35, cz + 0.35];
     if (c === 'P') return [cx - PILLAR_HALF, cz - PILLAR_HALF, cx + PILLAR_HALF, cz + PILLAR_HALF];
     if (c === '+' || c === 'D') {
-      const d = this.doorAt(x, y)!;
+      const d = this.doorAt(x, y, floor)!;
       if (d.t >= 0.5) return null;
       return d.ns ? [x0, cz - DOOR_HALF, x0 + TILE, cz + DOOR_HALF] : [cx - DOOR_HALF, z0, cx + DOOR_HALF, z0 + TILE];
     }
@@ -151,7 +207,8 @@ export class VaultMap {
 
   /** Is this point inside something solid? */
   solidAt(x: number, z: number, floor: Floor = 0): boolean {
-    const t = tileOf(x, z);
+    const t = tileOf(x, z), c = this.at(t.x, t.y, floor);
+    if (c === '.' || c === '_') return false;
     const b = this.box(t.x, t.y, floor);
     return !!b && x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
   }
@@ -161,8 +218,10 @@ export class VaultMap {
     const floor = floorAt(y), t = tileOf(x, z), up = y - floor * STOREY;
     if (y <= 0 || this.solidAt(x, z, floor)) return true;
     if (up <= 0 && floor && !this.isOpen(t.x, t.y, floor - 1)) return true;
+    const ramp = this.ramp(t.x, t.y, floor);
+    if (ramp && up < this.rise(ramp, t, x, z)) return true;
     if (this.isTunnel(t.x, t.y, floor)) return up >= 1.2;
-    const door = floor ? undefined : this.doorAt(t.x, t.y);
+    const door = this.doorAt(t.x, t.y, floor);
     if (door && Math.abs(door.ns ? z - (t.y + 0.5) * TILE : x - (t.x + 0.5) * TILE) < 0.25) return up >= 2.1;
     return up >= ROOM && !this.isOpen(t.x, t.y, floor);
   }
@@ -171,8 +230,11 @@ export class VaultMap {
   ground(x: number, z: number, y: number): number {
     const t = tileOf(x, z);
     let floor = floorAt(y);
+    // The last step up is on to the next storey.
+    if (this.stairs && floorAt(y + 0.2) > floor && this.standable(t.x, t.y, floor + 1)) floor++;
     while (floor > 0 && this.isOpen(t.x, t.y, floor - 1)) floor--;
-    return floor * STOREY;
+    const ramp = this.ramp(t.x, t.y, floor);
+    return floor * STOREY + (ramp ? this.rise(ramp, t, x, z) : 0);
   }
 
   /**
@@ -217,6 +279,9 @@ export class VaultMap {
       // Most tiles are bare floor. This runs tens of thousands of times when a door swings.
       if (c !== '.' && c !== 'v' && c !== '_' && c !== ',' && c !== ':' && c !== '"') {
         if (this.isWall(tx, ty, floor)) return true;
+        // The top of a flight is higher than your eyes.
+        const ramp = this.ramp(tx, ty, floor);
+        if (ramp && ramp.i === ramp.n - 1 && !(tx === ex && ty === ey) && !(tx === Math.floor(ax / TILE) && ty === Math.floor(az / TILE))) return true;
         const b = pillars || c !== 'P' ? this.box(tx, ty, floor) : null;
         if (b && segmentHitsBox(ax, az, dx, dz, b)) return true;
       }
@@ -235,12 +300,21 @@ export class VaultMap {
       for (let y = t0.y; y <= t1.y; y++) for (let x = t0.x; x <= t1.x; x++) {
         const b = !lowOnly && this.isTunnel(x, y, floor)
           ? ([x * TILE, y * TILE, (x + 1) * TILE, (y + 1) * TILE] as [number, number, number, number])
-          : this.box(x, y, floor);
+          : this.box(x, y, floor) ?? this.steep(x, y, floor, p.y);
         if (b && pushOut(p, r, b)) hit = true;
       }
-      for (const q of this.props) if (floorAt(q.y ?? 0) === floor && Math.abs(q.x - p.x) < 2 && pushOut(p, r, [q.x - q.half, q.z - q.half, q.x + q.half, q.z + q.half])) hit = true;
+      for (const q of this.props) if (floorAt(q.y ?? 0) === floor && Math.abs(q.x - p.x) < q.half + 2 && pushOut(p, r, [q.x - q.half, q.z - q.half, q.x + q.half, q.z + q.half])) hit = true;
       if (!hit) return;
     }
+  }
+
+  /** You step on to stairs at their foot. From the side, whatever is above your knee is a wall. */
+  private steep(x: number, y: number, floor: Floor, at?: number): [number, number, number, number] | null {
+    const r = this.ramp(x, y, floor);
+    if (!r || at === undefined) return null;
+    const k = Math.max(0, ((at - floor * STOREY + 0.45) / STOREY) * r.n - r.i) * TILE, x0 = x * TILE, z0 = y * TILE;
+    if (k >= TILE) return null;
+    return [r.dx > 0 ? x0 + k : x0, r.dy > 0 ? z0 + k : z0, r.dx < 0 ? x0 + TILE - k : x0 + TILE, r.dy < 0 ? z0 + TILE - k : z0 + TILE];
   }
 
   zone(x: number, y: number, floor: Floor = 0): Zone { return this.options.zone(x, y, floor); }

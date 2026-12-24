@@ -4,6 +4,6 @@ The whole look is a placeholder for the artist to refine. `scripts/style-art.py`
 
 Shadow and mist uses 19 surfaces in `public/art/style/`, 512 px or so, painted by `scripts/style-art.py`. Those that cover walls and floors must tile: `stone`, `ashlar`, `flags`, `slates`, `plaster`, `grass`, `moss`, `gravel`, `boards`, `timber`, `ceiling`, `drape`, `brush`. Shown once each: `door`, `sealed`, `cracked`, `glass`, `rose`, `mural`.
 
-Guards are models with no picture: `src/render/warden.ts`. So are trees, brush, barrels, the torch, the bow and the thrown knife: `src/render/models.ts`. So are the chapel's arches and spire (`chapel.ts`), the trim on walls (`dress.ts`) and the towers and chimneys (`landmarks.ts`).
+Guards are models with no picture: `src/render/warden.ts`. So are trees, brush, barrels, the torch, the bow and the thrown knife: `src/render/models.ts`. So are the chapel's arches and spire (`chapel.ts`), the trim on walls (`dress.ts`) and the towers, the chimneys, the steeple and the great bell (`landmarks.ts`). The stairs and the scaffolding are in `dress.ts`.
 
 The app icon is `scripts/icon.svg`, drawn at three sizes in `public/icons/`.

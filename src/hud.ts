@@ -4,6 +4,7 @@ import type { GuardState } from './sim/guard';
 import type { Climb } from './sim/hook';
 import { BUILDINGS } from './sim/estate';
 import { LEVELS } from './sim/levels';
+import { STOREYS } from './sim/tower';
 import type { Action, Heist } from './sim/heist';
 import { ui } from './ui';
 
@@ -74,7 +75,9 @@ export class Hud {
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
     $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
-    this.set('stance', p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.dragging ? 'dragging' : p.crouched ? 'creeping' : 'standing');
+    const bell = h.tolling() > 0;
+    if (bell && h.phase === 'playing') this.hint('bell', 'The great bell is ringing. While it does, no guard can hear you. They can still see.');
+    this.set('stance', bell ? 'unheard' : p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.dragging ? 'dragging' : p.crouched ? 'creeping' : 'standing');
     this.gem.style.opacity = h.gem().toFixed(2);
     const fade = Math.max(0, 1 - (h.time - h.noise.at) / 0.7);
     this.ear.style.width = `${Math.min(1, h.noise.radius / CONFIG.noise.run) * fade * 100}%`;
@@ -97,14 +100,14 @@ export class Hud {
     const el = $('plan') as HTMLCanvasElement;
     el.hidden = !h;
     if (!h) return;
-    const { map, level } = h, s = 10, g = el.getContext('2d')!;
+    const { map, level } = h, floor = map.stairs ? map.drawnOn(h.player.x, h.player.z, map.ground(h.player.x, h.player.z, h.player.y)) : 0, s = map.stairs ? 18 : 10, g = el.getContext('2d')!;
     el.width = map.width * s;
     el.height = map.height * s;
     g.fillStyle = '#0d1214';
     g.fillRect(0, 0, el.width, el.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
-      const c = map.at(x, y);
-      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#6f8088' : c === 'P' ? '#4d5b62' : c === '+' || c === 'D' ? '#d8c49a' : c === 'T' || c === '"' ? '#24312f' : c === ':' ? '#1e272b' : '#141b1e';
+      const c = map.at(x, y, floor);
+      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#6f8088' : c === 'P' ? '#4d5b62' : c === '+' || c === 'D' ? '#d8c49a' : c === 'T' || c === '"' ? '#24312f' : c === '_' ? '#0d1214' : map.ramp(x, y, floor) ? '#93a2a6' : c === ':' ? '#1e272b' : '#141b1e';
       g.fillRect(x * s, y * s, s, s);
     }
     g.textAlign = 'center';
@@ -115,7 +118,9 @@ export class Hud {
       g.strokeText(text, at, y * s); g.fillText(text, at, y * s);
     };
     if (level.id === 'estate') for (const b of BUILDINGS) if (b.name) label(b.name, (b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1) / 2 + (b.name === 'The keep' ? 3 : 1));
-    label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#e8563f');
+    if (map.stairs) label(STOREYS[floor], map.width / 2, 1.2, '#ecd9ae');
+    if (floor === (map.crown.floor ?? 0)) label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#e8563f');
+    if (floor) return;
     level.exits.forEach((e, i) => { if (i !== 2) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#a9c2cc'); });
   }
 

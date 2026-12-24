@@ -340,16 +340,20 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - Phones start at 720 lines, computers at 1080. If frames take longer than 1/48 s, the picture gets coarser step by step, to 432 or 720, and stops if that does not help.
 - Tested only with a phone emulated in a browser. Whether a real phone keeps up with 670,000 triangles is not known.
 
-**The Bell Tower**, the third heist (the idea agreed by the owner; the map is **proposed**, not built)
+**The Bell Tower**, the third heist (asked for by the owner, who approved the map; the numbers are proposed)
 
-- One tower in a churchyard, seven storeys, drawn in `docs/tower-0.txt` to `tower-6.txt`. New letters: `r`, `l` and `u` are stairs, rising east, west and north; the storey above is open over them.
-- **The crown** stands in the belfry beside the great bell. Everything else is on the way up.
-- **Four ways up,** each checked by script to work without the others: the stairs, crossing every room to a locked last door, with the key in the clock-keeper's room; the scaffolding outside, in moonlight; the bell ropes and the clock's weight shaft; and a chimney behind the furnace wall, which must be broken open.
-- **The bell** rings for 12 s every 3 minutes, and the clock can be heard winding up before it does. While it rings no guard hears anything. That is when to run, break the wall or drag a body. They still see.
-- **Ten guards.** One, with a lantern, walks the stairs from the ground to the fifth floor and back, so no floor is ever safe for long. When the crown goes, the great bell rings and they all start climbing.
-- **Ways out:** the gate you came by, and the postern in the north-east. Down is quicker than up, and louder.
-- Three false walls, seven things to find.
-- **What the game must learn first:** stairs, for you and for guards, who then can follow a chase from floor to floor; doors, keys and the crown above the ground floor; the bell.
+- One tower in a churchyard, drawn in `docs/tower-0.txt` to `tower-8.txt`: seven storeys, the air over the bell, and the leads round the steeple. New letters: `r`, `l` and `u` are stairs, rising east, west and north; the storey above is open over them.
+- **Four ways up,** each tested to work without the others: the stairs, with a locked last door and its key in the clock-keeper's room; the scaffolding, whose upper half is in moonlight (the moon stands in the north-west here, so that it is); the bell ropes and the clock's weight shaft; and a chimney behind the furnace wall, which must be broken open.
+- **The bell** first rings after 75 s, then every 3 minutes, for 12 s. The clock winds itself up for 8 s before. While it rings no guard hears anything. They still see.
+- **Eleven guards.** One, with a lantern, walks the stairs from the ground to the fifth floor and back. Two step out onto the scaffolding's landings on their rounds, at the third and fifth floors. One stays in the belfry, between the crown and the balcony where the scaffolding ends. Taking the crown rings the bell: the other eight climb to the belfry, and the two in the yard watch the gates.
+- **Stairs are new,** and only here. Guards follow a chase up and down them. If they see you on another storey they throw a knife, then come for you while they get out the next. A shout carries one storey, not the whole tower.
+- **Ways out:** the gate you came by, and the postern in the north-east. The quickest way down is the rope from the east balcony.
+- Three false walls, seven things to find and the alms chest. The highest find is out on the leads.
+
+**Asked for by the owner, not built yet**
+
+- Redraw your hand, the bow and the arrow.
+- Bright paintings around the maps, as a dash of colour against the dark, with secrets tied to them: secret levels you enter through a painting, and perhaps paintings as the way from one heist to the next. Which ideas to build is still to be chosen.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 

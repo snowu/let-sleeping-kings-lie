@@ -11,7 +11,9 @@ export type Order =
   | { wait: number }
   | { torch: true }
   /** Throw the hook at an upper tile's edge, or let yourself down into an opening. */
-  | { hook: [number, number]; floor?: number } | { lower: [number, number] };
+  | { hook: [number, number]; floor?: number } | { lower: [number, number] }
+  /** Bite the wall this way, this steeply, and hang there. */
+  | { cling: [number, number]; pitch: number };
 
 /** Seconds to wait before an order, and how fast to go, by the order's place in the list. */
 export interface Timing { waits: Record<number, number>; gaits: Record<number, string> }
@@ -48,6 +50,11 @@ export function play(h: Heist, orders: Order[], watch?: (h: Heist) => boolean): 
       const pitch = down ? -0.9 : Math.atan2(('floor' in o ? o.floor ?? 1 : 1) * 3 - h.player.y - h.player.eye, d);
       crouch = true;
       if (!step({ hook: true, pitch }) || !h.player.climb) return false;
+      while (h.player.climb) if (!step({})) return false;
+    } else if ('cling' in o) {
+      const c = centre({ x: o.cling[0], y: o.cling[1] });
+      yaw = yawTo(c.x - h.player.x, c.z - h.player.z);
+      if (!step({ hook: true, pitch: o.pitch }) || !h.player.climb) return false;
       while (h.player.climb) if (!step({})) return false;
     } else if ('go' in o) {
       const c = centre({ x: o.go[0], y: o.go[1] }), to = { x: c.x + (o.ox ?? 0), z: c.z + (o.oz ?? 0) };

@@ -150,7 +150,7 @@ export class Renderer {
     this.shared.uFloors.value = heist.map.floors;
     this.shared.uGrid.value.set(light.cols * CONFIG.light.cell, light.rows * CONFIG.light.cell);
     this.lightVersion = -1;
-    this.sky = heist.map.sky ? this.night() : null;
+    this.sky = heist.map.sky ? this.night(heist.light.moonFrom) : null;
     if (this.sky) this.scene.add(this.sky);
 
     const put = (s: Thing, x: number, y: number, z: number, size: number): Thing => {
@@ -170,9 +170,9 @@ export class Renderer {
     for (const p of heist.map.props) if (p.kind !== 'pedestal' && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     this.still.push(
-      { thing: add('crown', crown.x, 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
-      { thing: add('ic_key', key.x, 1.2, key.z, 0.32), shown: () => !heist.player.key },
-      { thing: add('chest', prize.x, 0, prize.z, 0.9), shown: () => !heist.player.prize },
+      { thing: add('crown', crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
+      { thing: add('ic_key', key.x, (key.y ?? 0) + 1.2, key.z, 0.32), shown: () => !heist.player.key },
+      { thing: add('chest', prize.x, prize.y ?? 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
     for (const f of heist.level.finds) this.still.push({ thing: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
     const mat = this.stylist.model(), keep = (m: THREE.Mesh) => { m.userData.own = true; this.scene.add(m); return m; };
@@ -363,9 +363,9 @@ export class Renderer {
   }
 
   /** The sky, with the moon where the moonlight comes from, and the far towers. */
-  private night(): THREE.Object3D {
+  private night(moon: { x: number; z: number }): THREE.Object3D {
     const root = new THREE.Group();
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(175, 32, 20), this.stylist.sky(new THREE.Vector3(CONFIG.light.moonFrom.x, 1, CONFIG.light.moonFrom.z)));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(175, 32, 20), this.stylist.sky(new THREE.Vector3(moon.x, 1, moon.z)));
     const towers = new THREE.Mesh(skyline(), this.stylist.far());
     for (const m of [dome, towers]) { m.frustumCulled = false; m.userData.own = true; }
     dome.renderOrder = -2;

@@ -75,7 +75,7 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' }
   | { type: 'find'; name: string }
 );
 
@@ -110,6 +110,8 @@ export class Heist {
   pedestal = 0;
   /** They know the crown is gone. */
   raised = false;
+  /** When the crown set the great bell ringing. */
+  private alarmed = -Infinity;
   /** You turned the key in the vault door yourself, so it stands unlocked. */
   private picked = false;
   /** Ways into the vault that a guard has already remarked on. */
@@ -126,9 +128,9 @@ export class Heist {
 
   constructor(readonly level: Level = vault01(), seed = 1) {
     this.map = level.map;
-    this.light = new LightField(level.map, level.torches, level.id, level.patrols.filter((p) => p.lantern).map((p) => ({ ...centre(p.points[0]), y: (p.floor ?? 0) * STOREY })));
+    this.light = new LightField(level.map, level.torches, level.id, level.patrols.filter((p) => p.lantern).map((p) => (centre({ floor: p.floor, ...p.points[0] }))), level.moonFrom);
     this.random = new Rng(seed);
-    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map(centre), p.loop, (p.raised ?? []).map(centre), p.floor));
+    this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map((t) => centre({ floor: p.floor, ...t })), p.loop, (p.raised ?? []).map((t) => centre({ floor: p.floor, ...t }))));
     let lanterns = 0;
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
@@ -140,7 +142,7 @@ export class Heist {
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -177,6 +179,7 @@ export class Heist {
     }
     this.stepDoors(dt);
     this.stepPedestal(dt);
+    this.stepBell(dt);
     for (const g of this.guards) g.step(this, dt);
   }
 
@@ -232,8 +235,16 @@ export class Heist {
     this.map.guardsUnlock = true;
     if (this.raised) return;
     // The nearest on foot goes. The other keeps to their round, so the way out is never simply empty.
+    if (this.level.bell) {
+      // Everyone hears that. Those with a gate to watch go and watch it. The rest climb.
+      this.alarmed = this.time;
+      this.raised = true;
+      this.emit({ type: 'raised', x: at.x, y: at.y, z: at.z, guard: '', tunnel: false });
+      this.level.patrols.forEach((p, i) => { this.guards[i]?.raise(); if (!p.raised) this.guards[i]?.alarm(this, at); });
+      return;
+    }
     const steps = flood(this.map, this.map.crown);
-    const far = (g: Guard) => { const t = tileOf(g.x, g.z); return steps.get(t.y * this.map.width + t.x)?.steps ?? Infinity; };
+    const far = (g: Guard) => { const t = tileOf(g.x, g.z); return steps.get(this.map.id(t.x, t.y))?.steps ?? Infinity; };
     const up = this.guards.filter((g) => !g.floor && g.state !== 'down' && g.state !== 'chase').sort((a, b) => far(a) - far(b));
     up[0]?.alarm(this, at);
   }
@@ -253,8 +264,8 @@ export class Heist {
     this.raised = true;
     // The wall is whole and the door was still locked: it can only have been the
     // tunnel. They reason from what is in front of them, never from where you are.
-    const tunnel = !this.map.crackBroken && !this.picked;
-    const mouth = centre(this.level.tunnelMouth);
+    const tunnel = !!this.level.tunnelMouth && !this.map.crackBroken && !this.picked;
+    const mouth = centre(this.level.tunnelMouth ?? this.map.crown);
     this.emit({ type: 'raised', x: by.x, z: by.z, guard: by.name, tunnel });
     for (const g of this.guards) {
       if (g.state === 'down') continue;
@@ -281,9 +292,15 @@ export class Heist {
     if (p.torch) return { radius: light.handRadius, power: light.handPower * p.flare };
     return { radius: bow.nockRadius, power: p.arrow === 'fire' && p.drawn > 0 ? bow.nockPower * Math.min(1, 0.4 + p.drawn) : 0 };
   }
-  floor(): Floor { return floorAt(this.player.y); }
-  lightOnBody(): number { return this.lightAt(this.player.x, this.player.z, this.floor()); }
-  lightOnHead(): number { const h = this.head(); return this.lightAt(h.x, h.z, this.floor()); }
+  floor(): Floor { const p = this.player; return this.map.storey(p.x, p.z, p.y); }
+  lightOnBody(): number { return this.lightOn(this.player.x, this.player.z); }
+  lightOnHead(): number { const h = this.head(); return this.lightOn(h.x, h.z); }
+  /** On the stairs the light of one storey runs into the next, as the shader draws it. */
+  private lightOn(x: number, z: number): number {
+    if (!this.map.onStairs(this.player)) return this.lightAt(x, z, this.floor());
+    const up = (this.player.y + 0.05) / STOREY, f = Math.floor(up);
+    return this.lightAt(x, z, f) * (1 - up + f) + this.lightAt(x, z, f + 1) * (up - f);
+  }
   /** What the gem shows: the brightest part of you. */
   gem(): number { return Math.max(this.lightOnBody(), this.lightOnHead()); }
 
@@ -306,7 +323,27 @@ export class Heist {
     return this.map.hidden(from, 0.5, to, 1, false) ? radius * CONFIG.noise.wallFactor : radius;
   }
 
+  /** Seconds into the ringing of the great bell, or 0. It rings by the clock, and again when the crown goes. */
+  tolling(): number {
+    const b = this.level.bell;
+    if (!b) return 0;
+    const since = this.time - b.first, by = since < 0 ? Infinity : since % b.every, alarm = this.time - this.alarmed;
+    return alarm <= b.lasts ? Math.max(alarm, 1e-6) : by <= b.lasts ? Math.max(by, 1e-6) : 0;
+  }
+
+  /** The clock winds itself up, and then the bell strikes. */
+  private stepBell(dt: number): void {
+    const b = this.level.bell;
+    if (!b) return;
+    const until = (t: number) => (t < b.first ? b.first - t : b.every - ((t - b.first) % b.every));
+    if (until(this.time) <= b.warns && until(this.time - dt) > b.warns) this.say('wind', b.at);
+    const now = this.tolling(), every = CONFIG.bellStrike;
+    if (now && (now <= dt || Math.floor(now / every) > Math.floor((now - dt) / every))) this.say('toll', b.at);
+  }
+
   makeNoise(at: Vec, radius: number, kind: NoiseKind): void {
+    // While the great bell rings, nobody hears anything else.
+    if (this.tolling()) { this.noise = { radius: 0, at: this.time }; return; }
     const t = tileOf(at.x, at.z), floor = floorAt(at.y ?? 0);
     if (this.map.zone(t.x, t.y, floor) === 'chapel' && !this.map.outside(t.x, t.y, floor)) radius *= CONFIG.noise.echoFactor;
     this.noise = { radius, at: this.time };
@@ -349,9 +386,9 @@ export class Heist {
     p.x += p.vx * dt;
     p.z += p.vz * dt;
     // Creeping, you never step off an edge by mistake. Walking, you do.
-    if (p.crouched && !rolling && p.vy === 0 && overEdge(this, p.x, p.z, floor) && !overEdge(this, wasX, wasZ, floor)) {
-      if (!overEdge(this, wasX, p.z, floor)) p.x = wasX;
-      else if (!overEdge(this, p.x, wasZ, floor)) p.z = wasZ;
+    if (p.crouched && !rolling && p.vy === 0 && p.y > 0 && overEdge(this, p.x, p.z, p.y) && !overEdge(this, wasX, wasZ, p.y)) {
+      if (!overEdge(this, wasX, p.z, p.y)) p.x = wasX;
+      else if (!overEdge(this, p.x, wasZ, p.y)) p.z = wasZ;
       else { p.x = wasX; p.z = wasZ; }
     }
     this.map.resolve(p, c.radius, p.crouched, floor);
@@ -367,7 +404,7 @@ export class Heist {
     let room = 0;
     const rx = Math.cos(p.yaw) * Math.sign(want), rz = -Math.sin(p.yaw) * Math.sign(want);
     for (; room < Math.abs(want); room += 0.05) {
-      const at = { x: p.x + rx * (room + 0.05), z: p.z + rz * (room + 0.05) }, was = { ...at };
+      const at = { x: p.x + rx * (room + 0.05), y: p.y, z: p.z + rz * (room + 0.05) }, was = { ...at };
       this.map.resolve(at, 0.16, p.crouched, floor);
       if (Math.hypot(at.x - was.x, at.z - was.z) > 0.001) break;
     }
@@ -414,6 +451,8 @@ export class Heist {
   /** Down through an opening. Land on a guard and they will not get up. */
   private fall(dt: number): void {
     const p = this.player, ground = this.map.ground(p.x, p.z, p.y);
+    // Up and down the stairs, a step at a time.
+    if (this.map.stairs && p.vy === 0 && Math.abs(p.y - ground) < 0.5) { p.y = ground; return; }
     if (p.y <= ground && p.vy === 0) return;
     p.vy -= CONFIG.gravity * dt;
     p.y += p.vy * dt;
@@ -533,7 +572,7 @@ export class Heist {
     const from = this.head();
     const reachable = (g: Guard) => {
       const d = Math.hypot(g.x - p.x, g.z - p.z);
-      if (g.floor !== this.floor() || g.state === 'down' || g.state === 'chase' || d > CONFIG.guard.takedownReach) return false;
+      if (Math.abs(g.y - p.y) > 1 || g.state === 'down' || g.state === 'chase' || d > CONFIG.guard.takedownReach) return false;
       const behind = Math.abs(wrap(yawTo(p.x - g.x, p.z - g.z) - g.yaw - Math.PI));
       return behind <= (CONFIG.guard.takedownArc / 2) * (Math.PI / 180) && !this.map.blocked(p.x, p.z, g.x, g.z, true, g.floor);
     };
@@ -586,7 +625,7 @@ export class Heist {
   }
 
   /** The key hangs on the east wall of its tile. */
-  keyHook(): Vec { const c = centre(this.map.key); return { x: c.x + 0.9, z: c.z }; }
+  keyHook(): Vec { const c = centre(this.map.key); return { ...c, x: c.x + 0.9 }; }
 
   private use(): void {
     const p = this.player, a = this.action();
@@ -682,7 +721,7 @@ export class Heist {
   private inDoorway(d: Door): boolean {
     const c = centre(d);
     return [this.player, ...this.guards].some((e) => {
-      if (e.y >= STOREY - 0.5) return false;
+      if (Math.abs(e.y - d.floor * STOREY) >= STOREY - 0.5) return false;
       const through = Math.abs(d.ns ? e.z - c.z : e.x - c.x), across = Math.abs(d.ns ? e.x - c.x : e.z - c.z);
       return through < 0.5 && across < 1.2;
     });
@@ -692,7 +731,7 @@ export class Heist {
     for (const d of this.map.doors) {
       if (d.open && d.autoClose > 0) {
         const c = centre(d);
-        const near = this.guards.some((g) => !g.floor && g.state !== 'down' && Math.hypot(g.x - c.x, g.z - c.z) < 1.3);
+        const near = this.guards.some((g) => g.floor === d.floor && g.state !== 'down' && Math.hypot(g.x - c.x, g.z - c.z) < 1.3);
         if (!near) d.autoClose -= dt;
         if (d.autoClose <= 0) {
           if (this.inDoorway(d)) d.autoClose = 0.5;

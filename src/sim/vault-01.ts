@@ -30,9 +30,13 @@ export interface Level {
   lantern?: boolean; floor?: Floor }[];
   finds: Find[];
   /** The far end of the tunnel, where guards wait if that must be how you got in. */
-  tunnelMouth: Tile;
+  tunnelMouth?: Tile;
   /** Who goes to wait there. */
-  tunnelGuard: string;
+  tunnelGuard?: string;
+  /** Where the moon stands, if not where it usually does: metres across for each metre up. */
+  moonFrom?: { x: number; z: number };
+  /** A great bell. While it rings nobody hears you: when first, how often, for how long, and how long before it the clock winds up. */
+  bell?: { at: Vec; first: number; every: number; lasts: number; warns: number };
   /** The small extra prize. */
   prize: Tile;
 }

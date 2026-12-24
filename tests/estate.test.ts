@@ -19,7 +19,7 @@ describe('the estate', () => {
       const seen = flood(map, p.points[0], Infinity, p.floor);
       for (const t of [...p.points, ...(p.raised ?? [])]) {
         expect(guardCanEnter(map, t.x, t.y, p.floor), `${p.name} ${t.x},${t.y}`).toBe(true);
-        expect(seen.has(t.y * map.width + t.x), `${p.name} reaches ${t.x},${t.y}`).toBe(true);
+        expect(seen.has(map.id(t.x, t.y, p.floor)), `${p.name} reaches ${t.x},${t.y}`).toBe(true);
       }
     }
   });

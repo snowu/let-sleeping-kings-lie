@@ -3,6 +3,7 @@ import { estate } from '../src/sim/estate';
 import { Heist, idle } from '../src/sim/heist';
 import { TILE, floorAt, tileOf } from '../src/sim/map';
 import { Rng } from '../src/sim/math';
+import { tower } from '../src/sim/tower';
 import { Level, vault01 } from '../src/sim/vault-01';
 
 /** Thieves who throw the hook at everything and jump off whatever they reach. None may leave the map, or end up inside a wall. */
@@ -29,6 +30,6 @@ function romp(make: () => Level, seed: number, minutes: number): string[] {
   return [...bad].slice(0, 4);
 }
 
-for (const [name, make] of [['vault', vault01], ['estate', estate]] as const) {
+for (const [name, make] of [['vault', vault01], ['estate', estate], ['tower', tower]] as const) {
   for (let seed = 1; seed <= 6; seed++) test(`nobody gets out of the ${name}, thief ${seed}`, () => { expect(romp(make, seed, 10)).toEqual([]); }, 30000);
 }

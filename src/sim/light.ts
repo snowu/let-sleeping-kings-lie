@@ -53,7 +53,7 @@ export class LightField {
   private readonly patches: Patch[];
   private readonly was: boolean[];
 
-  constructor(readonly map: VaultMap, readonly torches: WallTorch[], id = '', carried: Vec[] = []) {
+  constructor(readonly map: VaultMap, readonly torches: WallTorch[], id = '', carried: Vec[] = [], readonly moonFrom: { x: number; z: number } = CONFIG.light.moonFrom) {
     this.lanterns = carried.map((c) => ({ x: c.x, z: c.z, y: c.y ?? 0, nx: 0, nz: 0, lit: true, noticed: true, radius: CONFIG.light.lanternRadius }));
     this.sources = [...torches, ...this.lanterns, this.fire];
     this.cols = Math.round((map.width * TILE) / CONFIG.light.cell);
@@ -86,10 +86,10 @@ export class LightField {
   }
 
   /** Moves a lantern with whoever carries it, a cell of the grid at a time. */
-  carry(i: number, x: number, z: number): void {
+  carry(i: number, x: number, z: number, y = 0): void {
     const t = this.lanterns[i];
-    if (!t.lit || Math.hypot(t.x - x, t.z - z) < CONFIG.light.cell) return;
-    t.x = x; t.z = z;
+    if (!t.lit || Math.hypot(t.x - x, t.z - z, t.y - y) < CONFIG.light.cell) return;
+    t.x = x; t.y = y; t.z = z;
     this.rebake(this.torches.length + i);
   }
 
@@ -113,8 +113,9 @@ export class LightField {
   rebake(i: number): void {
     const old = this.patches[i], now = (this.patches[i] = this.bake(this.sources[i]));
     if (!this.sources[i].lit) return;
-    this.sum(old.c0, old.r0, old.w, old.h);
-    this.sum(now.c0, now.r0, now.w, now.h);
+    // One sum over both squares, and only on the storeys it reaches.
+    const c0 = Math.min(old.c0, now.c0), r0 = Math.min(old.r0, now.r0), c1 = Math.max(old.c0 + old.w, now.c0 + now.w), r1 = Math.max(old.r0 + old.h, now.r0 + now.h);
+    this.sum(c0, r0, c1 - c0, r1 - r0, (f) => !!(old.floors[f] || now.floors[f]));
   }
 
   private bake(torch: WallTorch): Patch {
@@ -128,13 +129,17 @@ export class LightField {
     for (let floor = 0; floor < map.floors; floor++) {
       const own = floor === home, up = torch.y + torchHeight - floor * STOREY;
       if (Math.abs(up) >= torchRadius) { floors.push(null); continue; }
+      // No way through the boards anywhere near: nothing to work out.
+      if (!own && !this.gap(torch, torchRadius, Math.min(floor, home), Math.max(floor, home))) { floors.push(null); continue; }
       const out = new Uint8Array(w * h), solid: number[] = [];
-      let any = false;
+      let any = false, lastX = -1, lastY = -1, tile = '';
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
         const x = (c + 0.5) * cell, z = (r + 0.5) * cell, i = (r - r0) * w + c - c0;
-        const f = falloff(Math.hypot(x - torch.x, z - torch.z, up), torchRadius) * torchPower;
+        // A lantern asks this of thousands of cells at every step, so nothing here makes an object.
+        const dx = x - torch.x, dz = z - torch.z, f = falloff(Math.sqrt(dx * dx + dz * dz + up * up), torchRadius) * torchPower;
         const tx = Math.floor(x / TILE), ty = Math.floor(z / TILE);
-        if (map.solidAt(x, z, floor)) { solid.push(i); continue; }
+        if (tx !== lastX || ty !== lastY) { lastX = tx; lastY = ty; tile = map.at(tx, ty, floor); }
+        if (tile === '#' || (tile !== '.' && tile !== '_' && map.solidAt(x, z, floor))) { solid.push(i); continue; }
         if (f <= 0) continue;
         // Boards hide the lamps below them.
         if (floor > home && !map.isOpen(tx, ty, floor - 1)) continue;
@@ -155,9 +160,19 @@ export class LightField {
     return { c0, r0, w, h, floors };
   }
 
+  /** Is there an opening within reach, through every storey between these two? */
+  private gap(at: WallTorch, r: number, low: Floor, high: Floor): boolean {
+    for (let f = low; f < high; f++) {
+      let found = false;
+      for (let y = Math.floor((at.z - r) / TILE); y <= (at.z + r) / TILE && !found; y++) for (let x = Math.floor((at.x - r) / TILE); x <= (at.x + r) / TILE && !found; x++) found = this.map.isOpen(x, y, f);
+      if (!found) return false;
+    }
+    return true;
+  }
+
   /** Moonlight falls on whatever has a clear line to it, so buildings throw shadows, and so do trees. */
   private bakeMoon(): Uint8Array {
-    const { cols, rows, map } = this, { cell, moon, moonFrom } = CONFIG.light, n = cols * rows;
+    const { cols, rows, map, moonFrom } = this, { cell, moon } = CONFIG.light, n = cols * rows;
     const out = new Uint8Array(n * map.floors);
     if (!map.sky) return out;
     const high = map.floors * STOREY + 0.5, lit = Math.round(moon * 255);
@@ -179,9 +194,10 @@ export class LightField {
   }
 
   /** Adds up everything burning, over a rectangle of cells on every floor. */
-  private sum(c0: number, r0: number, w: number, h: number): void {
+  private sum(c0: number, r0: number, w: number, h: number, touched?: (floor: Floor) => boolean): void {
     const { cols, rows, map, total } = this, n = cols * rows, c1 = c0 + w, r1 = r0 + h;
     for (let floor = 0; floor < map.floors; floor++) {
+      if (touched && !touched(floor)) continue;
       const start = floor * n;
       for (let r = r0; r < r1; r++) total.set(this.moon.subarray(start + r * cols + c0, start + r * cols + c1), start + r * cols + c0);
       this.sources.forEach((t, i) => {

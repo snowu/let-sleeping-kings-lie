@@ -59,9 +59,18 @@ export function voice(h: Heist, hud: Hud): void {
       case 'missed': hud.say(pick(MISSED), 'suspicious', pan); break;
       case 'raised':
         // The great bell: the whole place knows.
+        if (h.level.bell) { hud.say('The crown! To the belfry!', 'chase', pan); break; }
         for (let i = 0; i < 3; i++) mine('bell', 0.55 - i * 0.1, { rate: 0.42, after: i * 1.5, vary: 0, dull: 3500, far: 0.15 });
         hud.say(e.tunnel ? 'The crown is gone! Watch the tunnel!' : 'The crown is gone! Watch the way out!', 'chase', pan);
         break;
+      case 'toll': {
+        // You feel it in the stairs. Never quite loud enough to hurt, even beside it.
+        const near = 1 - clamp(Math.hypot(e.x - p.x, e.z - p.z, (e.y ?? 0) - p.y) / 45, 0, 1);
+        mine('bell', 0.34 + near * 0.3, { rate: 0.3, vary: 0, dull: 1600 + near * 2600, far: 0.3 - near * 0.2 });
+        mine('bell', 0.12 + near * 0.12, { rate: 0.6, vary: 0, dull: 2600 });
+        break;
+      }
+      case 'wind': for (let i = 0; i < 9; i++) mine('latch', 0.1, { rate: 0.5, after: i * 0.75, vary: 0.05, dull: 1500 }); break;
       case 'grind': here('grind', 0.2, { vary: 0.02 }); break;
       case 'thud': here('thump', 0.8, { rate: 0.7 }); here('rock', 0.5, { rate: 0.6 }); break;
       case 'state': {
@@ -78,7 +87,7 @@ export function voice(h: Heist, hud: Hud): void {
         break;
       }
       case 'door': {
-        const door = h.map.doors.reduce((a, b) => (Math.hypot(a.x * 2 + 1 - e.x, a.y * 2 + 1 - e.z) < Math.hypot(b.x * 2 + 1 - e.x, b.y * 2 + 1 - e.z) ? a : b));
+        const door = h.map.doors.reduce((a, b) => (Math.hypot(a.x * 2 + 1 - e.x, a.y * 2 + 1 - e.z, a.floor * STOREY - (e.y ?? 0)) < Math.hypot(b.x * 2 + 1 - e.x, b.y * 2 + 1 - e.z, b.floor * STOREY - (e.y ?? 0)) ? a : b));
         if (door.open) { here('open', 0.4, { rate: 0.85 }); here('creak', 0.22, { rate: 0.7, after: 0.12 }); } else here('shut', 0.5, { rate: 0.85 });
         break;
       }

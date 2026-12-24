@@ -5,7 +5,7 @@ import { DOOR_HALF, Door, floorAt, ROOM, STOREY, Secret, TILE, Zone, centre } fr
 import { approach } from '../sim/math';
 import { buildChapel } from './chapel';
 import { dress } from './dress';
-import { buildLandmarks } from './landmarks';
+import { buildLandmarks, greatBell } from './landmarks';
 import type { Surface } from './style';
 
 export type Paint = (tex: Surface) => THREE.Material;
@@ -59,6 +59,7 @@ const LOOK: Record<Zone, Look> = {
   crypt: STONE,
   yard: { ...STONE, floor: 'grass' },
   roof: STONE,
+  scaffold: { floor: 'boards', ceil: 'boards', wall: 'timber', out: 'timber' },
   house: { floor: 'flags', ceil: 'boards', wall: 'timber', out: 'timber' },
   chapel: { floor: 'flags', ceil: 'ceiling', wall: 'plaster', out: 'ashlar' },
 };
@@ -74,10 +75,12 @@ export class LevelMesh {
   private readonly crack: THREE.Mesh;
   private readonly secrets: { secret: Secret; mesh: THREE.Mesh; base: number }[] = [];
   private pedestal!: THREE.Mesh;
+  private bell: THREE.Mesh | null = null;
   private moss: THREE.Mesh | null = null;
   private patches = '';
   private hits = 0;
   private jolt = 0;
+  private sway = 0;
 
   constructor(private readonly heist: Heist, private readonly paint: Paint) {
     const map = heist.map, builders = new Map<string, { tex: Surface; b: Builder }>();
@@ -103,17 +106,20 @@ export class LevelMesh {
       const look = LOOK[map.zone(x, y, floor)], x0 = x * TILE, z0 = y * TILE, base = floor * STOREY;
       const low = map.isTunnel(x, y, floor), top = base + (low ? TUNNEL_H : WALL_H), open = map.isOpen(x, y, floor), out = map.outside(x, y, floor);
       // Something to stand on, unless it is air. The top of a wall is something.
-      if (!floor || !map.isOpen(x, y, floor - 1)) {
+      const zone = map.zone(x, y, floor);
+      if (!map.ramp(x, y, floor) && (!floor || !map.isOpen(x, y, floor - 1))) {
         const tex = !floor ? (out && GROUND[c]) || (map.isMoss(x, y) ? 'moss' : look.floor)
-          : low ? 'flags' : !out ? 'boards' : 'slates';
+          : low ? 'flags' : !out || zone === 'scaffold' ? 'boards' : map.stairs ? 'leads' : 'slates';
         B(tex).quad([x0, base, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
       }
       if (floor === map.floors) continue;
       if (!open) B(look.ceil).quad([x0, top, z0], [TILE, 0, 0], [0, 0, TILE], [0, -1, 0]);
       for (const [dx, dy] of SIDES) {
         const nx = x + dx, ny = y + dy;
+        // Above the walls round the place there is only the night.
+        if (floor && map.sky && (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height)) continue;
         // Out of doors, a wall looks like the building it belongs to.
-        const face = out ? LOOK[map.zone(nx, ny, floor)].out : look.wall;
+        const face = out || zone === 'scaffold' ? LOOK[map.zone(nx, ny, floor)].out : look.wall;
         if (map.at(nx, ny, floor) === '#') {
           const way = !floor && heist.level.exits.some((e) => e.x === x && e.y === y && e.dx === dx && e.dy === dy);
           wall(way ? 'door' : face, x, y, dx, dy, base, top, base, open);
@@ -125,6 +131,11 @@ export class LevelMesh {
     for (const { tex, b } of builders.values()) this.root.add(new THREE.Mesh(b.build(), paint(tex)));
 
     this.root.add(new THREE.Mesh(dress(heist), paint('palette')), new THREE.Mesh(buildLandmarks(map.props), paint('palette')));
+    for (const p of map.props) if (p.kind === 'bell') {
+      this.bell = new THREE.Mesh(greatBell(), paint('palette'));
+      this.bell.position.set(p.x, (p.y ?? 0) + 4.6, p.z);
+      this.root.add(this.bell);
+    }
     if (heist.level.id === 'estate') this.root.add(buildChapel(paint));
 
     const leaf = new THREE.BoxGeometry(TILE - 0.04, DOOR_H, DOOR_HALF * 2);
@@ -133,7 +144,7 @@ export class LevelMesh {
     lintel.translate(0, (WALL_H + DOOR_H) / 2, 0);
     for (const door of map.doors) {
       const c = centre(door), frame = new THREE.Group(), pivot = new THREE.Group();
-      frame.position.set(c.x, 0, c.z);
+      frame.position.set(c.x, c.y ?? 0, c.z);
       if (!door.ns) frame.rotation.y = Math.PI / 2;
       pivot.position.x = -(TILE - 0.04) / 2;
       const mat = paint('door');
@@ -146,7 +157,7 @@ export class LevelMesh {
     const box = new THREE.BoxGeometry(TILE, WALL_H, TILE), at = centre(map.crack);
     box.translate(0, WALL_H / 2, 0);
     this.crack = new THREE.Mesh(box, paint('cracked'));
-    this.crack.position.set(at.x, 0, at.z);
+    this.crack.position.set(at.x, at.y ?? 0, at.z);
     this.root.add(this.crack);
 
     // A false wall is a little wrong, if you look: a sealed arch.
@@ -163,7 +174,7 @@ export class LevelMesh {
     for (const p of map.props) {
       if (p.kind !== 'pedestal') continue;
       const m = new THREE.Mesh(stand, paint('stone'));
-      m.position.set(p.x, 0, p.z);
+      m.position.set(p.x, p.y ?? 0, p.z);
       this.pedestal = m;
       this.root.add(m);
     }
@@ -171,7 +182,13 @@ export class LevelMesh {
 
   update(dt: number): void {
     for (const d of this.doors) d.pivot.rotation.y = -1.7 * d.door.t * (2 - d.door.t);
-    this.pedestal.position.y = this.heist.pedestal * 0.35;
+    this.pedestal.position.y = (this.heist.map.crown.floor ?? 0) * STOREY + this.heist.pedestal * 0.35;
+    if (this.bell) {
+      // It gathers way, swings with each stroke, and comes slowly to rest.
+      const ringing = this.heist.tolling();
+      this.sway = approach(this.sway, ringing ? 0.32 : 0, dt * (ringing ? 0.3 : 0.07));
+      this.bell.rotation.z = Math.sin((this.heist.time * Math.PI) / CONFIG.bellStrike) * this.sway;
+    }
     this.growMoss();
     const map = this.heist.map, at = centre(map.crack);
     if (map.crackHits !== this.hits) { this.hits = map.crackHits; this.jolt = 0.2; }

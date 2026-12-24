@@ -28,6 +28,14 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['estate: chapel, outside', 21, 18, 40, { level: 'estate' }],
   ['estate: ruined hall', 35, 39.4, -80, { level: 'estate' }],
   ['estate: barracks roof', 14, 27, 45, { level: 'estate', up: true }],
+  ['tower: churchyard', 14.5, 24, -60, { level: 'tower' }],
+  ['tower: undercroft', 11, 13.5, -90, { level: 'tower' }],
+  ['tower: nave', 11, 16, -60, { level: 'tower', up: 1 }],
+  ['tower: gallery', 10, 17, -30, { level: 'tower', up: 2 }],
+  ["tower: ringers' loft", 14, 16.5, -60, { level: 'tower', up: 3 }],
+  ['tower: clock', 13.5, 17, 20, { level: 'tower', up: 4 }],
+  ['tower: belfry', 11, 18, -30, { level: 'tower', up: 6 }],
+  ['tower: leads', 9.5, 20, -80, { level: 'tower', up: 8 }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
 ];
 
@@ -55,7 +63,7 @@ const SPOTS = [ // tile x, tile y, degrees, extras
       for (let fx = 0.1; fx < h.map.width * 2; fx += 0.23) for (let fz = 0.1; fz < h.map.height * 2; fz += 0.23) {
         const d = Math.hypot(fx - p.x, fz - p.z);
         // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
-        if (d > 9 || blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz, floor)) continue;
+        if (d > 9 || h.map.ramp(Math.floor(fx / 2), Math.floor(fz / 2), floor) || blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz, floor)) continue;
         if (floor && [0.3, -0.3].some((o) => h.map.isOpen(Math.floor((fx + o) / 2), Math.floor(fz / 2), floor - 1) || h.map.isOpen(Math.floor(fx / 2), Math.floor((fz + o) / 2), floor - 1))) continue;
         if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz, floor) || h.map.solidAt(fx, fz + o, floor) || blocked(p.x, p.z, fx + o, fz + o))) continue;
         // Props, and the flames of a fire, stand between you and some of the floor behind them.

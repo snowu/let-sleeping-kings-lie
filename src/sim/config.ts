@@ -73,6 +73,9 @@ export const CONFIG = {
     strideRun: 2.2,
   },
 
+  /** Seconds from one stroke of the great bell to the next. */
+  bellStrike: 2.4,
+
   /** Seconds the pedestal takes to grind up once the crown is off it. Then a guard comes. */
   pedestalTime: 3,
 

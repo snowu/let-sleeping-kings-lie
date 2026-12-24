@@ -25,9 +25,12 @@ export function dress(heist: Heist): THREE.BufferGeometry {
       s.turned(cx, cz, 16, [[R, base + 0.2], [R + 0.03, base + 0.34, 'pale'], [R - 0.08, base + 0.42, 'pale'], [R - 0.1, top - 0.5, 'stone'], [R + 0.04, top - 0.42, 'pale'], [R - 0.04, top - 0.36, 'pale'], [R + 0.05, top - 0.12, 'pale'], [R + 0.05, top, 'stone'], [0, top, 'stone']]);
       continue;
     }
+    const ramp = map.ramp(x, y, f);
+    if (ramp) flight(s, map, x, y, f);
+    if (zone === 'scaffold' && f && c === '.') scaffold(s, map, x, y, f);
     if (zone !== 'chapel' && (c === '+' || c === 'D')) doorway(s, map, x, y, f, zone === 'house');
     // Overhead: beams in the houses, ribs in the stone rooms.
-    if (zone !== 'chapel' && c !== '#' && c !== 's' && !map.outside(x, y, f) && !map.isOpen(x, y, f) && map.standable(x, y, f)) {
+    if (zone !== 'chapel' && c !== '#' && c !== 's' && !map.outside(x, y, f) && !map.isOpen(x, y, f) && map.standable(x, y, f) && zone !== 'scaffold') {
       s.tall = 0;
       const top = base + ROOM, x0 = x * TILE, z0 = y * TILE;
       if (zone === 'house') {
@@ -39,7 +42,7 @@ export function dress(heist: Heist): THREE.BufferGeometry {
       }
     }
     if (c !== '#' || zone === 'chapel') continue;
-    const house = zone === 'house', high = f + 1 === map.floors || map.at(x, y, f + 1) !== '#', top = base + STOREY;
+    const house = zone === 'house', high = f + 1 === map.floors || (map.at(x, y, f + 1) !== '#' && map.outside(x, y, f + 1)), top = base + STOREY;
     s.tall = 1;
     SIDES.forEach(([dx, dy]) => {
       const ix = x + dx, iy = y + dy;
@@ -109,6 +112,33 @@ export function dress(heist: Heist): THREE.BufferGeometry {
     });
   }
   return s.build();
+}
+
+/** Six treads to a tile. Their edges lie along the slope your feet follow. */
+function flight(s: Solid, map: Heist['map'], x: number, y: number, f: number): void {
+  const r = map.ramp(x, y, f)!, base = f * STOREY, steps = 6, rise = STOREY / r.n / steps;
+  s.tall = 1;
+  for (let k = 0; k < steps; k++) {
+    const top = base + (r.i * steps + k + 0.6) * rise, a = (k / steps) * TILE, b = ((k + 1) / steps) * TILE;
+    const [x0, x1] = r.dx > 0 ? [a, b] : r.dx < 0 ? [TILE - b, TILE - a] : [0, TILE], [z0, z1] = r.dy > 0 ? [a, b] : r.dy < 0 ? [TILE - b, TILE - a] : [0, TILE];
+    s.box(x * TILE + x0, base, y * TILE + z0, x * TILE + x1, top, y * TILE + z1, 'stone');
+  }
+}
+
+/** Poles at the corners, down to whatever is below, with a brace between them. */
+function scaffold(s: Solid, map: Heist['map'], x: number, y: number, f: number): void {
+  const deck = (a: number, b: number) => map.zone(a, b, f) === 'scaffold' && map.at(a, b, f) === '.', top = f * STOREY;
+  s.tall = 1;
+  s.box(x * TILE, top - 0.16, y * TILE + 0.2, (x + 1) * TILE, top - 0.02, y * TILE + 0.4, 'wood');
+  s.box(x * TILE, top - 0.16, y * TILE + 1.6, (x + 1) * TILE, top - 0.02, y * TILE + 1.8, 'wood');
+  for (const i of [0, 1]) for (const j of [0, 1]) {
+    if (deck(x + (i ? 1 : -1), y) || deck(x, y + (j ? 1 : -1))) continue;
+    const px = (x + i) * TILE + (i ? -0.09 : 0.09), pz = (y + j) * TILE + (j ? -0.09 : 0.09);
+    if (map.at(i ? x + 1 : x - 1, y, f) === '#') continue;
+    const foot = map.ground(px, pz, top - 0.3);
+    s.tube([[px, foot, pz], [px, top + 0.9, pz]], [0.07, 0.06], 'wood', 6);
+    s.tube([[px, top - 1.6, pz], [px + (i ? -1.1 : 1.1), top - 0.1, pz]], [0.04, 0.04], 'wood', 6);
+  }
 }
 
 /** A pointed arch on each face of a doorway, or a heavy lintel on a house. It closes only the corners above your head. */
