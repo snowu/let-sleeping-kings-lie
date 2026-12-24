@@ -352,6 +352,22 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Ways out:** the gate you came by, and the postern in the north-east. The quickest way down is the rope from the east balcony.
 - Three false walls, seven things to find and the alms chest. The highest find is out on the leads.
 
+**The Kings Below**, the fourth heist (the owner asked for a plan; everything here is **proposed and not built**). Sketch: `docs/kings-below.png`.
+
+- **The idea:** the first three heists teach you that the dark is safe. This one takes that away. Under a ruined chapel lie the kings before this one, and down there the dead walk.
+- **The one new rule: light keeps the dead away, and brings the guards.** It answers both known flaws below: a reason to light your torch, and something left to fear when the guards are down.
+- **The dead** are blind. They hear you, better than guards do, and walk to the noise. Stand still and they lose you, even an arm's length away. If one touches you, you are caught. They will not step into light, read from the same light grid the screen shows, so what looks safe is safe. A takedown does nothing to them. They have no words: dry breath and dragging linen, so you find them by ear.
+- **Guards** walk the chapel and the gallery, and never go to the bottom. Put out a guard's lantern near the dead and he runs for the stairs, and is a bad-tempered problem up there instead. Nobody is killed for it.
+- **Cold braziers:** light one with your torch or a fire arrow and it stays lit, a safe place on the way back. A guard who sees one burning comes to look.
+- **Black water** puts your torch out and splashes at every step but the slowest.
+- **Three levels, going down,** each 64 by 40 m. The ruined chapel is guards and moonlight. The Gallery of Kings is guards and torches, with the dark bone house behind a door. The bottom is the dead only.
+- **Four ways down,** checked on the sketch to work alone, and nothing works without one: the stair, with a locked last door and its key in the guardroom; the bone house, by hook through a broken floor and on through the roof of the tomb; the robbers' hole, a crawl where no torch fits and then a cracked wall; and the well, down to the river passage and up a drain.
+- **Two ways out:** the chapel, and the river gate past the drowned dead.
+- **The second half:** lifting the crown wakes the First King. He is slower than you creep and he always knows where you are. Light does not stop him, and flames sink and die as he passes, so the braziers you lit go out behind you. He never leaves the bottom level.
+- **To start with:** seven guards, seven dead, seven braziers. The dead hear 1.3 times as far as guards, walk at 1.1 m/s and hurry at 2.4. The First King walks at 1.5. All to be tuned by playing.
+- **Looks and sound:** the PS2 look. The dead are tall, wrapped in grave linen, with bound faces: no gore, no jump scares, no flashing. The crown is a thin band of gold leaf made for a burial. By day, in its painting, the dream is that king's funeral: candles, white lilies and a shaft of sun.
+- **Build order:** first one plain test room with two of the dead, one guard and your torch, for the owner to play. If choosing between light and dark is not tense there, change the rule before drawing the level. Then the level, the First King, the art, and last the painting in frame `4`.
+
 **Your hands, the bow and the arrows** (redrawn at the owner's request)
 
 - All modelled, in `src/render/arms.ts`: gloved hands with leather bracers, a bow that bends as you draw, and a torch in an iron cage. They take their light from where you stand.
