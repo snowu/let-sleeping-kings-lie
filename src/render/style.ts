@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Day } from './day';
 import { HUES, LIGHT_GLSL, Shared } from './light';
 
 /** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
@@ -140,10 +141,12 @@ const FLAME = /* glsl */ `
 
 export class Stylist {
   readonly uTime = { value: 0 };
-  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) {}
+  readonly day: Day;
+  constructor(private readonly shared: Shared, private readonly get: (name: string) => THREE.Texture) { this.day = new Day(shared, get, VERT); }
 
   surface(tex: Surface): THREE.ShaderMaterial {
     const [name, metres] = SURFACES[tex];
+    if (this.shared.uDay.value) return this.day.material(this.get(name || 'palette'), name, metres, false);
     return this.make(name ? this.get(name) : this.get('palette'), { metres, pane: tex === 'glass' || tex === 'rose' });
   }
 
@@ -152,6 +155,7 @@ export class Stylist {
   model(fixed = -1, shine = false): THREE.ShaderMaterial { return this.make(this.get('palette'), { model: true, fixed, shine }); }
 
   private make(map: THREE.Texture, o: { metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean }): THREE.ShaderMaterial {
+    if (this.shared.uDay.value && o.model && (o.fixed ?? -1) < 0) return this.day.material(map, '', 0, true);
     return new THREE.ShaderMaterial({
       uniforms: {
         ...this.shared, map: { value: map },
@@ -231,11 +235,14 @@ const AIR = /* glsl */ `
   uniform mat4 uBack;
   uniform vec3 uEye;
   uniform float uOpen;
+  uniform float uDay;
   uniform float uTime;
   varying vec2 vUv;
   ${LIGHT_GLSL}
   ${TONE}
   void main() {
+    // By day the air is clear, and what haze there is lies on things already.
+    if (uDay > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     float z = texture2D(tDepth, vUv).x;
     vec4 w = uBack * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
     vec3 to = w.xyz / w.w - uEye;
@@ -296,13 +303,13 @@ const BLUR = /* glsl */ `
 `;
 
 const FINAL = /* glsl */ `
-  uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec4 uFlash; varying vec2 vUv;
+  uniform sampler2D tMap; uniform sampler2D tBloom; uniform vec4 uFlash; uniform float uDay; varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tMap, vUv).rgb;
     c += texture2D(tBloom, vUv).rgb * 0.5;
-    c = c / (1.0 + max(c - 0.6, 0.0) * 0.9);
+    c = c / (1.0 + max(c - 0.6, 0.0) * mix(0.9, 0.25, uDay));
     vec2 q = vUv - 0.5;
-    c *= 1.0 - dot(q, q) * 0.85;
+    c *= 1.0 - dot(q, q) * mix(0.85, 0.45, uDay);
     c = mix(c, uFlash.rgb, uFlash.a);
     // Just enough grain to keep dark gradients from banding.
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
@@ -321,7 +328,7 @@ export class Finish {
   private readonly flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly mats: Record<'air' | 'merge' | 'blur' | 'final', THREE.ShaderMaterial>;
 
-  constructor(shared: Shared, stylist: Stylist, private readonly w: number, private readonly h: number) {
+  constructor(private readonly shared: Shared, stylist: Stylist, private readonly w: number, private readonly h: number) {
     const target = (tw: number, th: number, o: THREE.RenderTargetOptions = {}) => new THREE.WebGLRenderTarget(Math.max(1, Math.ceil(tw)), Math.max(1, Math.ceil(th)), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...o });
     const half = { type: THREE.HalfFloatType };
     this.scene = target(w, h, { depthBuffer: true, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
@@ -333,7 +340,7 @@ export class Finish {
       air: mat(AIR, { ...shared, uTime: stylist.uTime, tDepth: { value: this.scene.depthTexture }, uBack: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uOpen: { value: 0 } }),
       merge: mat(MERGE, { tScene: { value: this.scene.texture }, tAir: { value: this.air.texture }, tDepth: { value: this.scene.depthTexture }, uHalf: { value: new THREE.Vector2(1 / this.air.width, 1 / this.air.height) } }),
       blur: mat(BLUR, { tMap: { value: null }, uStep: { value: new THREE.Vector2() }, uFloor: { value: 0 } }),
-      final: mat(FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uFlash: { value: new THREE.Vector4() } }),
+      final: mat(FINAL, { tMap: { value: this.full.texture }, tBloom: { value: this.soft[0].texture }, uDay: shared.uDay, uFlash: { value: new THREE.Vector4() } }),
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mats.air);
     this.stage.add(this.quad);
@@ -358,7 +365,7 @@ export class Finish {
     for (const [round, wide] of [1, 2.6].entries()) for (const across of [1, 0]) {
       blur.uniforms.tMap.value = from;
       blur.uniforms.uStep.value.set((across * wide * 4) / this.w, ((1 - across) * wide * 4) / this.h);
-      blur.uniforms.uFloor.value = round === 0 && across ? 0.55 : 0;
+      blur.uniforms.uFloor.value = round === 0 && across ? (this.shared.uDay.value ? 0.86 : 0.55) : 0;
       const to = this.soft[across];
       this.pass(gl, blur, to);
       from = to.texture;

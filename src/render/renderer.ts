@@ -4,7 +4,7 @@ import type { Arrow } from '../sim/arrows';
 import { Arms, arrowModel } from './arms';
 import type { Heist } from '../sim/heist';
 import { centre, floorAt } from '../sim/map';
-import { approach, clamp, forwardX, forwardZ, lerp } from '../sim/math';
+import { approach, clamp, forwardX, forwardZ, lerp, wrap } from '../sim/math';
 import type { Art } from './art';
 import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
@@ -12,7 +12,9 @@ import { bush, model, skyline, tree } from './models';
 import { ui } from '../ui';
 import { Warden } from './warden';
 import { PLINTH, plinth } from '../sim/gallery';
+import { MOVING } from './day';
 import { canvases } from './gallery';
+import { dreamer, fruitTree } from './orchard';
 import { createShared } from './light';
 import { Finish, Stylist } from './style';
 
@@ -52,6 +54,8 @@ export class Renderer {
   private finish!: Finish;
   private wardens: Warden[] = [];
   private knives: Thing[] = [];
+  private dreamers: { root: THREE.Mesh; top: THREE.Mesh }[] = [];
+  private readonly fruit: THREE.BufferGeometry[] = [];
   /** Where you are in a step, how hard you are stepping, and how far a landing has pushed your knees. */
   private stepAt = 0; private stepping = 0; private sink = 0; private wasFalling = 0; private walkedTo = 0;
   private readonly at = new THREE.Vector3();
@@ -64,6 +68,7 @@ export class Renderer {
     this.gl.setPixelRatio(1);
     this.gl.autoClear = false;
     this.camera.rotation.order = 'YXZ';
+    this.camera.layers.enable(MOVING);
     this.stylist = new Stylist(this.shared, (name) => art.get(name));
     this.arms = new Arms(this.stylist.model(0), this.stylist.model(0.8));
     this.camera.add(this.arms.root);
@@ -135,6 +140,8 @@ export class Renderer {
     this.level?.dispose();
     for (const s of [...this.lanterns, ...this.flames, ...this.still].map((s) => s.thing).concat(this.arrows)) s.mat.dispose();
     this.heist = heist;
+    this.shared.uDay.value = +heist.map.noon;
+    if (heist.map.noon) this.stylist.day.begin(heist.map.width * 2, heist.map.height * 2);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
     this.level = new LevelMesh(heist, (tex) => this.stylist.surface(tex));
@@ -157,7 +164,8 @@ export class Renderer {
     this.shared.uHues.value.forEach((v, i) => { const f = lit[i]; if (f) v.set(f.x, f.z, 8.5); else v.set(-99, -99, 1); });
     this.shared.uHueOf.value.forEach((v, i) => v.set(...(lit[i]?.hue ?? [0, 0, 0])));
     for (const m of canvases(frames, (id) => this.stylist.picture(id))) { m.userData.own = true; this.scene.add(m); }
-    this.sky = heist.map.sky ? this.night(heist.light.moonFrom) : null;
+    this.sky = heist.map.noon ? this.stylist.day.sky() : heist.map.sky ? this.night(heist.light.moonFrom) : null;
+    if (heist.map.noon) this.sky!.userData.own = true;
     if (this.sky) this.scene.add(this.sky);
 
     const put = (s: Thing, x: number, y: number, z: number, size: number): Thing => {
@@ -205,7 +213,16 @@ export class Renderer {
       m.rotation.y = ((x * 7 + y * 3) % 4) * (Math.PI / 2);
       this.brush.push({ mesh: m, x, y });
     }
-    heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(tree(i % 3), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; });
+    this.dreamers = heist.dreamers.map((d) => {
+      const { body, head } = dreamer(d.walks), root = keep(new THREE.Mesh(body, mat)), top = new THREE.Mesh(head, mat);
+      top.position.set(0, 1.78, 0);
+      root.add(top);
+      // The yellow ones are a little taller.
+      root.scale.set(1, d.walks ? 1.17 : 1.1, 1);
+      root.layers.set(MOVING); top.layers.set(MOVING);
+      return { root, top };
+    });
+    if (heist.map.noon) { heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(this.fruit[i % 3] ??= fruitTree(i % 3), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; if (t.x === centre(heist.map.crown).x && Math.abs(t.z - crown.z) < 3) m.scale.setScalar(1.45); }); } else heist.map.trees.forEach((t, i) => { const m = keep(new THREE.Mesh(tree(i % 3), mat)); m.position.set(t.x, 0, t.z); m.rotation.y = i * 2.1; });
     this.arrows = [];
     this.scene.add(this.fire.mesh, this.rope);
     this.rope.frustumCulled = false;
@@ -245,6 +262,12 @@ export class Renderer {
       const gx = w.guard.x - x, gz = w.guard.z - z, d = Math.hypot(gx, gz);
       w.pose(alpha, dt, now, d < 3 || (d < 28 && gx * forwardX(yaw) + gz * forwardZ(yaw) > d * 0.4));
     }
+    this.dreamers.forEach(({ root, top }, i) => {
+      const d = h.dreamers[i];
+      root.position.set(lerp(d.px, d.x, alpha), 0, lerp(d.pz, d.z, alpha));
+      root.rotation.y = d.pyaw + wrap(d.yaw - d.pyaw) * alpha;
+      top.rotation.x = -0.42 * lerp(d.pbow, d.bow, alpha);
+    });
     for (const b of this.brush) b.mesh.visible = !h.inLeaves() || Math.floor(x / 2) !== b.x || Math.floor(z / 2) !== b.y;
     for (const { warden, thing: { mesh } } of this.lanterns) {
       const { guard } = warden;
@@ -272,7 +295,7 @@ export class Renderer {
 
     const sway = Math.sin(this.stepAt / 2) * 0.014 * this.stepping, dip = Math.abs(Math.cos(this.stepAt / 2)) * 0.012 * this.stepping;
     this.arms.pose(h, dt, sway, dip);
-    this.arms.root.visible = !this.shared.uShowLight.value;
+    this.arms.root.visible = !this.shared.uShowLight.value && !h.map.noon;
     cam.updateMatrixWorld();
     this.heldFlames.forEach(({ mesh }, i) => {
       mesh.visible = i ? this.arms.aflame : this.arms.torchUp > 0;
@@ -291,6 +314,7 @@ export class Renderer {
     });
 
     this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
+    if (h.map.noon && !this.shared.uShowLight.value) this.stylist.day.cast(this.gl, this.scene, this.sky);
     this.gl.setRenderTarget(this.finish.scene);
     this.gl.clear();
     this.gl.render(this.scene, cam);

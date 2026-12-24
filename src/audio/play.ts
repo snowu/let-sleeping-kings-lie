@@ -27,6 +27,8 @@ function groundAt(h: Heist, at: Vec): Ground {
   return floor ? 'boards' : 'stone';
 }
 
+const STIRRED = ['Was that tree there before?', 'Something moved.', 'Who is that?', 'I dreamt I saw someone.'];
+
 /** Turns what happened in the last sim step into sound and words. */
 export function voice(h: Heist, hud: Hud): void {
   const p = h.player;
@@ -133,6 +135,11 @@ export function voice(h: Heist, hud: Hud): void {
         break;
       case 'fire': hud.say('Fire!', 'search', pan); break;
       case 'caught': mine('crunch', 0.9, { vary: 0 }); mine('bell', 0.4, { rate: 0.35, after: 0.12, vary: 0, dull: 1500 }); break;
+      case 'curtain': here('cloth', 0.6, { rate: 0.55 }); here('chain', 0.12, { rate: 1.2, after: 0.1 }); here('cloth', 0.4, { rate: 0.6, after: 0.5 }); break;
+      // A long robe turning on the grass.
+      case 'dreamer turns': here('cloth', 0.4, { rate: 0.6, dull: 3000 }); break;
+      case 'dreamer stirs': here('mutter', 0.3, { rate: 0.6, dull: 1800 }); hud.say(pick(STIRRED), 'suspicious', pan); break;
+      case 'woken': here('growl', 0.45, { rate: 0.5, dull: 1800 }); mine('bell', 0.3, { rate: 0.4, vary: 0, dull: 1500 }); break;
       case 'enter': mine('cloth', 0.4, { rate: 0.7 }); mine('whoosh', 0.3, { rate: 0.45, dull: 1400 }); mine('bell', 0.14, { rate: 0.5, after: 0.5, vary: 0, dull: 1800 }); break;
       case 'won': mine('bell', 0.3, { rate: 0.6, vary: 0 }); mine('coins', 0.35, { after: 0.3 }); break;
     }
@@ -155,7 +162,8 @@ export function ambience(h: Heist, dt: number): void {
     sound.loop('fire', n ? 0.17 * n.f.big * (1 - n.d / 11) ** 2 * (at!.wall ? 0.4 : 1) : 0, `fire${i}`, at?.pan ?? 0, at?.wall ? 600 : 7000);
   }
   // Your heart, when somebody is close to knowing.
-  const worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));
+  let worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));
+  for (const d of h.dreamers) worst = Math.max(worst, d.awake);
   beat -= dt;
   if (worst < 0.2 || beat > 0 || h.phase !== 'playing') return;
   beat = 1.5 - worst * 0.65;

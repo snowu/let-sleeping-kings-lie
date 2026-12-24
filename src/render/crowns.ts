@@ -85,8 +85,21 @@ function belled(s: Solid): void {
   ball(s, [0, 0.265, 0], 0.017, 'horn');
 }
 
+/** Noon: what he made himself when he was a boy, out of the orchard. */
+function plaited(s: Solid): void {
+  const R = 0.29;
+  for (const k of [0, 1, 2]) { const n = 60, line = Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2, t = a * 9 + (k * Math.PI * 2) / 3; return around(a, R + Math.cos(t) * 0.02, 0.09 + Math.sin(t) * 0.022); }); s.tube(line, line.map(() => 0.012), k ? 'mossy' : 'yew', 6); }
+  for (let i = 0; i < 17; i++) {
+    const a = (i / 17) * Math.PI * 2, big = i % 2 ? 0.062 : 0.085, c = around(a, R + 0.02, 0.13 + (i % 2 ? -0.02 : 0.045) + 0.012 * Math.sin(i * 4)), out: P3 = [Math.cos(a) * 0.8, 0.6, Math.sin(a) * 0.8], side: P3 = [-Math.sin(a), 0, Math.cos(a)], up: P3 = [-Math.cos(a) * 0.6, 0.8, -Math.sin(a) * 0.6];
+    const p = (t: number, r: number, d: number): P3 => [0, 1, 2].map((q) => c[q] + (side[q] * Math.cos(t) + up[q] * Math.sin(t)) * r + out[q] * d) as P3;
+    for (let k = 0; k < 6; k++) { const t = (k / 6) * Math.PI * 2 + i; s.tube([p(t, 0.012, 0.01), p(t, big * 0.55, 0.016), p(t, big, 0.032)], [0.008, big * 0.3, 0.006], 'bone', 6, 1, true); }
+    ball(s, p(0, 0, 0.02), 0.018, 'brass');
+    blade(s, a + 0.18, R + 0.01, 0.08, 0.13 + 0.05 * Math.sin(i * 3), (v) => 0.028 * Math.sin(Math.min(1, v * 1.02) * Math.PI), (v) => 0.07 * v * v, 'mossy', 0.004);
+  }
+}
+
 /** The crown each heist is about. */
-export const CROWNS: Record<string, (s: Solid) => void> = { 'crown-vault-01': jewelled, 'crown-estate': oaken, 'crown-tower': belled };
+export const CROWNS: Record<string, (s: Solid) => void> = { 'crown-vault-01': jewelled, 'crown-estate': oaken, 'crown-tower': belled, 'crown-noon': plaited };
 
 /** What a crown lies on in the gallery. */
 export function cushion(s: Solid, paint: Colour): void {

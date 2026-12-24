@@ -1,9 +1,10 @@
 import { CONFIG } from './config';
+import { Dreamer } from './dreamer';
 import { type Frame, plinth } from './gallery';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
 import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
-import { LightField, falloff, handDrop } from './light';
+import { LightField, falloff, handDrop, type WallTorch } from './light';
 import { Door, Floor, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
 import { Rng, approach, forwardX, forwardZ, wrap, yawTo } from './math';
 import { flood } from './path';
@@ -76,7 +77,8 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain' }
+  | { type: 'dreamer turns' | 'dreamer stirs' | 'woken' }
   | { type: 'find'; name: string }
   | { type: 'enter'; frame: Frame }
 );
@@ -84,7 +86,7 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
 export type Action =
   | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'drag'; guard: Guard } | { kind: 'let go'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
-  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame } | { kind: 'crown stand'; frame: Frame };
+  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame } | { kind: 'crown stand'; frame: Frame } | { kind: 'curtain'; frame: Frame };
 
 /** Thrown at where you were. Move, and it goes by. */
 export interface Knife extends Required<Vec> { px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Guard; left: number }
@@ -94,6 +96,7 @@ export class Heist {
   readonly map: VaultMap;
   readonly light: LightField;
   readonly guards: Guard[];
+  readonly dreamers: Dreamer[];
   readonly player: Player;
   readonly arrows: Arrow[] = [];
   /** Knives in the air. */
@@ -133,6 +136,7 @@ export class Heist {
     this.light = new LightField(level.map, level.torches, level.id, level.patrols.filter((p) => p.lantern).map((p) => (centre({ floor: p.floor, ...p.points[0] }))), level.moonFrom);
     this.random = new Rng(seed);
     this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map((t) => centre({ floor: p.floor, ...t })), p.loop, (p.raised ?? []).map((t) => centre({ floor: p.floor, ...t }))));
+    this.dreamers = (level.dreamers ?? []).map((d) => new Dreamer(d));
     let lanterns = 0;
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
@@ -144,7 +148,7 @@ export class Heist {
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -153,7 +157,7 @@ export class Heist {
     this.events = [];
     if (this.phase !== 'playing') return;
     this.time += dt;
-    if (this.level.frames) input = { ...input, draw: false, hook: false, arrow: null };
+    if (this.level.frames || this.level.dreamers) input = { ...input, draw: false, hook: false, arrow: null, torch: input.torch && !this.level.dreamers };
     this.swing -= dt;
     this.player.flare = Math.min(1, this.player.flare + dt * 1.6);
     if (this.player.busy > 0) {
@@ -184,6 +188,13 @@ export class Heist {
     this.stepPedestal(dt);
     this.stepBell(dt);
     for (const g of this.guards) g.step(this, dt);
+    for (const d of this.dreamers) { d.step(this, dt); if (this.phase !== 'playing') return; }
+  }
+
+  /** Someone has seen you, and so the king turns in his sleep. */
+  wakeDream(by: Dreamer): void {
+    this.phase = 'caught';
+    this.emit({ type: 'woken', x: by.x, z: by.z });
   }
 
   throwKnife(by: Guard): void {
@@ -230,7 +241,7 @@ export class Heist {
 
   /** Lifting the crown is never free: however you got in, someone comes to look. */
   private stepPedestal(dt: number): void {
-    if (!this.player.crown || this.pedestal >= 1) return;
+    if (!this.player.crown || this.pedestal >= 1 || this.level.dreamers) return;
     this.pedestal = Math.min(1, this.pedestal + dt / CONFIG.pedestalTime);
     if (this.pedestal < 1) return;
     const at = centre(this.map.crown);
@@ -477,7 +488,7 @@ export class Heist {
   }
 
   /** What the hook would do now. The HUD and the crosshair show it. */
-  hookAim(yaw: number, pitch: number): Climb | null { return this.player.vy === 0 && !this.level.frames ? aim(this, yaw, pitch) : null; }
+  hookAim(yaw: number, pitch: number): Climb | null { return this.player.vy === 0 && !this.level.frames && !this.level.dreamers ? aim(this, yaw, pitch) : null; }
 
   private throwHook(input: Input): void {
     const p = this.player;
@@ -611,8 +622,8 @@ export class Heist {
     if (!p.key) offer(this.keyHook(), { kind: 'key' });
     if (!p.prize) offer(centre(this.level.prize), { kind: 'prize' });
     if (!this.map.crackBroken) offer(centre(this.map.crack), { kind: 'crack' }, 2.2);
-    for (const frame of this.level.frames ?? []) offer({ x: frame.x + frame.nx * 0.3, z: frame.z + frame.nz * 0.3 }, { kind: 'enter', frame }, 3.2);
-    for (const frame of this.level.frames ?? []) if (frame.id) offer(plinth(frame), { kind: 'crown stand', frame }, 2);
+    for (const frame of this.level.frames ?? []) offer({ x: frame.x + frame.nx * 0.3, z: frame.z + frame.nz * 0.3 }, { kind: frame.curtain && !frame.curtain.open ? 'curtain' : 'enter', frame }, 3.2);
+    for (const frame of this.level.frames ?? []) if (frame.id && frame.curtain?.open !== false) offer(plinth(frame), { kind: 'crown stand', frame }, 2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
     this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
     for (const guard of this.guards) if (guard.state === 'down' && !guard.stowed && !guard.pulledTo) offer(guard, { kind: 'drag', guard });
@@ -628,6 +639,9 @@ export class Heist {
     }
     return best;
   }
+
+  /** The light a picture gives. */
+  private behind(f: Frame): WallTorch { return this.light.torches[this.level.frames!.filter((o) => o.id).indexOf(f)]; }
 
   /** The key hangs on the east wall of its tile. */
   keyHook(): Vec { const c = centre(this.map.key); return { ...c, x: c.x + 0.9 }; }
@@ -658,7 +672,7 @@ export class Heist {
         this.say('grab', a.guard);
         break;
       case 'let go': this.release(); break;
-      case 'crown': p.crown = true; this.say('crown', p); this.say('grind', centre(this.map.crown)); break;
+      case 'crown': p.crown = true; this.say('crown', p); if (!this.level.dreamers) this.say('grind', centre(this.map.crown)); break;
       case 'key': p.key = true; this.say('key', p); break;
       case 'arrow':
         a.arrow.gone = true;
@@ -679,9 +693,22 @@ export class Heist {
         this.makeNoise(p, CONFIG.noise.secret, 'door');
         break;
       case 'enter': if (a.frame.id) this.emit({ type: 'enter', x: a.frame.x, y: 0, z: a.frame.z, frame: a.frame }); break;
+      case 'curtain': {
+        const { curtain } = a.frame, glow = this.behind(a.frame);
+        if (!curtain || this.light.torches[curtain.torch].lit) break;
+        curtain.open = true;
+        // Out and in again, so that it is added up afresh.
+        glow.lit = false;
+        this.light.sync();
+        Object.assign(glow, { glow: 1, lit: true });
+        this.say('curtain', { x: a.frame.x, z: a.frame.z });
+        break;
+      }
       case 'exit': this.phase = 'won'; this.say('won', p); break;
       case 'snuff': {
         this.snuff(this.light.torches[a.torch]);
+        // With that out, you can see the light that comes round the edges of the curtain.
+        for (const f of this.level.frames ?? []) if (f.curtain?.torch === a.torch) Object.assign(this.behind(f), { glow: 0.22, lit: true });
         break;
       }
       case 'crack': {

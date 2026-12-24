@@ -4,7 +4,7 @@ import '@fontsource/spectral/latin-500.css';
 import './style.css';
 import { ambience, voice } from './audio/play';
 import { sound } from './audio/sound';
-import { keep, records } from './records';
+import { curtainOpen, keep, openCurtain, records } from './records';
 import { calm, drain, surface, veil } from './dive';
 import { Hud, card as show, caught, paused, result, title } from './hud';
 import { install, listen, offerInstall } from './install';
@@ -16,6 +16,7 @@ import { Frame, PICTURE, before, gallery } from './sim/gallery';
 import { Heist } from './sim/heist';
 import type { Level } from './sim/vault-01';
 import { LEVELS } from './sim/levels';
+import { NOON } from './sim/noon';
 import { clamp, lerp, wrap, yawTo } from './sim/math';
 import { Touch } from './touch';
 import { ui } from './ui';
@@ -27,7 +28,7 @@ const FINGER = 0.0062;
 const card = (html: string, kind?: string) => { show(html, kind); offerInstall(); };
 /** Behind the title: the hall, and a whole picture clear of the words. */
 const TITLE_VIEW = { x: 6, z: 28.4, px: 6, pz: 28.4 };
-const GALLERY = { id: 'gallery', make: () => gallery(records()) };
+const GALLERY = { id: 'gallery', make: () => gallery(records(), curtainOpen()) };
 
 async function main(): Promise<void> {
   sound.fetch();
@@ -65,7 +66,7 @@ async function main(): Promise<void> {
   const choose = (id: string) => {
     if (id === GALLERY.id) { home(); return; }
     dive = null;
-    level = LEVELS.find((l) => l.id === id)!;
+    level = [...LEVELS, NOON].find((l) => l.id === id)!;
     restart();
   };
 
@@ -81,7 +82,7 @@ async function main(): Promise<void> {
     const at = before(frame);
     Object.assign(heist.player, { ...at, px: at.x, pz: at.z });
     yaw = yawTo(-frame.nx, -frame.nz);
-    void surface(from);
+    void surface(from, from === NOON.id);
   };
 
   const enter = (frame: Frame) => {
@@ -103,7 +104,7 @@ async function main(): Promise<void> {
     if (!veiled && d.time > long - 0.45) { d.veiled = true; void veil(id); }
     if (d.time < long + 0.1) return;
     choose(id);
-    void drain(id);
+    void drain(id, id === NOON.id);
   };
 
   const turn = (dx: number, dy: number) => { if (dive) return; yaw = wrap(yaw - dx); pitch = clamp(pitch - dy, -1.4, 1.4); };
@@ -230,12 +231,12 @@ async function main(): Promise<void> {
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = false;
     arrow = null;
     voice(heist, hud);
-    for (const e of heist.events) if (e.type === 'enter') enter(e.frame);
+    for (const e of heist.events) if (e.type === 'enter') enter(e.frame); else if (e.type === 'curtain') openCurtain();
     if (heist.phase === 'playing') return;
     endedAt = performance.now();
     const won = heist.phase === 'won', old = won ? keep(heist) : undefined;
     if (won && !old) brought = heist.level.id;
-    card(won ? result(heist, old) : caught(), heist.phase === 'won' ? 'light' : 'light bad');
+    card(won ? result(heist, old) : caught(!!heist.level.dreamers), heist.phase === 'won' ? 'light' : 'light bad');
   };
 
   restart();

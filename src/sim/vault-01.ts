@@ -1,3 +1,4 @@
+import type { DreamerPlan } from './dreamer';
 import text from '../../docs/vault-01.txt?raw';
 import upper from '../../docs/vault-01-upper.txt?raw';
 import type { ArrowKind } from './arrows';
@@ -40,6 +41,8 @@ export interface Level {
   bell?: { at: Vec; first: number; every: number; lasts: number; warns: number };
   /** Pictures you can climb into. Only the king's gallery has them, and there you carry no bow and no hook. */
   frames?: Frame[];
+  /** Not a place but a dream: nobody guards it, these look about in it, and it is always noon. You bring nothing with you. */
+  dreamers?: DreamerPlan[];
   /** The small extra prize. */
   prize: Tile;
 }

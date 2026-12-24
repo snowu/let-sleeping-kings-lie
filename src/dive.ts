@@ -16,6 +16,7 @@ const run = (id: string, frames: Keyframe[], ms: number, easing = 'ease-in-out')
 };
 const FULL = 'saturate(1) brightness(1)', NIGHT = 'saturate(0.1) brightness(0.16)';
 export const veil = (id: string) => run(id, [{ opacity: 0, filter: FULL }, { opacity: 1, filter: FULL }], 450);
-export const drain = (id: string) => run(id, [{ opacity: 1, filter: FULL }, { opacity: 1, filter: NIGHT, offset: 0.62 }, { opacity: 0, filter: NIGHT }], 1900);
-export const surface = (id: string) => run(id, [{ opacity: 1, filter: NIGHT }, { opacity: 1, filter: FULL, offset: 0.5 }, { opacity: 0, filter: FULL }], 1300);
+/** `day`: the dream keeps its light. */
+export const drain = (id: string, day = false) => run(id, day ? [{ opacity: 1, filter: FULL }, { opacity: 0, filter: FULL }] : [{ opacity: 1, filter: FULL }, { opacity: 1, filter: NIGHT, offset: 0.62 }, { opacity: 0, filter: NIGHT }], 1900);
+export const surface = (id: string, day = false) => run(id, day ? [{ opacity: 1, filter: FULL }, { opacity: 0, filter: FULL }] : [{ opacity: 1, filter: NIGHT }, { opacity: 1, filter: FULL, offset: 0.5 }, { opacity: 0, filter: FULL }], 1300);
 export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;

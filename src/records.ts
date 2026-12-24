@@ -17,3 +17,14 @@ export function keep(h: Heist): Best | undefined {
   try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* It still stands in the gallery until you close it. */ }
   return old;
 }
+
+const CURTAIN = 'kings:curtain';
+let drawn = false;
+/** Once you have found what is behind the curtain, it stays open. */
+export function curtainOpen(): boolean {
+  try { return drawn || localStorage.getItem(CURTAIN) === 'open'; } catch { return drawn; }
+}
+export function openCurtain(): void {
+  drawn = true;
+  try { localStorage.setItem(CURTAIN, 'open'); } catch { /* Until you close the page, then. */ }
+}

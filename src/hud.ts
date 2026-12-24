@@ -16,7 +16,7 @@ const key = (k: string, text: string): string => (ui.touch ? text : `<b>${k}</b>
 /** Your best at a heist, in a line. */
 export const tally = (b: Best): string => [
   `Best time ${clock(b.time)}`, b.ghost ? 'not a soul woke' : b.seen ? `seen ${b.seen === 1 ? 'once' : `${b.seen} times`} at best` : 'never seen',
-  `${b.loot.length} of ${b.lootOf} treasures`, `${b.rooms.length} of ${b.roomsOf} secret rooms`,
+  `${b.loot.length} of ${b.lootOf} ${b.roomsOf ? 'treasures' : 'golden apples'}`, ...(b.roomsOf ? [`${b.rooms.length} of ${b.roomsOf} secret rooms`] : []),
 ].join(' &nbsp;·&nbsp; ');
 const inside = (name: string): string => name[0].toLowerCase() + name.slice(1);
 
@@ -38,6 +38,7 @@ function describe(a: Action, h: Heist): string {
     case 'arrow': return key('F', 'Pick up the arrow');
     case 'crack': return key('F', `Break the wall (loud) ${h.map.crackHits}/3`);
     case 'enter': return a.frame.id ? key('F', `Climb into ${inside(a.frame.name)}`) : a.frame.name;
+    case 'curtain': return h.light.torches[a.frame.curtain!.torch].lit ? 'A curtain. This close to the torch, you cannot tell what is behind it' : key('F', 'Draw the curtain. There is light behind it');
     case 'crown stand': return a.frame.best ? `The crown of ${inside(a.frame.name)}, stolen ${a.frame.best.times === 1 ? 'once' : `${a.frame.best.times} times`}<small>${tally(a.frame.best)}</small>` : `An empty stand, for the crown of ${inside(a.frame.name)}`;
     case 'door':
       if (a.door.locked) return h.player.key ? key('F', 'Unlock the vault') : 'Locked. The key must be near.';
@@ -69,17 +70,28 @@ export class Hud {
     this.hintLeft = 9;
   }
 
+  /** In a dream the lamp fills while someone looks your way, and the line grows as they come to notice you. */
+  private dreaming(h: Heist): void {
+    const looked = h.dreamers.some((d) => d.watching), near = Math.max(...h.dreamers.map((d) => d.awake));
+    this.set('stance', looked ? 'watched' : 'unwatched');
+    this.gem.style.opacity = looked ? '1' : '0.08';
+    this.ear.style.width = `${near * 100}%`;
+    if (h.time > 1) this.hint('noon', 'There is no dark here to hide in. While a dreamer looks your way, stand still, and they see nothing. Move when they turn.');
+  }
+
   update(h: Heist, hook: Climb | null, dt: number): void {
     if (this.hintLeft > 0 && (this.hintLeft -= dt) <= 0) this.set('hint', '');
     if (h.phase === 'playing' && h.inLeaves()) this.hint('leaves', `Keep still in the leaves and you cannot be seen. When a guard comes close, ${ui.touch ? 'tap the hand' : 'press F'} to pull them in.`);
     const p = h.player, hall = !!h.level.frames;
+    if (hall && this.hintLeft) { this.hintLeft = 0; this.set('hint', ''); }
     $('hud').classList.toggle('calm', hall);
     const a = h.phase === 'playing' ? h.action() : null;
     this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
       : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
     $('prompt').classList.toggle('low', a?.kind === 'crown stand');
-    this.set('goal', hall ? 'The king is asleep, and these are his dreams' : !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
+    $('hud').classList.toggle('dream', !!h.level.dreamers);
+    this.set('goal', h.level.dreamers ? (p.crown ? 'Back to the frame, before he wakes' : 'Take the crown he wore as a boy') : hall ? 'The king is asleep, and these are his dreams' : !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
     const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.arrow === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (!bag.at(-1)) bag.pop();
     if (p.boots) bag.push('Soft boots');
@@ -88,6 +100,7 @@ export class Hud {
     this.set('bag', bag.join('<br>'));
     $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
     if (hall) return;
+    if (h.level.dreamers) { this.dreaming(h); return; }
     const bell = h.tolling() > 0;
     if (bell && h.phase === 'playing') this.hint('bell', 'The great bell is ringing. While it does, no guard can hear you. They can still see.');
     this.set('stance', bell ? 'unheard' : p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.dragging ? 'dragging' : p.crouched ? 'creeping' : 'standing');
@@ -172,21 +185,21 @@ export const title = () => `<div>
 </div>${how()}`;
 
 export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}<p class="install"></p></div>${how()}`;
-export const caught = () => `<div><h1>Caught</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
+export const caught = (dream = false) => `<div><h1>${dream ? 'The dream broke' : 'Caught'}</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
 /** `old` is your best before this run, if you had one. */
 export function result(h: Heist, old?: Best): string {
   const now = run(h), best = (now: number, was: number, say: (n: number) => string = String) => (!old || now === was ? '' : now < was ? ' <em>your best yet</em>' : ` <small>best ${say(was)}</small>`);
-  const seen = h.timesSeen, down = h.takedowns, loot = h.level.finds.filter((f) => f.kind === 'treasure');
+  const seen = h.timesSeen, down = h.takedowns;
   return `<div>
-    <h1>${!seen && !down ? 'Not a soul woke' : 'The crown is yours'}</h1>
+    <h1>${h.level.dreamers ? 'He dreams on' : !seen && !down ? 'Not a soul woke' : 'The crown is yours'}</h1>
     <dl>
       <dt>Time</dt><dd>${clock(h.time)}${best(now.time, old?.time ?? 0, clock)}</dd>
       <dt>Times seen</dt><dd>${seen}${best(now.seen, old?.seen ?? 0)}</dd>
-      <dt>Takedowns</dt><dd>${down}</dd>
+      ${h.level.dreamers ? `<dt>Golden apples</dt><dd>${now.loot.length} of ${now.lootOf}</dd>` : `<dt>Takedowns</dt><dd>${down}</dd>
       <dt>Arrows shot</dt><dd>${h.loosed}</dd>
-      <dt>Treasures</dt><dd>${loot.filter((f) => f.taken).length + +h.player.prize} of ${loot.length + 1}</dd>
-      <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>
+      <dt>Treasures</dt><dd>${now.loot.length} of ${now.lootOf}</dd>
+      <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>`}
     </dl>
     <p class="go">${ui.touch ? 'Tap to go back to the gallery' : 'Click to go back to the gallery. <b>R</b>to go again'}</p>
   </div>`;

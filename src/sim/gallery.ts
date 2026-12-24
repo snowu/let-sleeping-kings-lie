@@ -15,6 +15,8 @@ export interface Frame {
   hue?: [number, number, number];
   /** Your best at it, if you ever got out with the crown. */
   best?: Best;
+  /** It hangs behind a curtain, by a torch that drowns whatever light comes round the edges. */
+  curtain?: { open: boolean; torch: number };
 }
 export const PICTURE = { wide: 2.25, high: 3, middle: 2.3 };
 
@@ -24,11 +26,11 @@ const HANGS: Record<string, Pick<Frame, 'id' | 'name' | 'hue'>> = {
   3: { id: 'tower', name: 'The Bell Tower', hue: [0.9, 0.6, 0.7] },
   4: { name: 'A great frame, under a cloth. It is not finished.' },
   5: { name: 'A canvas under a cloth. The paint is not dry.' },
-  N: { name: 'A curtain, drawn. There is nothing behind it yet.' },
+  N: { id: 'noon', name: 'Noon', hue: [1.0, 0.86, 0.5] },
 };
 
 /** The king's gallery: the way into every heist. Nobody guards it. */
-export function gallery(records: Records = {}): Level {
+export function gallery(records: Records = {}, opened = false): Level {
   const frames: Frame[] = [];
   text.trim().split(/\r?\n/).forEach((row, y) => [...row].forEach((c, x) => {
     const hung = HANGS[c], nx = x * 2 < row.length ? 1 : -1;
@@ -44,9 +46,17 @@ export function gallery(records: Records = {}): Level {
   const glow = (f: Frame): WallTorch => ({ x: f.x + f.nx * 0.15, z: f.z, y: 0, nx: f.nx, nz: 0, lit: true, noticed: true, hearth: true, radius: 8, power: 1.7, flame: null });
   const candle = (x: number): WallTorch => ({ x, z: z - 1.2, y: 0, nx: 0, nz: 0, lit: true, noticed: true, hearth: true, radius: 6, power: 1.5, flame: { size: 0.2, up: 1.52 } });
   const middle = (map.width * TILE) / 2, off = { x: -9, y: -9 };
+  const torches = [...frames.filter((f) => f.id).map(glow), candle(middle - 2), candle(middle + 2)];
+  frames.filter((f) => f.id).forEach((f, i) => {
+    if (f.id !== 'noon') return;
+    f.curtain = { open: opened, torch: torches.length };
+    Object.assign(torches[i], { lit: opened });
+    // A real torch, that you can snuff.
+    torches.push({ x: f.x + f.nx * 0.15, z: f.z - 1.95, y: 0, nx: f.nx, nz: 0, lit: !opened, noticed: true, radius: 7, power: 1.3 });
+  });
   return {
     id: 'gallery', map, frames, facing: 0,
-    exits: [map.start], torches: [...frames.filter((f) => f.id).map(glow), candle(middle - 2), candle(middle + 2)],
+    exits: [map.start], torches,
     patrols: [], finds: [], prize: off,
   };
 }

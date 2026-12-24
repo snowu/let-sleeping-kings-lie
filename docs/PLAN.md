@@ -374,10 +374,17 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **What it remembers** (`src/sim/records.ts`, `src/records.ts`): the crown you steal stands beside its painting. Walk up to it for your best time, the fewest times you were seen, and every treasure and secret room you ever found there. It is saved on the device only, so clearing the browser's data clears it. A run where nobody saw you and you touched nobody earns a white cushion.
 - **Three crowns** (`src/render/crowns.ts`): jewelled gold for the vault, gold oak leaves for the estate, iron spires and a bell for the tower. The same one stands in the heist. They shine, but only with the light that falls on them.
 
-Not built yet, in this order:
+- **The first secret:** `N` hangs behind a red curtain, with a torch beside it. Snuff the torch and light shows round the curtain. Draw it, and it stays drawn on that device.
 
-1. **The first secret:** `N` hangs behind a curtain, with a torch beside it. Snuff the torch and light shows round the edges of the curtain: that is Noon. The curtain is there. The torch is not, so it promises nothing yet.
-2. **Noon, the first dream level:** an orchard at midday, three to five minutes long. There are no shadows, so your light means nothing. The dreamers look away in turns, and you move while nobody is looking your way. Being seen wakes the dream and puts you back at the frame.
+**Noon, the first dream level** (`docs/noon.txt`, `src/sim/noon.ts`, `src/sim/dreamer.ts`). The owner asked for secret levels inside paintings. The rules and numbers below are proposed, and this is a small first version to find out whether it is fun:
+
+- An orchard at midday. The whole light grid is full, so shade hides nothing, and the bow, hook and torch stay behind.
+- Dreamers notice **movement**, not you. Stand still in plain view and they see nothing, unless they are within 2 m. Trunks and hedges block their view.
+- A white mask means one is looking your way. Each bows its head 0.9 s before it turns. Red ones stand and yellow ones walk.
+- At half noticed, a dreamer stirs, and that counts as being seen. Fully noticed, the dream breaks and you start again at the frame.
+- The prize is the crown the king made as a boy. Three golden apples lie off the path.
+- It is drawn by its own daylight (`src/render/day.ts`, `src/render/orchard.ts`): a sun, real shadows and bright shade.
+- A test thief gets out in about 70 seconds. Running straight for the crown always wakes the dream.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 

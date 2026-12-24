@@ -34,7 +34,7 @@ test('what was saved reads back, and rubbish never stops the game', () => {
 
 test('you can walk up to each stand and read it', () => {
   const b = won(90, 1);
-  for (const f of gallery({ estate: b }).frames!.filter((f) => f.id)) {
+  for (const f of gallery({ estate: b }).frames!.filter((f) => f.id && !f.curtain)) {
     const h = new Heist(gallery({ estate: b })), p = h.player, at = plinth(f);
     Object.assign(p, { x: at.x + f.nx * 1.3, z: at.z });
     h.step(idle(yawTo(-f.nx, 0)));

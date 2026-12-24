@@ -29,6 +29,12 @@ canvas { display: block; width: 100%; height: 100%; }
 /* In the king's gallery there is nobody to hide from. */
 #hud.calm #senses, #hud.calm #bag { display: none; }
 #hud.calm ~ #touch :is(.t-bow, .t-hook, .t-arrow, .t-ease, .t-map, .t-leanL, .t-leanR, .t-crouch, .t-roll) { display: none; }
+/* In a dream you carry nothing, and only stillness hides you. */
+#hud.dream #bag { display: none; }
+#hud.dream { text-shadow: 0 0 3px #000c, 0 1px 10px #000a, 0 0 22px #0008; }
+#hud.dream :is(#goal, #stance) { color: #f4efe2; }
+#hud.dream #hint { color: #ffe9b8; }
+#hud.dream ~ #touch :is(.t-bow, .t-hook, .t-arrow, .t-ease, .t-torch) { display: none; }
 #dive { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: #05080a center / cover no-repeat; }
 
 /* How lit you are: a lamp that fills. How loud you are: the line beside it. */

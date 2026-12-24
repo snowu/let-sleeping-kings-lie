@@ -5,7 +5,7 @@ import { paletteTexture } from './solid';
 const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush'];
 
 /** The pictures in the king's gallery, from public/art/paintings. Named as the heists they open. */
-const PAINTINGS = ['vault-01', 'estate', 'tower'];
+const PAINTINGS = ['vault-01', 'estate', 'tower', 'noon'];
 export const paintingUrl = (id: string): string => `${import.meta.env.BASE_URL}art/paintings/${id}.webp`;
 
 export class Art {

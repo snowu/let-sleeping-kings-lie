@@ -16,6 +16,8 @@ export interface Shared {
   uHandY: { value: number };
   /** Coloured light, from the pictures in the king's gallery: x, z and reach of each, and its colour. It never changes how bright a spot is. */
   uHued: { value: number };
+  /** 1 in the king's dreams, where it is always noon. */
+  uDay: { value: number };
   uHues: { value: THREE.Vector3[] };
   uHueOf: { value: THREE.Vector3[] };
   /** 1 draws the light value itself, in grey: what the guards use. */
@@ -33,6 +35,7 @@ export function createShared(): Shared {
     uHand: { value: new THREE.Vector4(0, 0, 1, 0) },
     uHandY: { value: 0 },
     uHued: { value: 0 },
+    uDay: { value: 0 },
     uHues: { value: Array.from({ length: HUES }, () => new THREE.Vector3(0, 0, 1)) },
     uHueOf: { value: Array.from({ length: HUES }, () => new THREE.Vector3()) },
     uShowLight: { value: 0 },

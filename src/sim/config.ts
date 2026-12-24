@@ -133,6 +133,32 @@ export const CONFIG = {
     handPower: 1.3,
   },
 
+  /** The king's dreams. The light there means nothing: what counts is whether you move while someone looks. */
+  dream: {
+    /** How far they see, and how wide, in degrees. */
+    sight: 24,
+    cone: 90,
+    /** Slower than this and you are standing still. */
+    still: 0.2,
+    /** How fast they come to notice you, moving in plain view up close: at the least, and what a walk adds. */
+    rate: 0.35,
+    rateSpeed: 0.95,
+    /** What is left of that at the far end of their sight. */
+    far: 0.25,
+    /** In front of them and nearer than this, keeping still is no help. */
+    close: 2,
+    rateClose: 0.9,
+    settle: 0.3,
+    settleAfter: 0.7,
+    stirAt: 0.5,
+    /** They bow their heads this long before they turn. */
+    warn: 0.9,
+    turnSpeed: 2.6,
+    walkSpeed: 1.15,
+    /** How much faster it all goes once you have the crown. */
+    stirred: 1.2,
+  },
+
   guard: {
     radius: 0.3,
     /** Metres from one footfall to the next. */

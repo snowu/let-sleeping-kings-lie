@@ -8,4 +8,6 @@ Guards are models with no picture: `src/render/warden.ts`. So are trees, brush, 
 
 The three paintings in the king's gallery are `public/art/paintings/vault-01.webp`, `estate.webp` and `tower.webp`, 900 by 1200 px. `scripts/paintings/paint.cpp` painted them; it only writes where you tell it to. They should stay serious and sharp: true perspective, one hard light, deep colour. Their frames, the cloths, the king and his bed are models: `src/render/gallery.ts`. The three crowns are in `src/render/crowns.ts`.
 
+`noon.webp` hangs with them. It is a picture of the dream level itself, worked over by `scripts/dream-painting.cjs` and `.py`, so it is the weakest of the four and the first to repaint. The orchard, the dreamers and the crown of blossom are models: `src/render/orchard.ts` and `crowns.ts`.
+
 The app icon is `scripts/icon.svg`, drawn at three sizes in `public/icons/`.

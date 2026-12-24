@@ -5,8 +5,9 @@ import { DOOR_HALF, Door, floorAt, ROOM, STOREY, Secret, TILE, Zone, centre } fr
 import { approach } from '../sim/math';
 import { buildChapel } from './chapel';
 import { dress } from './dress';
-import { buildGallery } from './gallery';
+import { type Curtain, buildGallery } from './gallery';
 import { buildLandmarks, greatBell } from './landmarks';
+import { orchard } from './orchard';
 import type { Surface } from './style';
 
 export type Paint = (tex: Surface) => THREE.Material;
@@ -77,6 +78,7 @@ export class LevelMesh {
   private readonly secrets: { secret: Secret; mesh: THREE.Mesh; base: number }[] = [];
   private pedestal: THREE.Mesh | null = null;
   private breath: THREE.Object3D | null = null;
+  private curtain: Curtain | null = null;
   private bell: THREE.Mesh | null = null;
   private moss: THREE.Mesh | null = null;
   private patches = '';
@@ -133,14 +135,14 @@ export class LevelMesh {
     }
     for (const { tex, b } of builders.values()) this.root.add(new THREE.Mesh(b.build(), paint(tex)));
 
-    this.root.add(new THREE.Mesh(dress(heist), paint('palette')), new THREE.Mesh(buildLandmarks(map.props), paint('palette')));
+    this.root.add(new THREE.Mesh(map.noon ? orchard(heist) : dress(heist), paint('palette')), new THREE.Mesh(buildLandmarks(map.props), paint('palette')));
     for (const p of map.props) if (p.kind === 'bell') {
       this.bell = new THREE.Mesh(greatBell(), paint('palette'));
       this.bell.position.set(p.x, (p.y ?? 0) + 4.6, p.z);
       this.root.add(this.bell);
     }
     if (heist.level.id === 'estate') this.root.add(buildChapel(paint));
-    if (heist.level.frames) { const g = buildGallery(heist, paint); this.breath = g.breath; this.root.add(g.root); }
+    if (heist.level.frames) { const g = buildGallery(heist, paint); this.breath = g.breath; this.curtain = g.curtain; this.root.add(g.root); }
 
     const leaf = new THREE.BoxGeometry(TILE - 0.04, DOOR_H, DOOR_HALF * 2);
     leaf.translate((TILE - 0.04) / 2, DOOR_H / 2, 0);
@@ -194,6 +196,7 @@ export class LevelMesh {
       this.bell.rotation.z = Math.sin((this.heist.time * Math.PI) / CONFIG.bellStrike) * this.sway;
     }
     // Slow and deep: he will not wake.
+    this.curtain?.update(dt);
     if (this.breath) this.breath.scale.y = 1 + 0.05 * Math.sin((this.slept += dt) * 1.15);
     this.growMoss();
     const map = this.heist.map, at = centre(map.crack);

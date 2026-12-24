@@ -23,8 +23,8 @@ function visit(k: number): string | null {
 test('every heist has a picture, and going in opens that heist', () => {
   const frames = gallery().frames!;
   expect(frames).toHaveLength(6);
-  expect(frames.filter((f) => f.id).map((f) => f.id).sort()).toEqual(LEVELS.map((l) => l.id).sort());
-  frames.forEach((f, k) => expect(visit(k)).toBe(f.id ?? null));
+  expect(frames.filter((f) => f.id).map((f) => f.id).sort()).toEqual([...LEVELS.map((l) => l.id), 'noon'].sort());
+  frames.forEach((f, k) => { if (!f.curtain) expect(visit(k)).toBe(f.id ?? null); });
 });
 
 test('nobody reaches the king, leaves the hall, or uses a bow or a hook there', () => {
@@ -37,4 +37,25 @@ test('nobody reaches the king, leaves the hall, or uses a bow or a hook there', 
     if (h.map.solidAt(p.x, p.z) || p.climb || p.drawn || p.y !== 0 || p.z < bed.z + TILE + 1) throw new Error(`${t.x},${t.y} at ${p.y}`);
   }
   expect(h.phase).toBe('playing');
+});
+
+test('Noon hangs behind a curtain that only opens once its torch is out', () => {
+  const h = new Heist(gallery()), f = h.level.frames!.find((o) => o.curtain)!, p = h.player, torch = h.light.torches[f.curtain!.torch];
+  const face = (x: number, z: number) => { Object.assign(p, { x: f.x + f.nx * 1.4, z }); h.step(idle(yawTo(x - p.x, z - p.z))); return h.action(); };
+  const use = () => h.step({ ...idle(p.yaw), use: true });
+  expect(face(f.x, f.z)?.kind).toBe('curtain');
+  use();
+  expect(f.curtain!.open).toBe(false);
+  const lit = h.lightAt(f.x + f.nx, f.z);
+  expect(face(torch.x, torch.z)?.kind).toBe('snuff');
+  use();
+  // A little light comes round it, less than the torch gave.
+  expect(h.lightAt(f.x + f.nx, f.z)).toBeGreaterThan(0.1);
+  expect(h.lightAt(f.x + f.nx, f.z)).toBeLessThan(lit);
+  expect(face(f.x, f.z)?.kind).toBe('curtain');
+  use();
+  expect(f.curtain!.open).toBe(true);
+  h.step(idle(p.yaw));
+  expect(h.action()?.kind).toBe('enter');
+  expect(gallery({}, true).frames!.find((o) => o.curtain)!.curtain!.open).toBe(true);
 });

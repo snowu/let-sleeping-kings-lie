@@ -12,6 +12,8 @@ const COLOURS = {
   /** Alpha 224: keeps some of its own colour, for what you hold in your hands. */
   leather: [92, 62, 44, 224], hide: [50, 42, 40, 224], cloth: [44, 46, 58, 224], yew: [156, 104, 60, 224], horn: [52, 40, 36, 224], bone: [206, 192, 162, 224], brass: [204, 160, 76, 224],
   aqua: [78, 164, 204, 224], mossy: [104, 150, 62, 224], ember: [150, 58, 30, 224], violet: [150, 92, 190, 224], feather: [166, 48, 42, 224],
+  /** The robes of those the king dreams. */
+  crimson: [142, 26, 24], ochre: [168, 112, 38],
   /** Alpha 250: it glows, as eyes do. */
   eye: [255, 60, 30, 250],
 } satisfies Record<string, number[]>;
@@ -53,6 +55,12 @@ export class Solid {
       this.lit.push(this.tall);
       this.uv.push(...(at ?? (paint as [number, number][])[k]));
     }
+  }
+
+  /** A flat face lit as if it faced `n`: one leaf of a rounded crown. */
+  shaped(p: P3[], n: P3, paint: Colour): void {
+    const u = (NAMES.indexOf(paint) + 0.5) / NAMES.length;
+    for (let i = 1; i < p.length - 1; i++) for (const k of [0, i, i + 1]) { this.pos.push(...p[k]); this.nrm.push(...n); this.uv.push(u, 0.5); this.lit.push(this.tall); }
   }
 
   /** Eight corners: the low four in order, then the high four above them. */

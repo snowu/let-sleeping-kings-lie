@@ -176,6 +176,7 @@ export class LightField {
   private bakeMoon(): Uint8Array {
     const { cols, rows, map, moonFrom } = this, { cell, moon } = CONFIG.light, n = cols * rows;
     const out = new Uint8Array(n * map.floors);
+    if (map.noon) return out.fill(255);
     if (!map.sky) return out;
     const high = map.floors * STOREY + 0.5, lit = Math.round(moon * 255);
     const a = { x: 0, y: 0, z: 0 }, b = { x: 0, y: high, z: 0 };

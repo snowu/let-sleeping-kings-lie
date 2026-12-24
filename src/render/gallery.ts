@@ -11,12 +11,12 @@ const face = (f: Frame): Face => ({ o: [f.x, f.z], t: [0, f.nx], n: [f.nx, 0] })
 const OFF = 0.13;
 
 /** Everything in the king's gallery but the pictures: their frames and cloths, the vaults, the rail, and the king. */
-export function buildGallery(heist: Heist, paint: Paint): { root: THREE.Object3D; breath: THREE.Object3D } {
+export function buildGallery(heist: Heist, paint: Paint): { root: THREE.Object3D; breath: THREE.Object3D; curtain: Curtain } {
   const s = new Solid(), { map } = heist, frames = heist.level.frames!, x0 = 4, x1 = map.width * 2 - 4, mid = map.width;
   s.tall = 2;
   for (const f of frames) {
     surround(s, face(f), f.id ? 'brass' : 'horn');
-    if (!f.id) cloth(s, face(f), f.name.startsWith('A curtain') ? 'feather' : 'cloth');
+    if (!f.id) cloth(s, face(f), 'cloth');
     const p = plinth(f);
     s.turned(p.x, p.z, 8, [[0.24, 0], [0.24, 0.12, 'stone'], [0.17, 0.18, 'pale'], [0.15, 0.9, 'stone'], [0.21, 0.98, 'pale'], [0.23, 1.04, 'pale'], [0, 1.04, 'pale']]);
   }
@@ -45,11 +45,49 @@ export function buildGallery(heist: Heist, paint: Paint): { root: THREE.Object3D
   const breath = new THREE.Mesh(sleeper(), paint('palette'));
   breath.position.set(b.x, 0.86, b.z);
   root.add(breath);
-  return { root, breath };
+  const veiled = frames.find((f) => f.curtain)!, curtain = new Curtain(veiled, heist, paint);
+  root.add(curtain.root);
+  return { root, breath, curtain };
+}
+
+/** The curtain before the secret picture. It runs back along its rail, and the folds close up as it goes. */
+export class Curtain {
+  readonly root = new THREE.Group();
+  private readonly cloth: THREE.Mesh;
+  private readonly edges: THREE.Mesh;
+  private drawn: number;
+  constructor(private readonly frame: Frame, private readonly heist: Heist, paint: Paint) {
+    const s = new Solid(), rail = new Solid(), f = face(frame), half = W / 2 + 0.36, edge = at(f, half, 0, 0);
+    s.tall = rail.tall = 2;
+    cloth(s, f, 'feather', false);
+    const g = s.build().translate(-edge[0], 0, -edge[2]);
+    this.cloth = new THREE.Mesh(g, paint('palette'));
+    this.cloth.position.set(edge[0], 0, edge[2]);
+    pole(rail, f);
+    // What shows of the light behind it, once the torch is out.
+    this.edges = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 + 1.6, H + 2.4), new THREE.ShaderMaterial({
+      uniforms: { uHalf: { value: new THREE.Vector2(half, H / 2 + 0.38) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec2 uHalf; varying vec2 vAt;
+        void main() { float d = length(max(abs(vAt) - uHalf, 0.0)); gl_FragColor = vec4(vec3(1.0, 0.8, 0.44) * (1.1 * exp(-d * 11.0) + 0.3 * exp(-d * 3.5)) * smoothstep(0.8, 0.4, d), 1.0); }`,
+    }));
+    this.edges.position.set(...at(f, 0, Y, 0.1));
+    this.edges.rotation.y = (frame.nx * Math.PI) / 2;
+    this.root.add(this.cloth, new THREE.Mesh(rail.build(), paint('palette')), this.edges);
+    this.drawn = +!!frame.curtain!.open;
+    this.update(0);
+  }
+  update(dt: number): void {
+    const { open, torch } = this.frame.curtain!;
+    this.drawn = Math.min(1, this.drawn + (open ? dt / 1.6 : 0));
+    const k = this.drawn * this.drawn * (3 - 2 * this.drawn);
+    this.cloth.scale.z = 1 - 0.86 * k;
+    this.edges.visible = !this.heist.light.torches[torch].lit && !open;
+  }
 }
 
 /** A carved frame, mitred at the corners: the same moulding run round all four sides. */
-function surround(s: Solid, f: Face, paint: Colour): void {
+export function surround(s: Solid, f: Face, paint: Colour): void {
   // How far out from the picture, and how far off the wall.
   const run: [number, number][] = [[-0.03, OFF + 0.01], [0, OFF + 0.05], [0.035, OFF + 0.05], [0.05, OFF + 0.02], [0.1, OFF + 0.03], [0.17, OFF + 0.13], [0.21, OFF + 0.145], [0.25, OFF + 0.12], [0.265, OFF + 0.06], [0.31, OFF + 0.05], [0.33, OFF], [0.33, 0]];
   const corner = (k: number, i: number): P3 => { const [o, d] = run[i], a = k === 0 || k === 3 ? -1 : 1, b = k < 2 ? -1 : 1; return at(f, a * (W / 2 + o), Y + b * (H / 2 + o), d); };
@@ -64,13 +102,17 @@ function surround(s: Solid, f: Face, paint: Colour): void {
 }
 
 /** Heavy cloth hung over a frame, in folds. */
-function cloth(s: Solid, f: Face, paint: Colour): void {
-  const n = 72, half = W / 2 + 0.36, top = Y + H / 2 + 0.38, deep = (a: number, v: number) => OFF + 0.2 + (0.055 * Math.sin(a * 15 + Math.sin(a * 4) * 1.4) + 0.025 * Math.sin(a * 37 + 1)) * (0.25 + 0.75 * v);
+function cloth(s: Solid, f: Face, paint: Colour, hung = true): void {
+  const n = 72, half = W / 2 + 0.36, top = Y + H / 2 + 0.38, deep = (a: number, v: number) => OFF + 0.33 + (0.055 * Math.sin(a * 15 + Math.sin(a * 4) * 1.4) + 0.025 * Math.sin(a * 37 + 1)) * (0.25 + 0.75 * v);
   const foot = (a: number) => Y - H / 2 - 0.4 + 0.05 * Math.sin(a * 5 + 1) + 0.02 * Math.sin(a * 15);
   const point = (i: number, v: number): P3 => { const a = -half + (i / n) * half * 2; return at(f, a, top + (foot(a) - top) * v, deep(a, v)); };
   for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) s.face([point(i, j / 4), point(i + 1, j / 4), point(i + 1, (j + 1) / 4), point(i, (j + 1) / 4)], at(f, 0, Y, -8), paint);
-  for (const k of [-1, 1]) s.face([at(f, k * half, top, 0), at(f, k * half, top, 0.3), at(f, k * half, foot(k * half), 0.33), at(f, k * half, foot(k * half), 0)], at(f, 0, Y, 0), paint);
-  s.tube([at(f, -half - 0.12, top + 0.02, OFF + 0.2), at(f, half + 0.12, top + 0.02, OFF + 0.2)], [0.045, 0.045], 'brass', 10);
+  for (const k of [-1, 1]) s.face([at(f, k * half, top, 0), at(f, k * half, top, 0.44), at(f, k * half, foot(k * half), 0.47), at(f, k * half, foot(k * half), 0)], at(f, 0, Y, 0), paint);
+  if (hung) pole(s, f);
+}
+function pole(s: Solid, f: Face): void {
+  const half = W / 2 + 0.48, y = Y + H / 2 + 0.4;
+  s.tube([at(f, -half, y, OFF + 0.33), at(f, half, y, OFF + 0.33)], [0.045, 0.045], 'brass', 10);
 }
 
 /** The king's bed: four posts, a canopy, and curtains drawn back. The head is to the north. */

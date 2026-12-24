@@ -23,7 +23,7 @@ export function run(h: Heist): Best {
   const loot = h.level.finds.filter((f) => f.kind === 'treasure'), { secrets } = h.map;
   return {
     times: 1, time: h.time, seen: h.timesSeen, ghost: ghost(h),
-    loot: [...loot.filter((f) => f.taken).map((f) => `${f.x},${f.z},${f.y ?? 0}`), ...(h.player.prize ? ['chest'] : [])], lootOf: loot.length + 1,
+    loot: [...loot.filter((f) => f.taken).map((f) => `${f.x},${f.z},${f.y ?? 0}`), ...(h.player.prize ? ['chest'] : [])], lootOf: loot.length + +!h.level.dreamers,
     rooms: secrets.filter((s) => s.open).map((s) => `${s.x},${s.y},${s.floor}`), roomsOf: secrets.length,
   };
 }

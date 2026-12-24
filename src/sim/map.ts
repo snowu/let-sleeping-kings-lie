@@ -44,6 +44,8 @@ export type Zone = 'hall' | 'vault' | 'crypt' | 'yard' | 'house' | 'chapel' | 'r
 export interface MapOptions {
   /** Open to the night above its top storey. */
   sky?: boolean;
+  /** Midday in a dream: fully lit, everywhere. */
+  noon?: boolean;
   zone: (x: number, y: number, floor: Floor) => Zone;
   /** Ground-floor tiles with a quiet strip of moss. */
   mossy?: (x: number, y: number) => boolean;
@@ -74,6 +76,7 @@ export class VaultMap {
   readonly trees: Vec[] = [];
   readonly floors: number;
   readonly sky: boolean;
+  readonly noon: boolean;
   /** Can you walk from storey to storey? */
   readonly stairs: boolean;
   private readonly ramps = new Map<number, Ramp>();
@@ -87,6 +90,7 @@ export class VaultMap {
     this.rows = this.layers[0];
     this.floors = this.layers.length;
     this.sky = !!options.sky;
+    this.noon = !!options.noon;
     this.height = this.rows.length;
     this.width = this.rows[0].length;
     if (this.layers.some((l) => l.length !== this.height)) throw new Error('Every storey must be the same size');
