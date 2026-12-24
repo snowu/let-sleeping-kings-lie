@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ArrowKind } from '../sim/arrows';
 import { Rng } from '../sim/math';
 import { arrowParts } from './arms';
+import { CROWNS, cushion } from './crowns';
 import { Colour, P3, Solid } from './solid';
 
 const once = new Map<string, THREE.BufferGeometry>();
@@ -10,15 +11,6 @@ function made(name: string, make: (s: Solid) => void): THREE.BufferGeometry {
   let g = once.get(name);
   if (!g) { const s = new Solid(); make(s); once.set(name, (g = s.build())); g.userData.kept = true; }
   return g;
-}
-
-/** Points round a crown, on a head at the origin. */
-function crown(s: Solid, y: number, r: number, spikes: number, high: (i: number) => number, paint: Colour, flare = 0.35): void {
-  s.tube([[0, y - 0.03, 0], [0, y + 0.045, 0]], [r, r * 1.06], paint, 16);
-  for (let i = 0; i < spikes; i++) {
-    const a = (i / spikes) * Math.PI * 2 - Math.PI / 2, h = high(i), c = Math.cos(a), d = Math.sin(a);
-    s.tube([[c * r, y, d * r], [c * r * (1 + flare * 0.5), y + h * 0.55, d * r * (1 + flare * 0.5)], [c * r * (1 + flare * 0.4), y + h, d * r * (1 + flare * 0.4)]], [0.02, 0.014, 0.001], paint, 5);
-  }
 }
 
 /** Things that stand about, by name. One unit tall or so; the game scales them. */
@@ -45,7 +37,10 @@ const MODELS: Record<string, (s: Solid) => void> = {
     for (const x of [-0.36, 0, 0.36]) { s.box(x - 0.035, 0, -0.275, x + 0.035, 0.37, 0.275, 'gold'); s.sheet((u, v) => { const a = Math.PI * v; return [x - 0.035 + u * 0.07, 0.36 + Math.sin(a) * 0.215, Math.cos(a) * 0.275]; }, 1, 10, 'gold'); }
     s.box(-0.07, 0.26, 0.26, 0.07, 0.42, 0.3, 'steel');
   },
-  crown: (s) => { crown(s, 0.12, 0.34, 9, (i) => (i % 3 ? 0.42 : 0.62), 'gold', 0.2); s.tube([[0, 0.05, 0], [0, 0.12, 0]], [0.36, 0.36], 'gold', 20); },
+  ...CROWNS,
+  cushion: (s) => cushion(s, 'feather'),
+  /** For a crown nobody saw you take. */
+  'cushion-ghost': (s) => cushion(s, 'bone'),
   ic_key: (s) => { s.tube(Array.from({ length: 13 }, (_, i): P3 => [Math.cos(i / 12 * Math.PI * 2) * 0.17, 0.78 + Math.sin(i / 12 * Math.PI * 2) * 0.17, 0]), Array(13).fill(0.035), 'gold', 6); s.tube([[0, 0.62, 0], [0, 0.05, 0]], [0.035, 0.035], 'gold', 8); s.box(0, 0.08, -0.02, 0.18, 0.16, 0.02, 'gold'); s.box(0, 0.22, -0.02, 0.14, 0.3, 0.02, 'gold'); },
   sconce: (s) => { s.box(-0.1, 0.1, -0.12, 0.1, 0.62, -0.06, 'ink'); s.tube([[0, 0.3, -0.06], [0, 0.26, 0.08], [0, 0.42, 0.12]], [0.03, 0.03, 0.04], 'ink', 8); s.tube([[0, 0.4, 0.12], [0, 0.55, 0.12], [0, 0.7, 0.12]], [0.06, 0.14, 0.17], 'ink', 10); s.tube([[0, 0.45, 0.12], [0, 0.74, 0.12]], [0.05, 0.06], 'wood', 8); },
   lantern: (s) => {

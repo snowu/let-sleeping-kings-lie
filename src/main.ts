@@ -4,6 +4,7 @@ import '@fontsource/spectral/latin-500.css';
 import './style.css';
 import { ambience, voice } from './audio/play';
 import { sound } from './audio/sound';
+import { keep, records } from './records';
 import { calm, drain, surface, veil } from './dive';
 import { Hud, card as show, caught, paused, result, title } from './hud';
 import { install, listen, offerInstall } from './install';
@@ -13,6 +14,7 @@ import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import { Frame, PICTURE, before, gallery } from './sim/gallery';
 import { Heist } from './sim/heist';
+import type { Level } from './sim/vault-01';
 import { LEVELS } from './sim/levels';
 import { clamp, lerp, wrap, yawTo } from './sim/math';
 import { Touch } from './touch';
@@ -25,7 +27,7 @@ const FINGER = 0.0062;
 const card = (html: string, kind?: string) => { show(html, kind); offerInstall(); };
 /** Behind the title: the hall, and a whole picture clear of the words. */
 const TITLE_VIEW = { x: 6, z: 28.4, px: 6, pz: 28.4 };
-const GALLERY = { id: 'gallery', make: gallery };
+const GALLERY = { id: 'gallery', make: () => gallery(records()) };
 
 async function main(): Promise<void> {
   sound.fetch();
@@ -34,9 +36,11 @@ async function main(): Promise<void> {
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
-  let level: { id: string; make: typeof gallery } = GALLERY;
+  let level: { id: string; make: () => Level } = GALLERY;
   /** On your way into a picture: from where, and for how long so far. */
   let dive: { frame: Frame; x: number; z: number; eye: number; yaw: number; pitch: number; time: number; veiled: boolean } | null = null;
+  /** The heist whose crown you have stolen for the first time, and not yet set down. */
+  let brought = '';
   let titled = true, mapped = false, ran = false;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
@@ -45,7 +49,7 @@ async function main(): Promise<void> {
   const known = () => ARROWS.filter((k) => k !== 'sleep' || heist.level.finds.some((f) => f.arrow === 'sleep' && f.taken));
 
   /** A fresh attempt, with no loading and no questions. */
-  const restart = () => {
+  const restart = (fresh?: string) => {
     heist = new Heist(level.make());
     yaw = heist.player.yaw;
     pitch = 0;
@@ -53,7 +57,7 @@ async function main(): Promise<void> {
     left = 0;
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = draw = false;
     arrow = null;
-    view.show(heist);
+    view.show(heist, fresh);
     hud.hush();
     if (playing) card('');
   };
@@ -67,10 +71,11 @@ async function main(): Promise<void> {
 
   /** Back into the gallery, out of the picture you went into. */
   const home = () => {
-    const from = level.id;
+    const from = level.id, fresh = brought === from ? from : undefined;
+    brought = '';
     dive = null;
     level = GALLERY;
-    restart();
+    restart(fresh);
     const frame = heist.level.frames!.find((f) => f.id === from);
     if (!frame) return;
     const at = before(frame);
@@ -228,7 +233,9 @@ async function main(): Promise<void> {
     for (const e of heist.events) if (e.type === 'enter') enter(e.frame);
     if (heist.phase === 'playing') return;
     endedAt = performance.now();
-    card(heist.phase === 'won' ? result(heist) : caught(), heist.phase === 'won' ? 'light' : 'light bad');
+    const won = heist.phase === 'won', old = won ? keep(heist) : undefined;
+    if (won && !old) brought = heist.level.id;
+    card(won ? result(heist, old) : caught(), heist.phase === 'won' ? 'light' : 'light bad');
   };
 
   restart();

@@ -371,11 +371,13 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Quick way in:** the title and the pause card keep a plain list for anyone who would rather not walk.
 - **The style of the paintings:** old oil paintings with true perspective, one hard light, dark shadows and deep, quiet colour. Guards stand in them tall and gaunt, in dark cloaks. Only the paintings may look like this. `scripts/paintings/paint.cpp` paints them from built scenes (how to run it is at its top).
 
+- **What it remembers** (`src/sim/records.ts`, `src/records.ts`): the crown you steal stands beside its painting. Walk up to it for your best time, the fewest times you were seen, and every treasure and secret room you ever found there. It is saved on the device only, so clearing the browser's data clears it. A run where nobody saw you and you touched nobody earns a white cushion.
+- **Three crowns** (`src/render/crowns.ts`): jewelled gold for the vault, gold oak leaves for the estate, iron spires and a bell for the tower. The same one stands in the heist. They shine, but only with the light that falls on them.
+
 Not built yet, in this order:
 
-1. **What it remembers:** each stolen crown stands on the plinth beside its painting, with a plate for your best time, times seen, and finds. This needs saving, on your device only. The plinths are there, empty.
-2. **The first secret:** `N` hangs behind a curtain, with a torch beside it. Snuff the torch and light shows round the edges of the curtain: that is Noon. The curtain is there. The torch is not, so it promises nothing yet.
-3. **Noon, the first dream level:** an orchard at midday, three to five minutes long. There are no shadows, so your light means nothing. The dreamers look away in turns, and you move while nobody is looking your way. Being seen wakes the dream and puts you back at the frame.
+1. **The first secret:** `N` hangs behind a curtain, with a torch beside it. Snuff the torch and light shows round the edges of the curtain: that is Noon. The curtain is there. The torch is not, so it promises nothing yet.
+2. **Noon, the first dream level:** an orchard at midday, three to five minutes long. There are no shadows, so your light means nothing. The dreamers look away in turns, and you move while nobody is looking your way. Being seen wakes the dream and puts you back at the frame.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 

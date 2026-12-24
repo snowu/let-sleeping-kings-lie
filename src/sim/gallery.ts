@@ -1,6 +1,7 @@
 import text from '../../docs/gallery.txt?raw';
 import { TILE, Vec, VaultMap, centre } from './map';
 import type { WallTorch } from './light';
+import type { Best, Records } from './records';
 import type { Level } from './vault-01';
 
 /** A picture on the wall. With an `id` you can climb into it: that is the heist it opens. */
@@ -12,6 +13,8 @@ export interface Frame {
   x: number; z: number; nx: number; nz: number;
   /** The colour of the light it gives. */
   hue?: [number, number, number];
+  /** Your best at it, if you ever got out with the crown. */
+  best?: Best;
 }
 export const PICTURE = { wide: 2.25, high: 3, middle: 2.3 };
 
@@ -25,11 +28,11 @@ const HANGS: Record<string, Pick<Frame, 'id' | 'name' | 'hue'>> = {
 };
 
 /** The king's gallery: the way into every heist. Nobody guards it. */
-export function gallery(): Level {
+export function gallery(records: Records = {}): Level {
   const frames: Frame[] = [];
   text.trim().split(/\r?\n/).forEach((row, y) => [...row].forEach((c, x) => {
     const hung = HANGS[c], nx = x * 2 < row.length ? 1 : -1;
-    if (hung) frames.push({ ...hung, x: (x + (nx > 0 ? 1 : 0)) * TILE, z: (y + 0.5) * TILE, nx, nz: 0 });
+    if (hung) frames.push({ ...hung, best: records[hung.id ?? ''], x: (x + (nx > 0 ? 1 : 0)) * TILE, z: (y + 0.5) * TILE, nx, nz: 0 });
   }));
   // Two storeys high, with a roof on. To the rules a picture is wall, and the rail and the bed are floor.
   const ground = text.trim().replace(/[1-5N]/g, '#').replace(/[rB]/g, '.');
@@ -49,6 +52,7 @@ export function gallery(): Level {
 }
 
 /** Each picture has a stand beside it, for what you bring back. Not in front, where you want to walk. */
+export const PLINTH = 1.04;
 export const plinth = (f: Frame): Vec => ({ x: f.x + f.nx * 0.42, z: f.z + 1.75 });
 
 /** Where you stand when you have climbed out of a picture. */

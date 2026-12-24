@@ -60,6 +60,7 @@ const FRAG = /* glsl */ `
   uniform float uModel;
   uniform float uMetres;
   uniform float uPane;
+  uniform float uShine;
   uniform float uFixed;
   uniform float uShowLight;
   varying vec3 vWorld;
@@ -105,6 +106,12 @@ const FRAG = /* glsl */ `
     vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uFixed >= 0.0 ? 0.5 : uModel > 0.5 ? 0.16 : 0.62));
     if (uModel > 0.5) c += rim * mix(amber, steel, moon) * tone(L) * 0.42;
     if (tex.a > 0.86 && tex.a < 0.9) c *= mix(vec3(1.0), tex.rgb / max(lum, 0.05), 0.6) * (0.3 + 1.35 * lum);
+    // Polished metal and stones throw back the light that falls on them, and none of their own.
+    if (uShine > 0.5) {
+      vec3 back = reflect(-view, n);
+      float glint = pow(max(dot(back, from), 0.0), 22.0) * 1.5 + smoothstep(0.1, 0.75, back.y) * 0.32 + smoothstep(0.55, 0.95, abs(back.x)) * 0.16;
+      c = tex.rgb * (vec3(0.03, 0.035, 0.04) + eyes + mix(vec3(0.95, 0.85, 0.72), mix(amber, steel, moon), 0.45) * tone(L) * (0.3 + 0.5 * max(facing, 0.0) + glint) * 1.25);
+    }
     if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
     if (glow) c = tex.rgb * 0.9;
     // Nothing under the hood, whatever light falls on it.
@@ -141,13 +148,14 @@ export class Stylist {
   }
 
   /** For models, which take their colours from the palette. */
-  model(fixed = -1): THREE.ShaderMaterial { return this.make(this.get('palette'), { model: true, fixed }); }
+  /** `shine`: it is polished, like a crown. */
+  model(fixed = -1, shine = false): THREE.ShaderMaterial { return this.make(this.get('palette'), { model: true, fixed, shine }); }
 
-  private make(map: THREE.Texture, o: { metres?: number; pane?: boolean; model?: boolean; fixed?: number }): THREE.ShaderMaterial {
+  private make(map: THREE.Texture, o: { metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean }): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
         ...this.shared, map: { value: map },
-        uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uFixed: { value: o.fixed ?? -1 },
+        uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uShine: { value: +!!o.shine }, uFixed: { value: o.fixed ?? -1 },
       },
       vertexShader: VERT, fragmentShader: FRAG, side: o.model ? THREE.DoubleSide : THREE.FrontSide,
     });

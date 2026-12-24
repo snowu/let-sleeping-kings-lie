@@ -1,5 +1,5 @@
 import { CONFIG } from './config';
-import type { Frame } from './gallery';
+import { type Frame, plinth } from './gallery';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
 import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
@@ -84,7 +84,7 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
 export type Action =
   | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'drag'; guard: Guard } | { kind: 'let go'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
-  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame };
+  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame } | { kind: 'crown stand'; frame: Frame };
 
 /** Thrown at where you were. Move, and it goes by. */
 export interface Knife extends Required<Vec> { px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Guard; left: number }
@@ -612,6 +612,7 @@ export class Heist {
     if (!p.prize) offer(centre(this.level.prize), { kind: 'prize' });
     if (!this.map.crackBroken) offer(centre(this.map.crack), { kind: 'crack' }, 2.2);
     for (const frame of this.level.frames ?? []) offer({ x: frame.x + frame.nx * 0.3, z: frame.z + frame.nz * 0.3 }, { kind: 'enter', frame }, 3.2);
+    for (const frame of this.level.frames ?? []) if (frame.id) offer(plinth(frame), { kind: 'crown stand', frame }, 2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
     this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
     for (const guard of this.guards) if (guard.state === 'down' && !guard.stowed && !guard.pulledTo) offer(guard, { kind: 'drag', guard });

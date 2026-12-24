@@ -1,3 +1,4 @@
+import { type Best, run } from './sim/records';
 import { ARROWS } from './sim/arrows';
 import { CONFIG } from './sim/config';
 import type { GuardState } from './sim/guard';
@@ -11,6 +12,13 @@ import { ui } from './ui';
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 /** With fingers there are no keys: the buttons light up instead. */
 const key = (k: string, text: string): string => (ui.touch ? text : `<b>${k}</b>${text}`);
+
+/** Your best at a heist, in a line. */
+export const tally = (b: Best): string => [
+  `Best time ${clock(b.time)}`, b.ghost ? 'not a soul woke' : b.seen ? `seen ${b.seen === 1 ? 'once' : `${b.seen} times`} at best` : 'never seen',
+  `${b.loot.length} of ${b.lootOf} treasures`, `${b.rooms.length} of ${b.roomsOf} secret rooms`,
+].join(' &nbsp;·&nbsp; ');
+const inside = (name: string): string => name[0].toLowerCase() + name.slice(1);
 
 export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -29,7 +37,8 @@ function describe(a: Action, h: Heist): string {
     case 'find': return key('F', `Take ${a.find.name}`);
     case 'arrow': return key('F', 'Pick up the arrow');
     case 'crack': return key('F', `Break the wall (loud) ${h.map.crackHits}/3`);
-    case 'enter': return a.frame.id ? key('F', `Climb into ${a.frame.name[0].toLowerCase()}${a.frame.name.slice(1)}`) : a.frame.name;
+    case 'enter': return a.frame.id ? key('F', `Climb into ${inside(a.frame.name)}`) : a.frame.name;
+    case 'crown stand': return a.frame.best ? `The crown of ${inside(a.frame.name)}, stolen ${a.frame.best.times === 1 ? 'once' : `${a.frame.best.times} times`}<small>${tally(a.frame.best)}</small>` : `An empty stand, for the crown of ${inside(a.frame.name)}`;
     case 'door':
       if (a.door.locked) return h.player.key ? key('F', 'Unlock the vault') : 'Locked. The key must be near.';
       return key('F', a.door.open ? 'Close the door' : 'Open the door');
@@ -69,6 +78,7 @@ export class Hud {
     this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
       : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
+    $('prompt').classList.toggle('low', a?.kind === 'crown stand');
     this.set('goal', hall ? 'The king is asleep, and these are his dreams' : !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
     const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.arrow === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (!bag.at(-1)) bag.pop();
@@ -164,13 +174,15 @@ export const title = () => `<div>
 export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}<p class="install"></p></div>${how()}`;
 export const caught = () => `<div><h1>Caught</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
-export function result(h: Heist): string {
+/** `old` is your best before this run, if you had one. */
+export function result(h: Heist, old?: Best): string {
+  const now = run(h), best = (now: number, was: number, say: (n: number) => string = String) => (!old || now === was ? '' : now < was ? ' <em>your best yet</em>' : ` <small>best ${say(was)}</small>`);
   const seen = h.timesSeen, down = h.takedowns, loot = h.level.finds.filter((f) => f.kind === 'treasure');
   return `<div>
     <h1>${!seen && !down ? 'Not a soul woke' : 'The crown is yours'}</h1>
     <dl>
-      <dt>Time</dt><dd>${clock(h.time)}</dd>
-      <dt>Times seen</dt><dd>${seen}</dd>
+      <dt>Time</dt><dd>${clock(h.time)}${best(now.time, old?.time ?? 0, clock)}</dd>
+      <dt>Times seen</dt><dd>${seen}${best(now.seen, old?.seen ?? 0)}</dd>
       <dt>Takedowns</dt><dd>${down}</dd>
       <dt>Arrows shot</dt><dd>${h.loosed}</dd>
       <dt>Treasures</dt><dd>${loot.filter((f) => f.taken).length + +h.player.prize} of ${loot.length + 1}</dd>

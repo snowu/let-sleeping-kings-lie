@@ -122,7 +122,7 @@ export class Touch {
 
   /** Lights the buttons that would do something now. */
   update(h: Heist, hook: boolean, crouch: boolean): void {
-    const p = h.player, up = !!(p.climb || p.hang), on: Record<string, boolean> = { use: !!h.action(), hook, crouch: crouch || p.crouched, torch: p.torch, bow: p.quiver[p.arrow] > 0 };
+    const p = h.player, up = !!(p.climb || p.hang), a = h.action(), on: Record<string, boolean> = { use: !!a && a.kind !== 'crown stand' && (a.kind !== 'enter' || !!a.frame.id), hook, crouch: crouch || p.crouched, torch: p.torch, bow: p.quiver[p.arrow] > 0 };
     const state = JSON.stringify([on, up, p.drawn > 0, p.arrow, p.quiver[p.arrow], h.phase]);
     if (state === this.last) return;
     this.last = state;

@@ -11,6 +11,7 @@ import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
 import { ui } from '../ui';
 import { Warden } from './warden';
+import { PLINTH, plinth } from '../sim/gallery';
 import { canvases } from './gallery';
 import { createShared } from './light';
 import { Finish, Stylist } from './style';
@@ -112,7 +113,7 @@ export class Renderer {
 
   /** `fixed` is a set light value instead of the one where it stands: for what you hold. */
   private thing(name: string, fixed?: number): Thing {
-    const mat = this.stylist.model(fixed);
+    const mat = this.stylist.model(fixed, name.startsWith('crown-'));
     return { mesh: new THREE.Mesh(name === 'bush' ? bush(0) : model(name), mat), mat, flat: false };
   }
 
@@ -124,8 +125,11 @@ export class Renderer {
   /** How far from a picture its width just fills your view. */
   fills(wide: number): number { return wide / 2 / (Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect); }
 
-  /** Points the renderer at a new attempt. */
-  show(heist: Heist): void {
+  /** The crown you have just brought back, on its way down to its cushion. */
+  private setting: { mesh: THREE.Object3D; time: number } | null = null;
+
+  /** Points the renderer at a new attempt. `fresh`: the heist whose crown you bring back for the first time. */
+  show(heist: Heist, fresh?: string): void {
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.own) (o.material as THREE.Material).dispose(); });
     for (const w of this.wardens) w.dispose();
     this.level?.dispose();
@@ -174,10 +178,17 @@ export class Renderer {
     for (const p of heist.map.props) if (p.kind !== 'pedestal' && !heist.level.frames && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     if (!heist.level.frames) this.still.push(
-      { thing: add('crown', crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
+      { thing: add(`crown-${heist.level.id}`, crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
       { thing: add('ic_key', key.x, (key.y ?? 0) + 1.2, key.z, 0.32), shown: () => !heist.player.key },
       { thing: add('chest', prize.x, prize.y ?? 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
+    this.setting = null;
+    for (const f of heist.level.frames ?? []) if (f.best) {
+      const p = plinth(f), on = { thing: add(`crown-${f.id}`, p.x, PLINTH + 0.05, p.z, 0.56), shown: always };
+      on.thing.mesh.rotation.y = (f.nx * Math.PI) / 2;
+      this.still.push(on, { thing: add(f.best.ghost ? 'cushion-ghost' : 'cushion', p.x, PLINTH, p.z, 0.5), shown: always });
+      if (f.id === fresh) this.setting = { mesh: on.thing.mesh, time: 0 };
+    }
     for (const f of heist.level.finds) this.still.push({ thing: add(f.art, f.x, (f.y ?? 0) + 0.05, f.z, 0.55), shown: () => !f.taken });
     const mat = this.stylist.model(), keep = (m: THREE.Mesh) => { m.userData.own = true; this.scene.add(m); return m; };
     this.wardens = heist.guards.map((g) => new Warden(g, mat));
@@ -203,6 +214,11 @@ export class Renderer {
 
   /** `alpha` is how far we are between the last sim step and the next. */
   draw(alpha: number, dt: number, yaw: number, pitch: number, now: number): void {
+    if (this.setting) {
+      const s = this.setting, k = Math.min(1, Math.max(0, (s.time += dt) - 0.9) / 1.5);
+      s.mesh.position.y = PLINTH + 0.05 + 0.5 * (1 - k) ** 3;
+      if (k === 1) this.setting = null;
+    }
     const h = this.heist, p = h.player, cam = this.camera;
     const x = lerp(p.px, p.x, alpha), z = lerp(p.pz, p.z, alpha), lean = lerp(p.plean, p.lean, alpha);
     const speed = Math.hypot(p.vx, p.vz);
