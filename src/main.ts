@@ -2,7 +2,7 @@ import '@fontsource/grenze-gotisch/latin-400.css';
 import '@fontsource/spectral/latin-400.css';
 import '@fontsource/spectral/latin-500.css';
 import './style.css';
-import { ambience, voice } from './audio/play';
+import { ambience, murmurs, voice } from './audio/play';
 import { sound } from './audio/sound';
 import { curtainOpen, keep, openCurtain, records } from './records';
 import { calm, drain, surface, veil } from './dive';
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
       left += dt;
       while (left >= CONFIG.step && heist.phase === 'playing' && !dive) { step(); left -= CONFIG.step; }
     } else if (playing && heist.phase === 'caught' && now - endedAt > 2500) restart();
-    if (playing) ambience(heist, dt, yaw, pitch);
+    if (playing) { ambience(heist, dt, yaw, pitch); murmurs(heist, hud, dt); }
     sound.settle(dt);
     const hook = heist.phase === 'playing' && !dive ? heist.hookAim(yaw, pitch) : null;
     hud.update(heist, hook, playing ? dt : 0);

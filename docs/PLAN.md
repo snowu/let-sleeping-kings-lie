@@ -396,6 +396,8 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 **Sound has a place** (asked for by the owner: it had no direction, and distance hardly mattered).
 
 - `src/audio/hearing.ts` follows sound outwards from your ear through every opening. A guard behind a wall is heard from the doorway, as far off as the way round is long, and duller. A shut door muffles; a wall lets through 16%. Only what you hear works this way: what guards hear is still `Heist.carries`.
+- **Guards speak** (asked for by the owner, instead of monster growls). `src/audio/lines.json` holds every line: the words on the screen are the words you hear. Four men take turns, and how a line is said tells you what the guard thinks: a mutter means nothing is wrong, a challenge means suspicion, a shout means you are seen. A shout cuts a mutter short, and at most three speak at once.
+- **On a quiet round** one guard near you talks to himself every 14 to 28 seconds (proposed). It is only for your ears: other guards do not react to it. To change a line, edit the file and run `scripts/voices.py`.
 - Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
 - Sounds stay where they are as you turn your head. What is behind you is a little duller.
 - What a guard says comes from the guard, on their own storey. No more than three speak at once.

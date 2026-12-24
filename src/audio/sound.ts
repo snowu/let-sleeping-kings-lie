@@ -1,4 +1,5 @@
 import { Heard, fall, kept } from './hearing';
+import LINES from './lines.json';
 
 /**
  * Plays the recorded sounds in public/sound (see docs/credits.md), and a few made
@@ -39,7 +40,6 @@ const FILES = {
   chain: ['chain-2', 'chain-4'],
   mutter: ['zombie-3', 'zombie-5'],
   growl: ['zombie-2', 'zombie-4'],
-  roar: ['roar-4', 'roar-5'],
   heart: ['heartbeat-2'],
   puff: ['whoosh-2'],
   whoosh: ['whoosh-4'],
@@ -48,6 +48,13 @@ const FILES = {
 const LOOPS = { fire: 'campfire-1', wind: 'wind-4', night: 'crickets-2' } as const;
 /** Made here, once, from noise: a flame drowned, a flame caught, stone sliding over stone, a string let go. */
 const MADE = ['hiss', 'catch', 'grind', 'twang'] as const;
+
+/** What guards say, spoken by each of four men: see scripts/voices.py. */
+export type Line = keyof typeof LINES;
+export type Spoken = `say/${number}-${Line}-${number}`;
+export const MEN = 4;
+export const lines = (l: Line): readonly string[] => LINES[l].lines;
+export const SPOKEN = Array.from({ length: MEN }, (_, m) => (Object.keys(LINES) as Line[]).flatMap((l) => lines(l).map((_, i): Spoken => `say/${m}-${l}-${i}`))).flat();
 
 export type Sample = keyof typeof FILES | (typeof MADE)[number];
 export type Loop = keyof typeof LOOPS;
@@ -112,7 +119,7 @@ export class Sound {
 
   /** Fetches the files early, so that the first step you take is already a sound. */
   fetch(base = `${import.meta.env.BASE_URL}sound/`): void {
-    for (const f of [...Object.values(FILES).flat(), ...Object.values(LOOPS)]) {
+    for (const f of [...Object.values(FILES).flat(), ...Object.values(LOOPS), ...SPOKEN]) {
       const got = fetch(`${base}${f}.mp3`).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); });
       // A missing sound is a silence, never a crash.
       got.catch((e) => console.warn('No sound', e));
@@ -167,7 +174,8 @@ export class Sound {
   }
   get silent(): boolean { return this.muted; }
 
-  play(name: Sample, o: Play = {}): void {
+  /** Plays it, and gives back a way to cut it short. */
+  play(name: Sample | Spoken, o: Play = {}): (() => void) | undefined {
     const c = this.ctx;
     if (!c || (o.gain ?? 1) <= 0.002) return;
     const files = (FILES as Record<string, readonly string[]>)[name] ?? [name];
@@ -197,6 +205,7 @@ export class Sound {
     src.start(at);
     this.voices++;
     src.onended = () => { this.voices--; for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans] : [])]) n.disconnect(); };
+    return () => { gain.gain.setTargetAtTime(0, c.currentTime, 0.02); src.stop(Math.max(at, c.currentTime) + 0.12); };
   }
 
   /** A place around your head. How loud it is there is ours to say, not the panner's. */

@@ -43,13 +43,12 @@ test('twice as far is clearly quieter, all the way out', () => {
 
 test('every guard on the real maps is heard from somewhere sensible, quickly', () => {
   for (const level of [estate(), tower()]) {
-    const h = new Hearing(level.map), start = performance.now();
-    let n = 0;
+    const h = new Hearing(level.map), took: number[] = [];
     for (let y = 1; y < level.map.height; y += 3) for (let x = 1; x < level.map.width; x += 3) {
       if (!level.map.standable(x, y, 0)) continue;
       const at = ear(x * 2 + 1, y * 2 + 1);
+      const start = performance.now();
       h.listen(at);
-      n++;
       for (const p of level.patrols) {
         const e = { x: p.points[0].x * 2 + 1, z: p.points[0].y * 2 + 1, y: (p.floor ?? 0) * 3 }, got = h.hear(e);
         const direct = Math.hypot(e.x - at.x, e.z - at.z, e.y + 1 - at.y);
@@ -57,8 +56,9 @@ test('every guard on the real maps is heard from somewhere sensible, quickly', (
         expect(got.muffle).toBeGreaterThanOrEqual(0);
         expect(got.muffle).toBeLessThanOrEqual(1);
       }
+      took.push(performance.now() - start);
     }
-    // Far inside a frame, even on a slow phone.
-    expect((performance.now() - start) / n).toBeLessThan(8);
+    // Far inside a frame, even on a slow phone. The usual time, so that a busy machine's hiccup is not ours.
+    expect(took.sort((a, b) => a - b)[took.length >> 1]).toBeLessThan(8);
   }
 });
