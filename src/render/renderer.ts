@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../sim/config';
-import type { ArrowKind } from '../sim/arrows';
+import type { Arrow } from '../sim/arrows';
+import { Arms, arrowModel } from './arms';
 import type { Heist } from '../sim/heist';
 import { centre, floorAt } from '../sim/map';
 import { approach, clamp, forwardX, forwardZ, lerp } from '../sim/math';
@@ -13,7 +14,6 @@ import { Warden } from './warden';
 import { createShared } from './light';
 import { Finish, Stylist } from './style';
 
-const ARROW_ART: Record<ArrowKind, string> = { water: 'proj_arrow_frost', moss: 'proj_arrow_moss', noise: 'proj_arrow_holy', fire: 'proj_arrow_fire', sleep: 'proj_arrow_shadow' };
 
 /** A model, or a flame, which turns to face you. */
 interface Thing { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; flat: boolean }
@@ -37,16 +37,14 @@ export class Renderer {
   private still: { thing: Thing; shown: () => boolean }[] = [];
   private arrows: Thing[] = [];
   private readonly fire: Thing;
-  private readonly bow: Thing;
-  private readonly nocked: Thing;
-  private readonly string: THREE.Line;
-  private readonly bowArm = new THREE.Group();
-  private readonly heldTorch: Thing;
-  private readonly heldFlame: Thing;
+  private readonly arms: Arms;
+  /** The torch's flame, and the one on a fire arrow you are about to loose. */
+  private readonly heldFlames: Thing[];
+  /** The way each arrow last flew, so that one that has landed still lies that way. */
+  private readonly flew = new WeakMap<Arrow, THREE.Vector3>();
   /** Leaves at the edges of your view while you hide in them. */
   private readonly cover: Thing[];
   private readonly rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial());
-  private torchUp = 0;
   private flash = 0;
   private readonly stylist: Stylist;
   private finish!: Finish;
@@ -65,16 +63,12 @@ export class Renderer {
     this.gl.autoClear = false;
     this.camera.rotation.order = 'YXZ';
     this.stylist = new Stylist(this.shared, (name) => art.get(name));
-    this.heldTorch = this.thing('vm_torch', 0.8);
-    this.heldFlame = this.flame();
+    this.arms = new Arms(this.stylist.model(0), this.stylist.model(0.8));
+    this.camera.add(this.arms.root);
+    this.heldFlames = [this.flame(), this.flame()];
     this.fire = this.flame();
-    this.bow = this.thing('vm_bow', 0);
-    this.nocked = this.thing('proj_arrow_fire', 0);
-    this.string = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(9, 3)), new THREE.LineBasicMaterial());
-    this.string.frustumCulled = false;
-    this.bowArm.add(this.bow.mesh, this.string, this.nocked.mesh);
     this.cover = [0, 1, 2, 3].map(() => this.thing('bush', 0));
-    this.hands.add(...this.cover.map((c) => c.mesh), this.bowArm, this.heldFlame.mesh, this.heldTorch.mesh);
+    this.hands.add(...this.cover.map((c) => c.mesh), ...this.heldFlames.map((f) => f.mesh));
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -136,7 +130,7 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(heist.map.sky ? 0x070b18 : 0);
     this.level = new LevelMesh(heist, (tex) => this.stylist.surface(tex));
-    this.scene.add(this.level.root);
+    this.scene.add(this.level.root, this.camera);
 
     const light = heist.light;
     this.lit?.texture.dispose();
@@ -234,7 +228,7 @@ export class Renderer {
       mesh.position.set(this.at.x, this.at.y - 0.47, this.at.z);
       mesh.rotation.y = warden.root.rotation.y;
     }
-    this.drawArrows(alpha, yaw);
+    this.drawArrows(alpha);
     this.knives.forEach((s, i) => {
       const k = h.knives[i];
       s.mesh.visible = !!k;
@@ -250,14 +244,17 @@ export class Renderer {
     this.fire.mesh.scale.setScalar(0.8);
     face(this.fire);
 
-    this.torchUp = approach(this.torchUp, p.torch ? 1 : 0, dt * 5);
-    const half = this.handCamera.right, sway = Math.sin(p.walked * 2.4) * 0.012, dip = Math.abs(Math.cos(p.walked * 2.4)) * 0.012;
-    this.heldTorch.mesh.visible = this.heldFlame.mesh.visible = this.torchUp > 0;
-    const tx = half - 0.3 - sway, ty = -0.16 - dip - (1 - this.torchUp) * 0.5;
-    this.heldTorch.mesh.scale.setScalar(0.52);
-    this.heldTorch.mesh.position.set(tx, ty, 0);
-    this.heldFlame.mesh.scale.setScalar(0.3);
-    this.heldFlame.mesh.position.set(tx - 0.02, ty + 0.34, 0.1);
+    const sway = Math.sin(this.stepAt / 2) * 0.014 * this.stepping, dip = Math.abs(Math.cos(this.stepAt / 2)) * 0.012 * this.stepping;
+    this.arms.pose(h, dt, sway, dip);
+    this.arms.root.visible = !this.shared.uShowLight.value;
+    cam.updateMatrixWorld();
+    this.heldFlames.forEach(({ mesh }, i) => {
+      mesh.visible = i ? this.arms.aflame : this.arms.torchUp > 0;
+      if (!mesh.visible) return;
+      const at = (i ? this.arms.arrowTip : this.arms.torchTip).getWorldPosition(this.at).project(cam);
+      mesh.scale.setScalar(i ? 0.09 : 0.3);
+      mesh.position.set(at.x * this.handCamera.right, at.y * 0.5 + 0.5 - (i ? 0.012 : 0.02), 0.1);
+    });
 
     const half2 = this.handCamera.right, hid = h.inLeaves();
     this.cover.forEach((c, i) => {
@@ -266,8 +263,6 @@ export class Renderer {
       c.mesh.scale.setScalar(i < 2 ? 0.8 : 0.5);
       c.mesh.position.set((i % 2 ? 1 : -1) * (half2 - (i < 2 ? 0.05 : 0.42)) + sway, (i < 2 ? -0.12 : -0.28) - dip, -0.5);
     });
-
-    this.poseBow(sway, dip);
 
     this.flash = approach(this.flash, h.phase === 'caught' ? 0.55 : 0, dt * 4);
     this.gl.setRenderTarget(this.finish.scene);
@@ -293,10 +288,10 @@ export class Renderer {
     (this.rope.material as THREE.LineBasicMaterial).color.setRGB(lit, lit * 0.85, lit * 0.6);
   }
 
-  private drawArrows(alpha: number, yaw: number): void {
+  private drawArrows(alpha: number): void {
     const { arrows } = this.heist;
     while (this.arrows.length < arrows.length) {
-      const s = this.thing('proj_arrow_fire');
+      const mat = this.stylist.model(), s: Thing = { mesh: new THREE.Mesh(arrowModel('water'), mat), mat, flat: false };
       this.scene.add(s.mesh);
       this.arrows.push(s);
     }
@@ -304,45 +299,16 @@ export class Renderer {
       const a = arrows[i];
       mesh.visible = !!a;
       if (!a) return;
-      mesh.geometry = model(ARROW_ART[a.kind]);
-      // Turned to point the way it flies on screen, and shorter the straighter it flies from you.
-      const across = a.vx * Math.cos(yaw) - a.vz * Math.sin(yaw), side = Math.hypot(across, a.vy), speed = Math.hypot(a.vx, a.vy, a.vz);
-      const size = a.rest ? 0.5 : 0.6 * Math.max(0.4, speed ? side / speed : 1);
-      // The model points up and to the right; lying down, it points right.
-      const turn = (a.rest ? 0 : Math.atan2(a.vy, across)) - Math.PI / 4;
-      const x = lerp(a.px, a.x, alpha), y = lerp(a.py, a.y, alpha), z = lerp(a.pz, a.z, alpha);
-      const up = size / 2, out = -Math.sin(turn) * up;
-      mesh.scale.setScalar(size);
-      mesh.rotation.set(0, yaw, turn);
-      mesh.position.set(x - out * Math.cos(yaw), y - Math.cos(turn) * up + (a.rest ? 0.06 : 0), z + out * Math.sin(yaw));
+      mesh.geometry = arrowModel(a.kind);
+      let way = this.flew.get(a);
+      if (!way) this.flew.set(a, (way = new THREE.Vector3(0, 0, -1)));
+      if (!a.rest) way.set(a.vx, a.vy, a.vz).normalize();
+      // It has stuck fast, a finger deep.
+      mesh.position.set(lerp(a.px, a.x, alpha), lerp(a.py, a.y, alpha), lerp(a.pz, a.z, alpha));
+      if (a.rest) mesh.position.addScaledVector(way, 0.06);
+      mesh.lookAt(this.at.copy(mesh.position).add(way));
+      mesh.scale.setScalar(1.15);
     });
-  }
-
-  /** The bow comes up as you draw, and the string and arrow come back. */
-  private poseBow(sway: number, dip: number): void {
-    const p = this.heist.player, d = p.drawn, lit = this.heist.gem(), size = 0.6;
-    const up = d > 0;
-    this.bowArm.visible = up;
-    if (!up) return;
-    // Held low on the right, pointing at the middle of the view.
-    const x = 0.3 - sway, y = 0.2 - dip - (1 - Math.min(1, d * 4)) * 0.2, shake = d >= 1 ? Math.sin(performance.now() / 45) * 0.0015 : 0;
-    this.bowArm.position.set(x + shake, y, 0);
-    this.bowArm.rotation.z = Math.atan2(0.5 - y, -x);
-    this.bow.mat.uniforms.uFixed.value = lit;
-    this.bow.mesh.scale.setScalar(size);
-    this.bow.mesh.position.set(0, -size / 2, 0);
-    const px = size / 48, tip = -12 * px, back = tip - d * 0.12;
-    const pos = this.string.geometry.getAttribute('position') as THREE.BufferAttribute;
-    pos.setXYZ(0, tip, size / 2 - 3 * px, 0.05); pos.setXYZ(1, back, 0, 0.05); pos.setXYZ(2, tip, 3 * px - size / 2, 0.05);
-    pos.needsUpdate = true;
-    (this.string.material as THREE.LineBasicMaterial).color.setRGB(0.6 * lit + 0.06, 0.56 * lit + 0.06, 0.45 * lit + 0.06);
-    const s = 0.32, turn = -Math.PI / 4;
-    this.nocked.mesh.geometry = model(ARROW_ART[p.arrow]);
-    this.nocked.mat.uniforms.uFixed.value = p.arrow === 'fire' ? 1 : lit;
-    this.nocked.mesh.scale.setScalar(s);
-    this.nocked.mesh.rotation.z = turn;
-    // Its tail is on the string.
-    this.nocked.mesh.position.set(back + s * 0.55 + Math.sin(turn) * s / 2, -Math.cos(turn) * s / 2, 0.1);
   }
 
   private uploadLight(x: number, z: number): void {

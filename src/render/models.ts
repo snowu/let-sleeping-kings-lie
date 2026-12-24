@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { ArrowKind } from '../sim/arrows';
 import { Rng } from '../sim/math';
+import { arrowParts } from './arms';
 import { Colour, P3, Solid } from './solid';
 
 const once = new Map<string, THREE.BufferGeometry>();
@@ -27,12 +29,9 @@ export function model(name: string): THREE.BufferGeometry {
 }
 
 const cup = (s: Solid) => s.turned(0, 0, 14, [[0.2, 0], [0.18, 0.05, 'gold'], [0.04, 0.14, 'gold'], [0.04, 0.36, 'gold'], [0.09, 0.4, 'gold'], [0.04, 0.44, 'gold'], [0.2, 0.56, 'gold'], [0.24, 0.85, 'gold'], [0.2, 0.85, 'gold'], [0.05, 0.6, 'wine']]);
-/** Drawn flat to the view, pointing up and to the right. */
-const arrow = (head: Colour, wide: number) => (s: Solid) => {
-  const p = (t: number): P3 => [-0.42 + t * 0.84, 0.08 + t * 0.84, 0];
-  s.tube([p(0), p(0.86)], [0.014, 0.014], 'wood', 6);
-  s.tube([p(0.8), p(0.86), p(1)], [0.014, wide, 0.001], head, 8);
-  for (const k of [-1, 1]) s.tube([p(0.03), [p(0.09)[0] - k * 0.05, p(0.09)[1] + k * 0.05, 0], p(0.22)], [0.012, 0.012, 0.004], 'red', 5);
+/** Found arrows stand point up, two together. */
+const arrows = (kind: ArrowKind) => (s: Solid) => {
+  for (const k of [-1, 1]) s.placed((p) => [k * (0.05 - p[2] * 0.13) + p[0] * 2.6, 0.98 + p[2] * 1.3, p[1] * 2.6 + k * (0.05 - p[2] * 0.13)], () => arrowParts(s, kind));
 };
 const MODELS: Record<string, (s: Solid) => void> = {
   barrel: (s) => {
@@ -55,14 +54,7 @@ const MODELS: Record<string, (s: Solid) => void> = {
     s.turned(0, 0, 4, [[0.17, 0.52], [0.17, 0.55, 'ink'], [0.03, 0.7, 'ink'], [0.03, 0.76, 'ink']]);
     s.tube([[0, 0.74, 0], [0, 0.9, 0]], [0.012, 0.012], 'ink', 6);
   },
-  vm_torch: (s) => { s.tube([[0.02, -0.4, 0], [0, 0.3, 0], [-0.02, 0.56, 0]], [0.045, 0.05, 0.06], 'wood', 10); s.tube([[-0.02, 0.5, 0], [-0.02, 0.56, 0], [-0.02, 0.72, 0]], [0.06, 0.095, 0.08], 'ink', 10); s.tube([[0.09, 0.02, 0.05], [0, 0.08, 0.09], [-0.08, 0.02, 0.06]], [0.05, 0.07, 0.04], 'wine', 8); },
-  vm_bow: (s) => {
-    const line: P3[] = [], r: number[] = [];
-    for (let i = 0; i <= 20; i++) { const v = i / 20, k = Math.abs(v - 0.5) * 2; line.push([-0.25 + 0.42 * Math.cos(k * 1.45) - 0.05 * Math.cos(k * 1.45) ** 8 - (k > 0.9 ? (k - 0.9) * 0.5 : 0), 0.0625 + v * 0.875, 0]); r.push(0.022 - k * 0.012); }
-    s.tube(line, r, 'wood', 8);
-    s.tube([[0.115, 0.43, 0], [0.12, 0.5, 0], [0.115, 0.57, 0]], [0.034, 0.036, 0.034], 'wine', 8);
-  },
-  proj_arrow_frost: arrow('navy', 0.05), proj_arrow_moss: arrow('leaf', 0.055), proj_arrow_holy: arrow('gold', 0.05), proj_arrow_fire: arrow('eye', 0.045), proj_arrow_shadow: arrow('wine', 0.05),
+  proj_arrow_frost: arrows('water'), proj_arrow_moss: arrows('moss'), proj_arrow_holy: arrows('noise'), proj_arrow_fire: arrows('fire'), proj_arrow_shadow: arrows('sleep'),
   /** Flies point first along +z. */
   knife: (s) => { s.tube([[0, 0, -0.16], [0, 0, -0.04]], [0.013, 0.015], 'wood', 8); s.box(-0.045, -0.008, -0.045, 0.045, 0.008, -0.03, 'iron'); s.tube([[0, 0, -0.03], [0, 0, 0.1], [0, 0, 0.22]], [0.02, 0.018, 0.0005], 'steel', 4, 0.35); },
   ic_boots: (s) => { for (const k of [-0.14, 0.14]) { s.tube([[k, 0.55, 0], [k, 0.1, 0]], [0.09, 0.08], 'wood', 10); s.tube([[k, 0.08, 0.03], [k, 0.07, 0.25]], [0.09, 0.05], 'wood', 10); } },

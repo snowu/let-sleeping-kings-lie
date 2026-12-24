@@ -14,6 +14,7 @@ export type Surface = keyof typeof SURFACES;
 const VERT = /* glsl */ `
   attribute float aTall;
   uniform float uModel;
+  uniform float uFixed;
   varying vec3 vWorld;
   varying vec3 vNormalW;
   varying vec3 vLitAt;
@@ -28,6 +29,8 @@ const VERT = /* glsl */ `
     // Something that moves or stands alone is lit as one, by the floor under it.
     vLitAt = uModel > 0.5 ? vec3(modelMatrix[3].x, floor((modelMatrix[3].y + 0.1) / 3.0) * 3.0, modelMatrix[3].z) : world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
+    // What you hold is always in front of the world, however close the wall.
+    if (uFixed >= 0.0) gl_Position.z = gl_Position.z * 0.01 - gl_Position.w * 0.99;
   }
 `;
 
@@ -88,8 +91,9 @@ const FRAG = /* glsl */ `
     // Your eyes get used to the dark: what is near is never quite black. It says nothing
     // about how well you are hidden, so it is cold, faint, and the same everywhere.
     vec3 eyes = vec3(0.09, 0.117, 0.138) * exp(-off / 11.0) * (0.75 + 0.35 * n.y + 0.2 * a.x);
-    vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uModel > 0.5 ? 0.16 : 0.62));
+    vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uFixed >= 0.0 ? 0.5 : uModel > 0.5 ? 0.16 : 0.62));
     if (uModel > 0.5) c += rim * mix(amber, steel, moon) * tone(L) * 0.42;
+    if (uModel > 0.5 && tex.a > 0.86 && tex.a < 0.9) c *= mix(vec3(1.0), tex.rgb / max(lum, 0.05), 0.6) * (0.3 + 1.35 * lum);
     if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
     if (glow) c = tex.rgb * 0.9;
     // Nothing under the hood, whatever light falls on it.

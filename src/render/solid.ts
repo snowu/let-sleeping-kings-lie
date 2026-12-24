@@ -9,6 +9,9 @@ const COLOURS = {
   /** Alpha 240: darker than any shadow, whatever the light. */
   void: [0, 0, 0, 240],
   leaf: [58, 92, 54], leaf2: [84, 112, 56], leaf3: [40, 70, 56], glow: [255, 214, 140, 250],
+  /** Alpha 224: keeps some of its own colour, for what you hold in your hands. */
+  leather: [92, 62, 44, 224], hide: [50, 42, 40, 224], cloth: [44, 46, 58, 224], yew: [156, 104, 60, 224], horn: [52, 40, 36, 224], bone: [206, 192, 162, 224], brass: [204, 160, 76, 224],
+  aqua: [78, 164, 204, 224], mossy: [104, 150, 62, 224], ember: [150, 58, 30, 224], violet: [150, 92, 190, 224], feather: [166, 48, 42, 224],
   /** Alpha 250: it glows, as eyes do. */
   eye: [255, 60, 30, 250],
 } satisfies Record<string, number[]>;
@@ -109,22 +112,33 @@ export class Solid {
     }
   }
 
-  /** A round limb along a line of points, each with its own thickness. */
-  tube(line: P3[], radii: number[], paint: Colour, sides = 10, flat = 1): void {
+  /** A round limb along a line of points, each with its own thickness. `round`: light it as it swells and narrows, too. */
+  tube(line: P3[], radii: number[], paint: Colour, sides = 10, flat = 1, round = false): void {
     const rings = line.map((p, i) => {
       const d = sub(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]), l = Math.hypot(...d) || 1, t: P3 = [d[0] / l, d[1] / l, d[2] / l];
       const ref: P3 = Math.abs(t[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0];
       let a: P3 = [ref[1] * t[2] - ref[2] * t[1], ref[2] * t[0] - ref[0] * t[2], ref[0] * t[1] - ref[1] * t[0]];
       const al = Math.hypot(...a) || 1; a = [a[0] / al, a[1] / al, a[2] / al];
       const b: P3 = [t[1] * a[2] - t[2] * a[1], t[2] * a[0] - t[0] * a[2], t[0] * a[1] - t[1] * a[0]];
+      const j = Math.min(i + 1, line.length - 1), g = Math.max(i - 1, 0), swell = round ? Math.max(-6, Math.min(6, (radii[j] - radii[g]) / l)) : 0, m = Math.hypot(1, swell);
       return Array.from({ length: sides + 1 }, (_, k) => {
         const w = (k / sides) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w) * flat, n: P3 = [a[0] * c + b[0] * s, a[1] * c + b[1] * s, a[2] * c + b[2] * s];
-        return { p: [p[0] + n[0] * radii[i], p[1] + n[1] * radii[i], p[2] + n[2] * radii[i]] as P3, n };
+        return { p: [p[0] + n[0] * radii[i], p[1] + n[1] * radii[i], p[2] + n[2] * radii[i]] as P3, n: [(n[0] - t[0] * swell) / m, (n[1] - t[1] * swell) / m, (n[2] - t[2] * swell) / m] as P3 };
       });
     });
     for (let i = 1; i < rings.length; i++) for (let k = 0; k < sides; k++) {
       const q = [rings[i - 1][k], rings[i - 1][k + 1], rings[i][k + 1], rings[i][k]];
       this.smooth(q.map((r) => r.p), q.map((r) => r.n), paint);
+    }
+  }
+
+  /** Moves whatever `make` adds. Lengths may change evenly; normals follow where the axes go. */
+  placed(to: (p: P3) => P3, make: () => void): void {
+    const first = this.pos.length, zero = to([0, 0, 0]);
+    make();
+    for (let i = first; i < this.pos.length; i += 3) {
+      const p = to([this.pos[i], this.pos[i + 1], this.pos[i + 2]]), n = sub(to([this.nrm[i], this.nrm[i + 1], this.nrm[i + 2]]), zero), l = Math.hypot(...n) || 1;
+      for (let k = 0; k < 3; k++) { this.pos[i + k] = p[k]; this.nrm[i + k] = n[k] / l; }
     }
   }
 

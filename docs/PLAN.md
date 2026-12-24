@@ -350,9 +350,13 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Ways out:** the gate you came by, and the postern in the north-east. The quickest way down is the rope from the east balcony.
 - Three false walls, seven things to find and the alms chest. The highest find is out on the leads.
 
+**Your hands, the bow and the arrows** (redrawn at the owner's request)
+
+- All modelled, in `src/render/arms.ts`: gloved hands with leather bracers, a bow that bends as you draw, and a torch in an iron cage. They take their light from where you stand.
+- Each arrow is known by its head: a blue glass drop (water), a clod of moss, a slotted brass whistle (noise), burning cloth in a cage (fire), a violet phial on a needle (sleep). They are the only things that keep some of their own colour in the dark.
+
 **Asked for by the owner, not built yet**
 
-- Redraw your hand, the bow and the arrow.
 - Bright paintings around the maps, as a dash of colour against the dark, with secrets tied to them: secret levels you enter through a painting, and perhaps paintings as the way from one heist to the next. Which ideas to build is still to be chosen.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
