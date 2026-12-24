@@ -47,6 +47,8 @@ export interface MapOptions {
   zone: (x: number, y: number, floor: Floor) => Zone;
   /** Ground-floor tiles with a quiet strip of moss. */
   mossy?: (x: number, y: number) => boolean;
+  /** No crown, key or cracked wall: they lie far off the map, out of reach. */
+  bare?: boolean;
 }
 
 export const centre = (t: Tile): Vec => ({ x: t.x * TILE + TILE / 2, z: t.y * TILE + TILE / 2, ...(t.floor ? { y: t.floor * STOREY } : {}) });
@@ -94,6 +96,7 @@ export class VaultMap {
         const y = this.layers[floor].findIndex((r) => r.includes(c));
         if (y >= 0) return { x: this.layers[floor][y].indexOf(c), y, ...(floor ? { floor } : {}) };
       }
+      if (options.bare && c !== 'S') return { x: -9, y: -9 };
       throw new Error(`The map has no ${c}`);
     };
     this.start = find('S');

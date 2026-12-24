@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHT_GLSL, Shared } from './light';
+import { HUES, LIGHT_GLSL, Shared } from './light';
 
 /** Each surface: its picture in public/art/style, and how many metres one covers. 0: it keeps its own place. */
 const SURFACES = {
@@ -41,7 +41,18 @@ const VERT = /* glsl */ `
 const TONE = /* glsl */ `
   float tone(float L) { return L * 1.55 / (1.0 + 1.1 * L); }
   // Embers at the edge of the light, candlelight in the middle of it.
-  vec3 warmth(float L) { return mix(vec3(0.98, 0.58, 0.3), vec3(0.98, 0.76, 0.5), smoothstep(0.1, 0.9, L)); }
+  uniform float uHued;
+  uniform vec3 uHues[${HUES}];
+  uniform vec3 uHueOf[${HUES}];
+  vec3 warmth(float L, vec2 at) {
+    vec3 c = mix(vec3(0.98, 0.58, 0.3), vec3(0.98, 0.76, 0.5), smoothstep(0.1, 0.9, L));
+    if (uHued < 0.5) return c;
+    // By a painting, its colour, and never brighter than a flame's.
+    float w = 0.03;
+    c *= w;
+    for (int i = 0; i < ${HUES}; i++) { float k = falloff(length(uHues[i].xy - at), uHues[i].z); k *= k; c += uHueOf[i] * k; w += k; }
+    return c / w;
+  }
 `;
 
 const FRAG = /* glsl */ `
@@ -86,14 +97,14 @@ const FRAG = /* glsl */ `
 
     // Things are nearly black. What you see of them is the light on their edges.
     float paint = 0.45 + 0.8 * lum, off = length(cameraPosition - vWorld);
-    vec3 amber = warmth(L), steel = vec3(0.46, 0.57, 0.64);
+    vec3 amber = warmth(L, vLitAt.xz), steel = vec3(0.46, 0.57, 0.64);
     vec3 light = mix(amber, steel, moon) * tone(L) * (0.34 + 0.4 * max(facing, 0.0));
     // Your eyes get used to the dark: what is near is never quite black. It says nothing
     // about how well you are hidden, so it is cold, faint, and the same everywhere.
     vec3 eyes = vec3(0.09, 0.117, 0.138) * exp(-off / 11.0) * (0.75 + 0.35 * n.y + 0.2 * a.x);
     vec3 c = paint * (vec3(0.018, 0.023, 0.03) + eyes + light * (uFixed >= 0.0 ? 0.5 : uModel > 0.5 ? 0.16 : 0.62));
     if (uModel > 0.5) c += rim * mix(amber, steel, moon) * tone(L) * 0.42;
-    if (uModel > 0.5 && tex.a > 0.86 && tex.a < 0.9) c *= mix(vec3(1.0), tex.rgb / max(lum, 0.05), 0.6) * (0.3 + 1.35 * lum);
+    if (tex.a > 0.86 && tex.a < 0.9) c *= mix(vec3(1.0), tex.rgb / max(lum, 0.05), 0.6) * (0.3 + 1.35 * lum);
     if (uPane > 0.5) c = tex.rgb * vec3(0.16, 0.2, 0.23);
     if (glow) c = tex.rgb * 0.9;
     // Nothing under the hood, whatever light falls on it.
@@ -139,6 +150,16 @@ export class Stylist {
         uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uFixed: { value: o.fixed ?? -1 },
       },
       vertexShader: VERT, fragmentShader: FRAG, side: o.model ? THREE.DoubleSide : THREE.FrontSide,
+    });
+  }
+
+  /** A painting that gives its own light. */
+  picture(id: string): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: { map: { value: this.get(id) }, uShowLight: this.shared.uShowLight },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform sampler2D map; uniform float uShowLight; varying vec2 vUv;
+        void main() { if (uShowLight > 0.5) discard; gl_FragColor = vec4(texture2D(map, vUv, -0.4).rgb * 0.96, 1.0); }`,
     });
   }
 
@@ -228,7 +249,7 @@ const AIR = /* glsl */ `
       float roll = 0.75 + 0.35 * sin(p.x * 0.31 + uTime * 0.11) * sin(p.z * 0.27 - uTime * 0.08) + 0.2 * sin(p.x * 0.13 - p.z * 0.17 + uTime * 0.05);
       float low = exp(-max(p.y - 0.4, 0.0) * 0.2), dens = thick * low * roll;
       float warm = max(lit.r - lit.g, 0.0);
-      vec3 glow = vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + warmth(warm) * tone(warm) * 1.05 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7;
+      vec3 glow = vec3(0.038, 0.046, 0.052) + uOpen * vec3(0.085, 0.105, 0.115) + warmth(warm, p.xz) * tone(warm) * 1.05 + vec3(0.46, 0.55, 0.58) * lit.g * 1.7;
       float keep = exp(-dens * dt);
       sum += through * (1.0 - keep) * glow;
       through *= keep;

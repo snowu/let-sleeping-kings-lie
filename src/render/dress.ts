@@ -57,7 +57,7 @@ export function dress(heist: Heist): THREE.BufferGeometry {
       };
       strip(-1, 1, base, base + 0.16, 0.06, 'stone');
       strip(-1, 1, y1 - 0.16, y1, 0.09, 'pale');
-      if ((ix * 3 + iy * 5) % 4 === 0 && open && !lamps.has(`${ix},${iy},${f}`)) {
+      if ((ix * 3 + iy * 5) % 4 === 0 && open && !level.frames && !lamps.has(`${ix},${iy},${f}`)) {
         // Long, thin, and torn at the foot: nobody has mended anything here for years.
         const top = y1 - 0.3, foot = top - 2.1;
         s.tube([at(F, -0.5, top, 0.1), at(F, 0.5, top, 0.1)], [0.03, 0.03], 'gold', 6);

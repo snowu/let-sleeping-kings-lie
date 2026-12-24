@@ -1,6 +1,7 @@
 import text from '../../docs/vault-01.txt?raw';
 import upper from '../../docs/vault-01-upper.txt?raw';
 import type { ArrowKind } from './arrows';
+import type { Frame } from './gallery';
 import { WallTorch, hang } from './light';
 import { Floor, STOREY, Tile, Vec, VaultMap, centre } from './map';
 
@@ -37,6 +38,8 @@ export interface Level {
   moonFrom?: { x: number; z: number };
   /** A great bell. While it rings nobody hears you: when first, how often, for how long, and how long before it the clock winds up. */
   bell?: { at: Vec; first: number; every: number; lasts: number; warns: number };
+  /** Pictures you can climb into. Only the king's gallery has them, and there you carry no bow and no hook. */
+  frames?: Frame[];
   /** The small extra prize. */
   prize: Tile;
 }

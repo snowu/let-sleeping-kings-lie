@@ -5,6 +5,7 @@ import { DOOR_HALF, Door, floorAt, ROOM, STOREY, Secret, TILE, Zone, centre } fr
 import { approach } from '../sim/math';
 import { buildChapel } from './chapel';
 import { dress } from './dress';
+import { buildGallery } from './gallery';
 import { buildLandmarks, greatBell } from './landmarks';
 import type { Surface } from './style';
 
@@ -74,13 +75,15 @@ export class LevelMesh {
   private readonly doors: { door: Door; pivot: THREE.Group }[] = [];
   private readonly crack: THREE.Mesh;
   private readonly secrets: { secret: Secret; mesh: THREE.Mesh; base: number }[] = [];
-  private pedestal!: THREE.Mesh;
+  private pedestal: THREE.Mesh | null = null;
+  private breath: THREE.Object3D | null = null;
   private bell: THREE.Mesh | null = null;
   private moss: THREE.Mesh | null = null;
   private patches = '';
   private hits = 0;
   private jolt = 0;
   private sway = 0;
+  private slept = 0;
 
   constructor(private readonly heist: Heist, private readonly paint: Paint) {
     const map = heist.map, builders = new Map<string, { tex: Surface; b: Builder }>();
@@ -137,6 +140,7 @@ export class LevelMesh {
       this.root.add(this.bell);
     }
     if (heist.level.id === 'estate') this.root.add(buildChapel(paint));
+    if (heist.level.frames) { const g = buildGallery(heist, paint); this.breath = g.breath; this.root.add(g.root); }
 
     const leaf = new THREE.BoxGeometry(TILE - 0.04, DOOR_H, DOOR_HALF * 2);
     leaf.translate((TILE - 0.04) / 2, DOOR_H / 2, 0);
@@ -158,7 +162,7 @@ export class LevelMesh {
     box.translate(0, WALL_H / 2, 0);
     this.crack = new THREE.Mesh(box, paint('cracked'));
     this.crack.position.set(at.x, at.y ?? 0, at.z);
-    this.root.add(this.crack);
+    if (map.crack.x >= 0) this.root.add(this.crack);
 
     // A false wall is a little wrong, if you look: a sealed arch.
     for (const secret of map.secrets) {
@@ -182,13 +186,15 @@ export class LevelMesh {
 
   update(dt: number): void {
     for (const d of this.doors) d.pivot.rotation.y = -1.7 * d.door.t * (2 - d.door.t);
-    this.pedestal.position.y = (this.heist.map.crown.floor ?? 0) * STOREY + this.heist.pedestal * 0.35;
+    if (this.pedestal) this.pedestal.position.y = (this.heist.map.crown.floor ?? 0) * STOREY + this.heist.pedestal * 0.35;
     if (this.bell) {
       // It gathers way, swings with each stroke, and comes slowly to rest.
       const ringing = this.heist.tolling();
       this.sway = approach(this.sway, ringing ? 0.32 : 0, dt * (ringing ? 0.3 : 0.07));
       this.bell.rotation.z = Math.sin((this.heist.time * Math.PI) / CONFIG.bellStrike) * this.sway;
     }
+    // Slow and deep: he will not wake.
+    if (this.breath) this.breath.scale.y = 1 + 0.05 * Math.sin((this.slept += dt) * 1.15);
     this.growMoss();
     const map = this.heist.map, at = centre(map.crack);
     if (map.crackHits !== this.hits) { this.hits = map.crackHits; this.jolt = 0.2; }

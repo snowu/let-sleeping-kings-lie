@@ -359,19 +359,21 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 - Bright paintings around the maps, as a dash of colour against the dark, with secrets tied to them: secret levels you enter through a painting, and perhaps paintings as the way from one heist to the next.
 
-**The king's gallery** (the owner asked for a plan; everything here is **proposed**, not built. Drawing: `docs/gallery.txt`. Sketch: `docs/gallery-sketch.webp`. The four sketched paintings come from `scripts/gallery-paintings.html`: open it and call `run("vault")`)
+**The king's gallery** (the owner asked for it to be built, and for the paintings to be serious and sharp, not childish. The hall and its three heist paintings are **built**: `src/sim/gallery.ts`, `src/render/gallery.ts`, `src/dive.ts`. Drawing: `docs/gallery.txt`. The details are proposed)
 
 - **The idea:** the paintings are the king's dreams. Awake, his fortress is black and cold. Asleep, he dreams the same places in full colour, by day. You climb into a dream, and it turns to night.
-- **The room:** one hall, 10 m wide and 28 m long, in place of the list on the title screen. No guards. You start at `S`, facing up the hall. `1` the Old Vault, `2` the King's Estate, `3` the Bell Tower, `4` the next heist, `5` the daily vault, `N` the secret one. At the far end, behind a rail (`r`), the king sleeps in his bed (`B`).
-- **The light:** the paintings light the hall, each in its own colour. A finished one shines brighter. The hall uses the same light grid as every map.
-- **Going in:** walk up and press `F`, or tap. The picture fills your view and the colour drains out of it until you stand in the dark, at the place you were looking at. Getting out, or being caught, brings you back in front of the frame.
-- **What it remembers:** each stolen crown stands on the plinth under its painting, with a plate for your best time, times seen, and finds. This needs saving, on your device only.
-- **Unlocking:** paintings you have not reached yet hang under a cloth. The first three start uncovered, because they can be played today.
-- **Quick way in:** the pause card keeps "Start again", and the title keeps a plain list for anyone who would rather not walk.
-- **The first secret:** `N` hangs behind a curtain, with a torch beside it. Snuff the torch and light shows round the edges of the curtain: that is Noon.
-- **Noon, the first dream level:** an orchard at midday, three to five minutes long. There are no shadows, so your light means nothing. The dreamers look away in turns, and you move while nobody is looking your way. Being seen wakes the dream and puts you back at the frame.
-- **The style of the paintings:** thick oil in flat, strong colour. Shadows are violet, blue or teal, never black or grey. In each, a guard stands in bright cloth. Only the paintings and the dream levels may look like this.
-- **Order:** the hall with three paintings, then saving and the crowns, then Noon.
+- **The room:** one hall, 10 m wide and 28 m long. No guards, no bow, no hook, no map. You start at `S`, facing up the hall. `1` the Old Vault, `2` the King's Estate, `3` the Bell Tower, `4` the next heist, `5` the daily vault, `N` the secret one. The last three hang under cloth. At the far end, behind a rail (`r`), the king sleeps in his bed (`B`), out of reach.
+- **The light:** each painting lights the hall in its own colour. The colour is only for the eye: how bright a spot is still comes from the same light grid as on every map.
+- **Going in:** walk up and press `F`, or tap. The picture fills your view and the colour drains out of it until you stand in the dark. If the player's device asks for less motion, it only fades.
+- **Coming out:** getting out with the crown puts you back in front of the frame. Being caught restarts the heist at once, as before, because walking back each time would wear thin. The pause card leads back to the gallery too.
+- **Quick way in:** the title and the pause card keep a plain list for anyone who would rather not walk.
+- **The style of the paintings:** old oil paintings with true perspective, one hard light, dark shadows and deep, quiet colour. Guards stand in them tall and gaunt, in dark cloaks. Only the paintings may look like this. `scripts/paintings/paint.cpp` paints them from built scenes (how to run it is at its top).
+
+Not built yet, in this order:
+
+1. **What it remembers:** each stolen crown stands on the plinth beside its painting, with a plate for your best time, times seen, and finds. This needs saving, on your device only. The plinths are there, empty.
+2. **The first secret:** `N` hangs behind a curtain, with a torch beside it. Snuff the torch and light shows round the edges of the curtain: that is Noon. The curtain is there. The torch is not, so it promises nothing yet.
+3. **Noon, the first dream level:** an orchard at midday, three to five minutes long. There are no shadows, so your light means nothing. The dreamers look away in turns, and you move while nobody is looking your way. Being seen wakes the dream and puts you back at the frame.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 

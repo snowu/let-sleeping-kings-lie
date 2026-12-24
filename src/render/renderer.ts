@@ -11,6 +11,7 @@ import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
 import { ui } from '../ui';
 import { Warden } from './warden';
+import { canvases } from './gallery';
 import { createShared } from './light';
 import { Finish, Stylist } from './style';
 
@@ -120,6 +121,9 @@ export class Renderer {
     return { mesh: new THREE.Mesh(this.quad, mat), mat, flat: true };
   }
 
+  /** How far from a picture its width just fills your view. */
+  fills(wide: number): number { return wide / 2 / (Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect); }
+
   /** Points the renderer at a new attempt. */
   show(heist: Heist): void {
     this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.userData.own) (o.material as THREE.Material).dispose(); });
@@ -144,6 +148,11 @@ export class Renderer {
     this.shared.uFloors.value = heist.map.floors;
     this.shared.uGrid.value.set(light.cols * CONFIG.light.cell, light.rows * CONFIG.light.cell);
     this.lightVersion = -1;
+    const frames = heist.level.frames ?? [], lit = frames.filter((f) => f.hue);
+    this.shared.uHued.value = +!!lit.length;
+    this.shared.uHues.value.forEach((v, i) => { const f = lit[i]; if (f) v.set(f.x, f.z, 8.5); else v.set(-99, -99, 1); });
+    this.shared.uHueOf.value.forEach((v, i) => v.set(...(lit[i]?.hue ?? [0, 0, 0])));
+    for (const m of canvases(frames, (id) => this.stylist.picture(id))) { m.userData.own = true; this.scene.add(m); }
     this.sky = heist.map.sky ? this.night(heist.light.moonFrom) : null;
     if (this.sky) this.scene.add(this.sky);
 
@@ -158,12 +167,13 @@ export class Renderer {
     const always = () => true;
     this.flames = [];
     light.torches.forEach((t, torch) => {
+      if (t.flame === null) return;
       if (!t.hearth) this.still.push({ thing: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
-      this.flames.push({ torch, thing: put(this.flame(), t.x + t.nx * 0.04, t.y + (t.hearth ? 0 : 1.36), t.z + t.nz * 0.04, t.hearth ? 1.3 : 0.5) });
+      this.flames.push({ torch, thing: put(this.flame(), t.x + t.nx * 0.04, t.y + (t.flame?.up ?? (t.hearth ? 0 : 1.36)), t.z + t.nz * 0.04, t.flame?.size ?? (t.hearth ? 1.3 : 0.5)) });
     });
-    for (const p of heist.map.props) if (p.kind !== 'pedestal' && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
+    for (const p of heist.map.props) if (p.kind !== 'pedestal' && !heist.level.frames && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
-    this.still.push(
+    if (!heist.level.frames) this.still.push(
       { thing: add('crown', crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
       { thing: add('ic_key', key.x, (key.y ?? 0) + 1.2, key.z, 0.32), shown: () => !heist.player.key },
       { thing: add('chest', prize.x, prize.y ?? 0, prize.z, 0.9), shown: () => !heist.player.prize },

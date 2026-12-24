@@ -133,6 +133,7 @@ export function voice(h: Heist, hud: Hud): void {
         break;
       case 'fire': hud.say('Fire!', 'search', pan); break;
       case 'caught': mine('crunch', 0.9, { vary: 0 }); mine('bell', 0.4, { rate: 0.35, after: 0.12, vary: 0, dull: 1500 }); break;
+      case 'enter': mine('cloth', 0.4, { rate: 0.7 }); mine('whoosh', 0.3, { rate: 0.45, dull: 1400 }); mine('bell', 0.14, { rate: 0.5, after: 0.5, vary: 0, dull: 1800 }); break;
       case 'won': mine('bell', 0.3, { rate: 0.6, vary: 0 }); mine('coins', 0.35, { after: 0.3 }); break;
     }
   }
@@ -142,12 +143,12 @@ let beat = 0;
 /** The sounds that are always there: weather, nearby fires, and your own heart. Once a frame. */
 export function ambience(h: Heist, dt: number): void {
   const p = h.player, t = tileOf(p.x, p.z), floor = h.floor(), out = h.map.outside(t.x, t.y, floor), zone = h.map.zone(t.x, t.y, floor);
-  sound.space(out ? 'open' : zone === 'chapel' ? 'hall' : 'room');
+  sound.space(out ? 'open' : zone === 'chapel' || h.level.frames ? 'hall' : 'room');
   const high = Math.min(1, p.y / (2 * STOREY));
   sound.loop('wind', !h.map.sky ? 0.012 : out ? 0.055 + high * 0.08 : 0.03, 'wind', 0, out ? 5000 : 350);
   sound.loop('night', h.map.sky ? (out ? 0.025 * (1 - high * 0.6) : 0.006) : 0, 'night', 0, out ? 9000 : 900);
   // The nearest fires crackle, two at most.
-  const fires = [...h.light.torches.filter((f) => f.lit).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
+  const fires = [...h.light.torches.filter((f) => f.lit && f.flame === undefined).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
     .map((f) => ({ f, d: Math.hypot(f.x - p.x, f.z - p.z, f.y - p.y) })).filter((o) => o.d < 11).sort((a, b) => a.d - b.d);
   for (let i = 0; i < 2; i++) {
     const n = fires[i], at = n && placed(h, n.f);

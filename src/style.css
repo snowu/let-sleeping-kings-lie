@@ -22,6 +22,11 @@ canvas { display: block; width: 100%; height: 100%; }
 #says .suspicious { color: #e3e0c8; } #says .search { color: #f0b98a; } #says .chase { color: var(--red); font-size: 25px; }
 #says .find { color: var(--warm); }
 
+/* In the king's gallery there is nobody to hide from. */
+#hud.calm #senses, #hud.calm #bag { display: none; }
+#hud.calm ~ #touch :is(.t-bow, .t-hook, .t-arrow, .t-ease, .t-map, .t-leanL, .t-leanR, .t-crouch, .t-roll) { display: none; }
+#dive { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: #05080a center / cover no-repeat; }
+
 /* How lit you are: a lamp that fills. How loud you are: the line beside it. */
 #senses { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; }
 #stance { width: 90px; white-space: nowrap; text-align: right; color: var(--dim); }

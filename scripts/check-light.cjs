@@ -36,6 +36,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['tower: clock', 13.5, 17, 20, { level: 'tower', up: 4 }],
   ['tower: belfry', 11, 18, -30, { level: 'tower', up: 6 }],
   ['tower: leads', 9.5, 20, -80, { level: 'tower', up: 8 }],
+  ['gallery: between two paintings', 4.5, 13, 0, { level: 'gallery' }],
+  ['gallery: by the king', 4.5, 6, 0, { level: 'gallery' }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
 ];
 

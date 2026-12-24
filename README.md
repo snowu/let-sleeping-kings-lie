@@ -4,7 +4,7 @@ A first-person stealth game about robbing the Ashen King while he sleeps. His mo
 
 Handmade heists, replayed for a cleaner run. It borrows light and sound from Thief, fluid movement from Dishonored, many ways into every vault from Deus Ex, and guards who cover each other from Shadow Tactics. It shares its world with [Looting Simulator](https://github.com/snowu/looting-simulator).
 
-**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with eighteen guards. The third, the Bell Tower, is seven storeys tall, with guards who use the stairs. It asks one question: **is creeping past a guard in the dark tense?**
+**Status:** a playable prototype: one vault on two floors, three guards, one crown, four ways in and two secret rooms. The second heist, the King's Estate, is twelve times the size, with eighteen guards. The third, the Bell Tower, is seven storeys tall, with guards who use the stairs. You choose between them in the king's gallery, by climbing into a painting. It asks one question: **is creeping past a guard in the dark tense?**
 
 ## Play it
 

@@ -17,6 +17,8 @@ export interface WallTorch {
   radius?: number;
   /** How bright it burns at its heart, if not like a torch. */
   power?: number;
+  /** The flame to draw, if not a torch's or a hearth's: how big and how high up. null: it burns without one. */
+  flame?: { size: number; up: number } | null;
   /** 0 to 1: how far it has taken hold, or burnt down. */
   glow?: number;
 }

@@ -14,9 +14,16 @@ export interface Shared {
   /** The torch in your hand: x, z, radius, power. What you can see, it can reach. */
   uHand: { value: THREE.Vector4 };
   uHandY: { value: number };
+  /** Coloured light, from the pictures in the king's gallery: x, z and reach of each, and its colour. It never changes how bright a spot is. */
+  uHued: { value: number };
+  uHues: { value: THREE.Vector3[] };
+  uHueOf: { value: THREE.Vector3[] };
   /** 1 draws the light value itself, in grey: what the guards use. */
   uShowLight: { value: number };
 }
+
+/** The most pictures that can light a room. */
+export const HUES = 4;
 
 export function createShared(): Shared {
   return {
@@ -25,6 +32,9 @@ export function createShared(): Shared {
     uGrid: { value: new THREE.Vector2(1, 1) },
     uHand: { value: new THREE.Vector4(0, 0, 1, 0) },
     uHandY: { value: 0 },
+    uHued: { value: 0 },
+    uHues: { value: Array.from({ length: HUES }, () => new THREE.Vector3(0, 0, 1)) },
+    uHueOf: { value: Array.from({ length: HUES }, () => new THREE.Vector3()) },
     uShowLight: { value: 0 },
   };
 }

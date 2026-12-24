@@ -4,15 +4,17 @@ import '@fontsource/spectral/latin-500.css';
 import './style.css';
 import { ambience, voice } from './audio/play';
 import { sound } from './audio/sound';
+import { calm, drain, surface, veil } from './dive';
 import { Hud, card as show, caught, paused, result, title } from './hud';
 import { install, listen, offerInstall } from './install';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
 import { ARROWS, ArrowKind } from './sim/arrows';
 import { CONFIG } from './sim/config';
+import { Frame, PICTURE, before, gallery } from './sim/gallery';
 import { Heist } from './sim/heist';
 import { LEVELS } from './sim/levels';
-import { clamp, wrap } from './sim/math';
+import { clamp, lerp, wrap, yawTo } from './sim/math';
 import { Touch } from './touch';
 import { ui } from './ui';
 
@@ -21,8 +23,9 @@ const SENSITIVITY = 0.0022;
 /** Turning by finger, per pixel of a screen 400 pixels high. */
 const FINGER = 0.0062;
 const card = (html: string, kind?: string) => { show(html, kind); offerInstall(); };
-/** Behind the title: the lane by the keep, and someone standing in it. */
-const TITLE_VIEW = { x: 43, z: 66, px: 43, pz: 66 };
+/** Behind the title: the hall, and a whole picture clear of the words. */
+const TITLE_VIEW = { x: 6, z: 28.4, px: 6, pz: 28.4 };
+const GALLERY = { id: 'gallery', make: gallery };
 
 async function main(): Promise<void> {
   sound.fetch();
@@ -31,8 +34,10 @@ async function main(): Promise<void> {
   const view = new Renderer(canvas, await Art.load());
   const held = new Set<string>();
   const tapped = { use: false, torch: false, ease: false, hook: false, drop: false, roll: false };
-  let level = LEVELS[0];
-  let begun = false, mapped = false, ran = false;
+  let level: { id: string; make: typeof gallery } = GALLERY;
+  /** On your way into a picture: from where, and for how long so far. */
+  let dive: { frame: Frame; x: number; z: number; eye: number; yaw: number; pitch: number; time: number; veiled: boolean } | null = null;
+  let titled = true, mapped = false, ran = false;
   let draw = false, arrow: ArrowKind | null = null;
   let heist: Heist, yaw = 0, pitch = 0, crouch = false, playing = false, left = 0, endedAt = 0;
 
@@ -54,13 +59,50 @@ async function main(): Promise<void> {
   };
 
   const choose = (id: string) => {
-    begun = true;
+    if (id === GALLERY.id) { home(); return; }
+    dive = null;
     level = LEVELS.find((l) => l.id === id)!;
     restart();
   };
 
-  const turn = (dx: number, dy: number) => { yaw = wrap(yaw - dx); pitch = clamp(pitch - dy, -1.4, 1.4); };
-  const map = (on: boolean) => { mapped = on; hud.plan(on ? heist : null); };
+  /** Back into the gallery, out of the picture you went into. */
+  const home = () => {
+    const from = level.id;
+    dive = null;
+    level = GALLERY;
+    restart();
+    const frame = heist.level.frames!.find((f) => f.id === from);
+    if (!frame) return;
+    const at = before(frame);
+    Object.assign(heist.player, { ...at, px: at.x, pz: at.z });
+    yaw = yawTo(-frame.nx, -frame.nz);
+    void surface(from);
+  };
+
+  const enter = (frame: Frame) => {
+    const p = heist.player;
+    dive = { frame, x: p.x, z: p.z, eye: p.eye, yaw, pitch, time: 0, veiled: false };
+  };
+  /** You are drawn up to the picture until it is all you see. Then it is another place. */
+  const sink = (dt: number) => {
+    const d = dive!, { frame, veiled } = d, p = heist.player, long = calm() ? 0.45 : 1.3, id = frame.id!;
+    d.time += dt;
+    if (!calm()) {
+      const u = Math.min(1, d.time / long), k = u * u * (3 - 2 * u), out = view.fills(PICTURE.wide) + 0.13, to = yawTo(-frame.nx, -frame.nz);
+      p.x = p.px = lerp(d.x, frame.x + frame.nx * out, k);
+      p.z = p.pz = lerp(d.z, frame.z + frame.nz * out, k);
+      p.eye = p.peye = lerp(d.eye, PICTURE.middle, k);
+      yaw = d.yaw + wrap(to - d.yaw) * k;
+      pitch = lerp(d.pitch, 0, k);
+    }
+    if (!veiled && d.time > long - 0.45) { d.veiled = true; void veil(id); }
+    if (d.time < long + 0.1) return;
+    choose(id);
+    void drain(id);
+  };
+
+  const turn = (dx: number, dy: number) => { if (dive) return; yaw = wrap(yaw - dx); pitch = clamp(pitch - dy, -1.4, 1.4); };
+  const map = (on: boolean) => { mapped = on && !heist.level.frames; hud.plan(mapped ? heist : null); };
   const fingers = new Touch(
     (dx, dy) => { const k = (FINGER * 400) / Math.max(320, Math.min(innerWidth, innerHeight)); turn(dx * k, dy * k); },
     (what) => {
@@ -77,8 +119,10 @@ async function main(): Promise<void> {
   const press = (target: EventTarget | null) => {
     const chosen = (target as HTMLElement | null)?.closest?.<HTMLElement>('[data-level]')?.dataset.level;
     if (chosen) choose(chosen);
-    else if (!begun) choose(LEVELS[0].id);
-    else if (heist.phase !== 'playing') restart();
+    else if (titled) restart();
+    else if (heist.phase === 'won') home();
+    else if (heist.phase === 'caught') restart();
+    titled = false;
   };
 
   const begin = () => {
@@ -97,7 +141,7 @@ async function main(): Promise<void> {
     tapped.ease = true;
     if (!playing) return;
     playing = false;
-    card(paused());
+    card(paused(!!heist.level.frames));
   };
 
   document.addEventListener('pointerdown', (e) => {
@@ -125,7 +169,8 @@ async function main(): Promise<void> {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
       press(e.target);
-    } else if (e.button === 0) draw = true;
+    } else if (heist.phase === 'won') { if (performance.now() - endedAt > 700) { home(); card(''); } }
+    else if (e.button === 0) draw = true;
     else if (e.button === 2) tapped.ease = true;
   });
   document.addEventListener('mouseup', (e) => { if (e.button === 0) draw = false; });
@@ -158,7 +203,7 @@ async function main(): Promise<void> {
     if (e.code === 'KeyT') tapped.torch = true;
     if (/^Digit[1-5]$/.test(e.code)) arrow = known()[+e.code[5] - 1] ?? arrow;
     if (e.code === 'KeyC') crouch = !crouch;
-    if (e.code === 'KeyR') restart();
+    if (e.code === 'KeyR' && !heist.level.frames) restart();
     if (e.code === 'KeyM') sound.toggleMute();
   });
   window.addEventListener('keyup', (e) => {
@@ -180,19 +225,18 @@ async function main(): Promise<void> {
     tapped.use = tapped.torch = tapped.hook = tapped.drop = tapped.roll = tapped.ease = false;
     arrow = null;
     voice(heist, hud);
+    for (const e of heist.events) if (e.type === 'enter') enter(e.frame);
     if (heist.phase === 'playing') return;
     endedAt = performance.now();
     card(heist.phase === 'won' ? result(heist) : caught(), heist.phase === 'won' ? 'light' : 'light bad');
   };
 
-  level = LEVELS.find((l) => l.id === 'estate')!;
   restart();
   Object.assign(heist!.player, TITLE_VIEW);
-  Object.assign(heist!.guards.find((g) => g.name === 'lane')!, { x: 41.7, px: 41.7, z: 59, pz: 59, yaw: 2.9, pyaw: 2.9 });
-  yaw = 0.32;
-  pitch = 0.13;
+  yaw = -0.62;
+  pitch = 0.1;
   card(title(), 'title');
-  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
+  if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, home, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 
   let last = performance.now();
   const frame = (now: number) => {
@@ -200,12 +244,13 @@ async function main(): Promise<void> {
     // The first frame can be stamped before the clock was read: time must never run backwards.
     const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
     last = now;
-    if (playing && heist.phase === 'playing') {
+    if (dive) sink(dt);
+    else if (playing && heist.phase === 'playing') {
       left += dt;
-      while (left >= CONFIG.step && heist.phase === 'playing') { step(); left -= CONFIG.step; }
+      while (left >= CONFIG.step && heist.phase === 'playing' && !dive) { step(); left -= CONFIG.step; }
     } else if (playing && heist.phase === 'caught' && now - endedAt > 2500) restart();
     if (playing) ambience(heist, dt);
-    const hook = heist.phase === 'playing' ? heist.hookAim(yaw, pitch) : null;
+    const hook = heist.phase === 'playing' && !dive ? heist.hookAim(yaw, pitch) : null;
     hud.update(heist, hook, playing ? dt : 0);
     if (playing && ui.touch) fingers.update(heist, !!hook, crouch);
     if (playing) view.pace(dt);

@@ -4,6 +4,10 @@ import { paletteTexture } from './solid';
 /** Painted surfaces, from public/art/style. Everything else is a model. */
 const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush'];
 
+/** The pictures in the king's gallery, from public/art/paintings. Named as the heists they open. */
+const PAINTINGS = ['vault-01', 'estate', 'tower'];
+export const paintingUrl = (id: string): string => `${import.meta.env.BASE_URL}art/paintings/${id}.webp`;
+
 export class Art {
   private readonly textures = new Map<string, THREE.Texture>();
 
@@ -15,6 +19,12 @@ export class Art {
       t.anisotropy = 8;
       t.colorSpace = THREE.NoColorSpace;
       art.textures.set(name, t);
+    }));
+    await Promise.all(PAINTINGS.map(async (id) => {
+      const t = await loader.loadAsync(paintingUrl(id));
+      t.anisotropy = 8;
+      t.colorSpace = THREE.NoColorSpace;
+      art.textures.set(id, t);
     }));
     art.textures.set('palette', paletteTexture());
     return art;

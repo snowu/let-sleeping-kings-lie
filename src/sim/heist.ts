@@ -1,4 +1,5 @@
 import { CONFIG } from './config';
+import type { Frame } from './gallery';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
 import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
@@ -77,12 +78,13 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
   | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' }
   | { type: 'find'; name: string }
+  | { type: 'enter'; frame: Frame }
 );
 
 export type Action =
   | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'drag'; guard: Guard } | { kind: 'let go'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
   | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
-  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find };
+  | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame };
 
 /** Thrown at where you were. Move, and it goes by. */
 export interface Knife extends Required<Vec> { px: number; py: number; pz: number; vx: number; vy: number; vz: number; by: Guard; left: number }
@@ -151,6 +153,7 @@ export class Heist {
     this.events = [];
     if (this.phase !== 'playing') return;
     this.time += dt;
+    if (this.level.frames) input = { ...input, draw: false, hook: false, arrow: null };
     this.swing -= dt;
     this.player.flare = Math.min(1, this.player.flare + dt * 1.6);
     if (this.player.busy > 0) {
@@ -474,7 +477,7 @@ export class Heist {
   }
 
   /** What the hook would do now. The HUD and the crosshair show it. */
-  hookAim(yaw: number, pitch: number): Climb | null { return this.player.vy === 0 ? aim(this, yaw, pitch) : null; }
+  hookAim(yaw: number, pitch: number): Climb | null { return this.player.vy === 0 && !this.level.frames ? aim(this, yaw, pitch) : null; }
 
   private throwHook(input: Input): void {
     const p = this.player;
@@ -608,6 +611,7 @@ export class Heist {
     if (!p.key) offer(this.keyHook(), { kind: 'key' });
     if (!p.prize) offer(centre(this.level.prize), { kind: 'prize' });
     if (!this.map.crackBroken) offer(centre(this.map.crack), { kind: 'crack' }, 2.2);
+    for (const frame of this.level.frames ?? []) offer({ x: frame.x + frame.nx * 0.3, z: frame.z + frame.nz * 0.3 }, { kind: 'enter', frame }, 3.2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
     this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
     for (const guard of this.guards) if (guard.state === 'down' && !guard.stowed && !guard.pulledTo) offer(guard, { kind: 'drag', guard });
@@ -673,6 +677,7 @@ export class Heist {
         this.say('secret', p);
         this.makeNoise(p, CONFIG.noise.secret, 'door');
         break;
+      case 'enter': if (a.frame.id) this.emit({ type: 'enter', x: a.frame.x, y: 0, z: a.frame.z, frame: a.frame }); break;
       case 'exit': this.phase = 'won'; this.say('won', p); break;
       case 'snuff': {
         this.snuff(this.light.torches[a.torch]);

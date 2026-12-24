@@ -29,6 +29,7 @@ function describe(a: Action, h: Heist): string {
     case 'find': return key('F', `Take ${a.find.name}`);
     case 'arrow': return key('F', 'Pick up the arrow');
     case 'crack': return key('F', `Break the wall (loud) ${h.map.crackHits}/3`);
+    case 'enter': return a.frame.id ? key('F', `Climb into ${a.frame.name[0].toLowerCase()}${a.frame.name.slice(1)}`) : a.frame.name;
     case 'door':
       if (a.door.locked) return h.player.key ? key('F', 'Unlock the vault') : 'Locked. The key must be near.';
       return key('F', a.door.open ? 'Close the door' : 'Open the door');
@@ -62,12 +63,13 @@ export class Hud {
   update(h: Heist, hook: Climb | null, dt: number): void {
     if (this.hintLeft > 0 && (this.hintLeft -= dt) <= 0) this.set('hint', '');
     if (h.phase === 'playing' && h.inLeaves()) this.hint('leaves', `Keep still in the leaves and you cannot be seen. When a guard comes close, ${ui.touch ? 'tap the hand' : 'press F'} to pull them in.`);
-    const p = h.player;
+    const p = h.player, hall = !!h.level.frames;
+    $('hud').classList.toggle('calm', hall);
     const a = h.phase === 'playing' ? h.action() : null;
     this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
       : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
-    this.set('goal', !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
+    this.set('goal', hall ? 'The king is asleep, and these are his dreams' : !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
     const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.arrow === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (!bag.at(-1)) bag.pop();
     if (p.boots) bag.push('Soft boots');
@@ -75,6 +77,7 @@ export class Hud {
     if (p.crown) bag.push('The crown');
     this.set('bag', bag.join('<br>'));
     $('cross').className = p.drawn >= 1 ? 'drawn' : hook && !p.climb ? hook.kind === 'cling' ? 'hook cling' : 'hook' : '';
+    if (hall) return;
     const bell = h.tolling() > 0;
     if (bell && h.phase === 'playing') this.hint('bell', 'The great bell is ringing. While it does, no guard can hear you. They can still see.');
     this.set('stance', bell ? 'unheard' : p.hang ? 'hanging' : h.inLeaves() ? 'in leaves' : p.dragging ? 'dragging' : p.crouched ? 'creeping' : 'standing');
@@ -135,8 +138,8 @@ export function card(html: string, kind = ''): void {
 }
 
 /** One button for each handcrafted heist. */
-function heists(): string {
-  return `<div class="heists">${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
+function heists(hall = false): string {
+  return `<div class="heists">${hall ? '<button data-level="gallery"><strong>The King\'s Gallery</strong>Back to the paintings.</button>' : ''}${LEVELS.map((l) => `<button data-level="${l.id}"><strong>${l.name}</strong>${l.brief}</button>`).join('')}</div>`;
 }
 
 const TOUCH = '<p class="how">Left thumb: move, and push far to run. Right thumb: look. Hold the bow to draw, slide to aim, let go to shoot.</p>';
@@ -152,11 +155,13 @@ const how = () => (ui.touch ? TOUCH : KEYS);
 export const title = () => `<div>
   <h1>Let Sleeping<br>Kings Lie</h1>
   <p>Find the crown, take it, and get out.<br>Where it looks dark to you, it is dark to the guards.</p>
+  <p class="go">${ui.touch ? 'Tap to walk into the gallery' : 'Click to walk into the gallery'}</p>
+  <p>Or go straight to a heist:</p>
   ${heists()}
   <p class="install"></p>
 </div>${how()}`;
 
-export const paused = () => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>Or start another heist:</p>${heists()}<p class="install"></p></div>${how()}`;
+export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}<p class="install"></p></div>${how()}`;
 export const caught = () => `<div><h1>Caught</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
 export function result(h: Heist): string {
@@ -171,6 +176,6 @@ export function result(h: Heist): string {
       <dt>Treasures</dt><dd>${loot.filter((f) => f.taken).length + +h.player.prize} of ${loot.length + 1}</dd>
       <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>
     </dl>
-    <p class="go">${ui.touch ? 'Tap to go again. Or pause to choose another heist' : '<b>R</b>Again. Or press Esc to choose another heist'}</p>
+    <p class="go">${ui.touch ? 'Tap to go back to the gallery' : 'Click to go back to the gallery. <b>R</b>to go again'}</p>
   </div>`;
 }
