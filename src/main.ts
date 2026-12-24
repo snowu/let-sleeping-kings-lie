@@ -6,7 +6,7 @@ import { ambience, murmurs, voice } from './audio/play';
 import { sound } from './audio/sound';
 import { curtainOpen, keep, openCurtain, records } from './records';
 import { calm, drain, surface, veil } from './dive';
-import { Hud, card as show, caught, paused, result, title } from './hud';
+import { Hud, card as show, caught, paused, result, testing, title } from './hud';
 import { install, listen, offerInstall } from './install';
 import { Art } from './render/art';
 import { Renderer } from './render/renderer';
@@ -16,6 +16,7 @@ import { Frame, PICTURE, before, gallery } from './sim/gallery';
 import { Heist } from './sim/heist';
 import type { Level } from './sim/vault-01';
 import { LEVELS } from './sim/levels';
+import { TEST_DEAD } from './sim/test-dead';
 import { NOON } from './sim/noon';
 import { clamp, lerp, wrap, yawTo } from './sim/math';
 import { Touch } from './touch';
@@ -67,12 +68,13 @@ async function main(): Promise<void> {
   const choose = (id: string) => {
     if (id === GALLERY.id) { home(); return; }
     dive = null;
-    level = [...LEVELS, NOON].find((l) => l.id === id)!;
+    level = [...LEVELS, NOON, TEST_DEAD].find((l) => l.id === id)!;
     restart();
   };
 
   /** Back into the gallery, out of the picture you went into. */
   const home = () => {
+    if (heist.level.test) { restart(); return; }
     const from = level.id, fresh = brought === from ? from : undefined;
     brought = '';
     dive = null;
@@ -239,16 +241,23 @@ async function main(): Promise<void> {
     for (const e of heist.events) if (e.type === 'enter') enter(e.frame); else if (e.type === 'curtain') openCurtain();
     if (heist.phase === 'playing') return;
     endedAt = performance.now();
-    const won = heist.phase === 'won', old = won ? keep(heist) : undefined;
-    if (won && !old) brought = heist.level.id;
-    card(won ? result(heist, old) : caught(!!heist.level.dreamers), heist.phase === 'won' ? 'light' : 'light bad');
+    const won = heist.phase === 'won', old = won && !heist.level.test ? keep(heist) : undefined;
+    if (won && !old && !heist.level.test) brought = heist.level.id;
+    card(won ? result(heist, old) : caught(!!heist.level.dreamers, heist.events.some((e) => e.type === 'taken')), heist.phase === 'won' ? 'light' : 'light bad');
   };
 
-  restart();
-  Object.assign(heist!.player, TITLE_VIEW);
-  yaw = -0.62;
-  pitch = 0.1;
-  card(title(), 'title');
+  // Not in any menu: a room for trying something out, for whoever has the link.
+  if (new URLSearchParams(location.search).has('dead')) {
+    level = TEST_DEAD;
+    restart();
+    card(testing(), 'title');
+  } else {
+    restart();
+    Object.assign(heist!.player, TITLE_VIEW);
+    yaw = -0.62;
+    pitch = 0.1;
+    card(title(), 'title');
+  }
   if (import.meta.env.DEV) Object.assign(window, { game: { get heist() { return heist; }, start: choose, home, view, look: (y: number, p = 0) => { yaw = y; pitch = p; } } });
 
   let last = performance.now();

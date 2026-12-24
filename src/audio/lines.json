@@ -11,5 +11,6 @@
   "fire": { "mood": "shout", "lines": ["Fire!"] },
   "crown": { "mood": "shout", "lines": ["The crown is gone! Watch the way out!", "The crown is gone! Watch the tunnel!", "The crown! To the belfry!"] },
   "aim": { "mood": "shout", "lines": ["Up there!", "Get down from there!", "I can see you up there!"] },
+  "fear": { "mood": "shout", "lines": ["My light! My light!", "It is one of them!"] },
   "hurt": { "mood": "choke", "lines": ["Ugh!", "Argh."] }
 }

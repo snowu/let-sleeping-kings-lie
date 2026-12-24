@@ -47,7 +47,7 @@ const lastSaid = new Map<Line, number>();
 /** How loud each is said, how far it carries, and how it looks on the screen. */
 const TELL: Record<Exclude<Line, 'hurt'>, [gain: number, reach: number, look: GuardState]> = {
   idle: [0.42, 2, 'patrol'], patrol: [0.5, 2, 'patrol'], suspicious: [0.75, 2.5, 'suspicious'], missed: [0.75, 2.5, 'suspicious'], dark: [0.75, 2.5, 'search'],
-  search: [1, 3.5, 'search'], body: [1.6, 5, 'search'], breach: [1.6, 5, 'search'], fire: [1.6, 5, 'search'], chase: [1.8, 5, 'chase'], aim: [1.8, 5, 'chase'], crown: [1.8, 6, 'chase'],
+  search: [1, 3.5, 'search'], body: [1.6, 5, 'search'], breach: [1.6, 5, 'search'], fire: [1.6, 5, 'search'], chase: [1.8, 5, 'chase'], aim: [1.8, 5, 'chase'], crown: [1.8, 6, 'chase'], fear: [1.8, 6, 'chase'],
 };
 
 /** A guard says something: the words you hear are the words you read. `n` picks the line; without it, any but the last one said. */
@@ -156,6 +156,7 @@ export function voice(h: Heist, hud: Hud): void {
       case 'crown': mine('bell', 0.22, { rate: 1.3 }); mine('coins', 0.3, { after: 0.05, rate: 0.85 }); break;
       case 'prize': mine('coins', 0.26, { rate: 0.9 }); break;
       case 'snuff': here('hiss', 0.4); break;
+      case 'hiss': mine('hiss', 0.25); break;
       case 'relight': here('catch', 0.6); break;
       case 'torch': mine(p.torch ? 'catch' : 'hiss', p.torch ? 0.5 : 0.22); mine('leather', 0.15); break;
       case 'draw': mine('string', 0.16, { rate: 0.75 }); mine('leather', 0.12, { rate: 0.8 }); break;
@@ -195,6 +196,13 @@ export function voice(h: Heist, hud: Hud): void {
       case 'curtain': here('cloth', 0.6, { rate: 0.55 }); here('chain', 0.12, { rate: 1.2, after: 0.1 }); here('cloth', 0.4, { rate: 0.6, after: 0.5 }); break;
       // A long robe turning on the grass.
       case 'dreamer turns': here('cloth', 0.5, { rate: 0.6, dull: 3000, reach: 4 }); break;
+      // The dead: dry breath, and linen dragged over stone.
+      case 'dead breathes': here('breath', 0.5, { rate: 0.85, vary: 0.08, reach: 2.6 }); break;
+      case 'dead step': here('cloth', 0.34, { rate: 0.55, dull: 2600, reach: 2.4 }); here('soft', 0.4, { rate: 0.62, dull: 1800, reach: 2.4, after: 0.12 }); break;
+      case 'dead hears': here('gasp', 0.7, { rate: 0.85, reach: 4 }); break;
+      case 'dead shrinks': here('gasp', 0.5, { rate: 0.62, reach: 3 }); here('cloth', 0.4, { rate: 0.7, reach: 3 }); break;
+      case 'taken': here('gasp', 0.8, { rate: 0.55 }); mine('cloth', 0.5, { rate: 0.6 }); mine('bell', 0.35, { rate: 0.35, after: 0.15, vary: 0, dull: 1200 }); break;
+      case 'fright': tell('fear'); break;
       case 'dreamer stirs': here('mutter', 0.4, { rate: 0.6, dull: 1800, reach: 4 }); hud.say(pick(STIRRED), 'suspicious', side(h, e)); break;
       case 'woken': here('growl', 0.55, { rate: 0.5, dull: 1800, reach: 5 }); mine('bell', 0.3, { rate: 0.4, vary: 0, dull: 1500 }); break;
       case 'enter': mine('cloth', 0.4, { rate: 0.7 }); mine('whoosh', 0.3, { rate: 0.45, dull: 1400 }); mine('bell', 0.14, { rate: 0.5, after: 0.5, vary: 0, dull: 1800 }); break;
@@ -213,13 +221,14 @@ export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void
   sound.loop('wind', !h.map.sky ? 0.012 : out ? 0.05 + high * 0.08 : 0.025, 'wind', undefined, out ? 5000 : 350);
   if (h.map.sky) sound.loop('night', out ? 0.02 * (1 - high * 0.6) : 0.005, 'night', undefined, out ? 9000 : 900);
   // The four nearest fires crackle, each from its own hearth or bracket.
-  const fires = [...h.light.torches.filter((f) => f.lit && f.flame === undefined).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
+  const fires = [...h.light.torches.filter((f) => f.lit && (f.flame === undefined || f.brazier)).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
     .map((f) => ({ f, d: Math.hypot(f.x - p.x, f.z - p.z, f.y - p.y) })).filter((o) => o.d < 14).sort((a, b) => a.d - b.d).slice(0, 4);
   const ear = hearing(h);
   for (const { f } of fires) sound.loop('fire', 0.3 * f.big, `fire ${f.x} ${f.y} ${f.z}`, ear.hear(f), 7000, 1.3);
   // Your heart, when somebody is close to knowing.
   let worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));
   for (const d of h.dreamers) worst = Math.max(worst, d.awake);
+  for (const d of h.dead) if (d.state === 'hunt' || d.state === 'grope') worst = Math.max(worst, 0.9 - Math.hypot(d.x - p.x, d.z - p.z) * 0.09);
   beat -= dt;
   if (worst < 0.2 || beat > 0 || h.phase !== 'playing') return;
   beat = 1.5 - worst * 0.65;

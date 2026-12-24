@@ -43,6 +43,10 @@ export interface Level {
   frames?: Frame[];
   /** Not a place but a dream: nobody guards it, these look about in it, and it is always noon. You bring nothing with you. */
   dreamers?: DreamerPlan[];
+  /** The kings' dead, and the places each of them wanders between. */
+  dead?: { name: string; points: Tile[] }[];
+  /** A room for trying something out: no record is kept of it. */
+  test?: boolean;
   /** The small extra prize. */
   prize: Tile;
 }

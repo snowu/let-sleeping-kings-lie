@@ -13,6 +13,8 @@ export interface WallTorch {
   noticed: boolean;
   /** A fireplace: nothing you carry will put it out. */
   hearth?: boolean;
+  /** Stands cold until you light it. Guards come to look at one that burns, and never miss one that does not. */
+  brazier?: boolean;
   /** Metres it reaches, if not as far as a torch. */
   radius?: number;
   /** How bright it burns at its heart, if not like a torch. */

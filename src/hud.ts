@@ -34,6 +34,7 @@ function describe(a: Action, h: Heist): string {
     case 'prize': return key('F', 'Empty the chest');
     case 'exit': return key('F', 'Leave with the crown');
     case 'snuff': return key('F', 'Snuff the torch');
+    case 'light': return h.player.torch ? key('F', 'Light the brazier') : 'A cold brazier. It wants a flame';
     case 'secret': return key('F', 'Push the loose stone');
     case 'find': return key('F', `Take ${a.find.name}`);
     case 'arrow': return key('F', 'Pick up the arrow');
@@ -71,6 +72,16 @@ export class Hud {
     this.hintLeft = 9;
   }
 
+  /** What there is to know about the dead, one thing at a time. */
+  private dreading(h: Heist): void {
+    if (this.hintLeft > 0) return;
+    const p = h.player, near = h.dead.filter((d) => Math.hypot(d.x - p.x, d.z - p.z) < 9);
+    if (h.time > 1.5) this.hint('dead', 'The dead walk here. They are blind, but they hear you. Creep, and listen for them.');
+    if (near.some((d) => d.state === 'hunt' || d.state === 'grope')) this.hint('dead-still', 'One of them heard that. Stand quite still until it goes away.');
+    else if (h.time > 14) this.hint('dead-light', `The dead will not come into the light${ui.touch ? '' : ' (<b>T</b>your torch)'}, but guards will see it. Run, and your torch all but blows out.`);
+    if (p.crown) this.hint('dead-crown', 'The crown is cold: no torch burns beside it. A brazier still will, if you lit one.');
+  }
+
   /** In a dream the lamp fills while someone looks your way, and the line grows as they come to notice you. */
   private dreaming(h: Heist): void {
     const looked = h.dreamers.some((d) => d.watching), near = Math.max(...h.dreamers.map((d) => d.awake));
@@ -83,6 +94,7 @@ export class Hud {
   update(h: Heist, hook: Climb | null, dt: number): void {
     if (this.hintLeft > 0 && (this.hintLeft -= dt) <= 0) this.set('hint', '');
     if (h.phase === 'playing' && h.inLeaves()) this.hint('leaves', `Keep still in the leaves and you cannot be seen. When a guard comes close, ${ui.touch ? 'tap the hand' : 'press F'} to pull them in.`);
+    if (h.phase === 'playing' && h.dead.length) this.dreading(h);
     const p = h.player, hall = !!h.level.frames;
     if (hall && this.hintLeft) { this.hintLeft = 0; this.set('hint', ''); }
     $('hud').classList.toggle('calm', hall);
@@ -188,8 +200,17 @@ export const title = () => `<div>
   ${volume()}<p class="install"></p>
 </div>${how()}`;
 
+/** The way into the test room, for whoever has the link. */
+export const testing = () => `<div>
+  <h1>Test Room</h1>
+  <p>A guard walks the lit passage on your left. In the dark hall walk two of the dead.<br>Take the crown at the far end, and bring it back here.</p>
+  <p>The dead are blind, but they hear you. They will not step into light. Guards come to it.</p>
+  <p class="go">${ui.touch ? 'Tap to begin' : 'Click to begin'}</p>
+  ${volume()}
+</div>${how()}`;
+
 export const paused = (hall: boolean) => `<div><h1>Paused</h1><p class="go">${ui.touch ? 'Tap' : 'Click'} to go on</p><p>${hall ? 'Or go straight to a heist:' : 'Or leave this one:'}</p>${heists(!hall)}${volume()}<p class="install"></p></div>${how()}`;
-export const caught = (dream = false) => `<div><h1>${dream ? 'The dream broke' : 'Caught'}</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
+export const caught = (dream = false, dead = false) => `<div><h1>${dream ? 'The dream broke' : dead ? 'Cold hands' : 'Caught'}</h1><p>${ui.touch ? 'Tap to try' : '<b>R</b>Try'} again</p></div>`;
 
 /** `old` is your best before this run, if you had one. */
 export function result(h: Heist, old?: Best): string {
@@ -205,6 +226,6 @@ export function result(h: Heist, old?: Best): string {
       <dt>Treasures</dt><dd>${now.loot.length} of ${now.lootOf}</dd>
       <dt>Secret rooms</dt><dd>${h.map.secrets.filter((s) => s.open).length} of ${h.map.secrets.length}</dd>`}
     </dl>
-    <p class="go">${ui.touch ? 'Tap to go back to the gallery' : 'Click to go back to the gallery. <b>R</b>to go again'}</p>
+    <p class="go">${ui.touch ? `Tap to go ${h.level.test ? 'again' : 'back to the gallery'}` : h.level.test ? 'Click to go again' : 'Click to go back to the gallery. <b>R</b>to go again'}</p>
   </div>`;
 }

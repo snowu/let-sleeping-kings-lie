@@ -39,6 +39,8 @@ const FILES = {
   splash: ['splash-1', 'splash-2', 'splash-5'],
   chain: ['chain-2', 'chain-4'],
   mutter: ['zombie-3', 'zombie-5'],
+  breath: ['breath-1', 'breath-2', 'breath-3'],
+  gasp: ['gasp-1', 'gasp-2'],
   growl: ['zombie-2', 'zombie-4'],
   heart: ['heartbeat-2'],
   puff: ['whoosh-2'],

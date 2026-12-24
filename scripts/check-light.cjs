@@ -38,6 +38,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['tower: leads', 9.5, 20, -80, { level: 'tower', up: 8 }],
   ['gallery: between two paintings', 4.5, 13, 0, { level: 'gallery' }],
   ['gallery: by the king', 4.5, 6, 0, { level: 'gallery' }],
+  ['test room: the dark hall', 6, 6.4, -90, { level: 'test-dead' }],
+  ['test room: by your torch', 10.5, 6.4, -90, { level: 'test-dead', torch: true }],
   ['noon: under a tree', 4.5, 22, 0, { level: 'noon' }],
   ['noon: in the round', 8.5, 9.5, 0, { level: 'noon' }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
@@ -54,10 +56,10 @@ const SPOTS = [ // tile x, tile y, degrees, extras
     if (level !== at) await page.evaluate((id) => window.game.start(id), at = level);
     const r = await page.evaluate(([x, y, degrees, extra]) => {
       const { heist: h, view } = window.game, p = h.player, yaw = (degrees * Math.PI) / 180;
-      Object.assign(p, { x: x * 2, px: x * 2, y: 3 * extra.up || 0, py: 3 * extra.up || 0, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
+      Object.assign(p, { x: x * 2, px: x * 2, y: 3 * extra.up || 0, py: 3 * extra.up || 0, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, flare: 1, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
       h.light.fire.lit = false;
       if (extra.fire) h.light.burn(extra.fire[0] * 2, extra.fire[1] * 2);
-      h.guards.forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
+      [...h.guards, ...h.dead].forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
       h.light.torches.forEach((t, i) => { t.lit = !(extra.off ?? []).includes(i); });
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
       view.shared.uShowLight.value = 1;

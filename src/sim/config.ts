@@ -159,6 +159,36 @@ export const CONFIG = {
     stirred: 1.2,
   },
 
+  /** The kings' dead. Blind, and they hear better than any guard. */
+  dead: {
+    /** How much further than a guard they hear. */
+    ears: 1.3,
+    /** More light than this, and they will not go there. */
+    bears: 0.3,
+    walkSpeed: 1.1,
+    /** To a noise; to a noise at arm's length; out of the light. */
+    huntSpeed: 2.7,
+    lungeSpeed: 4,
+    fleeSpeed: 2.2,
+    /** They stop this short of where a noise was, and listen for this long. Keep still. */
+    stopShort: 1.25,
+    gropeTime: 4,
+    /** A noise nearer than this, and they know exactly where. Beyond it they are out by this much for every metre. */
+    close: 2.2,
+    vague: 0.1,
+    vagueMost: 1.4,
+    /** What is left of your torch while you run with it. */
+    gutters: 0.3,
+    touch: 0.72,
+    pause: 2.5,
+    stride: 0.7,
+    /** How far they hear the stone that the crown stood on. */
+    grind: 24,
+    /** In the dark with one of them this near, a guard runs for his life, and for this long. */
+    fearAt: 5,
+    fearTime: 7,
+  },
+
   guard: {
     radius: 0.3,
     /** Metres from one footfall to the next. */

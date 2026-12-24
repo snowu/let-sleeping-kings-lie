@@ -13,6 +13,8 @@ const COLOURS = {
   /** Alpha 224: keeps some of its own colour, for what you hold in your hands. */
   leather: [92, 62, 44, 224], hide: [50, 42, 40, 224], cloth: [44, 46, 58, 224], yew: [156, 104, 60, 224], horn: [52, 40, 36, 224], bone: [206, 192, 162, 224], brass: [204, 160, 76, 224],
   aqua: [78, 164, 204, 224], mossy: [104, 150, 62, 224], ember: [150, 58, 30, 224], violet: [150, 92, 190, 224], feather: [166, 48, 42, 224],
+  /** What the kings' dead are wound in. */
+  linen: [92, 88, 78], linen2: [66, 61, 53], rot: [30, 26, 23],
   /** The robes of those the king dreams. */
   crimson: [142, 26, 24], ochre: [168, 112, 38],
   /** Alpha 250: it glows, as eyes do. */

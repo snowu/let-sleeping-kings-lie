@@ -6,7 +6,7 @@ There are 22 small pictures in `public/art/ps2/`. Those that cover walls and flo
 
 The chapel's `mural`, `glass` and `rose` come from `scripts/chapel-art.py`. The wall painting shows the king asleep on his tomb under three guards; `scripts/paintings/paint.cpp` builds the scene and the script ages it. `glass` holds two windows side by side, the king on the left and a guard on the right, and the windows take turns.
 
-Guards are models with no picture: `src/render/warden.ts`. So are trees, brush, barrels and the thrown knife: `src/render/models.ts`. So are your hands, the bow, the arrows and your torch: `src/render/arms.ts`. So are the chapel's arches and spire (`chapel.ts`), the trim on walls (`dress.ts`) and the towers, the chimneys, the steeple and the great bell (`landmarks.ts`). The stairs and the scaffolding are in `dress.ts`.
+Guards are models with no picture: `src/render/warden.ts`. So are trees, brush, barrels and the thrown knife: `src/render/models.ts`. So are the kings' dead: `src/render/shroud.ts`. So are your hands, the bow, the arrows and your torch: `src/render/arms.ts`. So are the chapel's arches and spire (`chapel.ts`), the trim on walls (`dress.ts`) and the towers, the chimneys, the steeple and the great bell (`landmarks.ts`). The stairs and the scaffolding are in `dress.ts`.
 
 The three paintings in the king's gallery are `public/art/paintings/vault-01.webp`, `estate.webp` and `tower.webp`, 900 by 1200 px. `scripts/paintings/paint.cpp` painted them; it only writes where you tell it to. They should stay serious and sharp: true perspective, one hard light, deep colour. Their frames, the cloths, the king and his bed are models: `src/render/gallery.ts`. The three crowns are in `src/render/crowns.ts`.
 

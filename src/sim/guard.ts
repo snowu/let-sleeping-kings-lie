@@ -82,6 +82,8 @@ export class Guard {
   private pace = 0;
   private going = false;
   private gazed = 0;
+  /** Seconds left of running from the dead. */
+  fright = 0;
 
   constructor(readonly name: string, private points: Vec[], private loop: boolean, private readonly raised: Vec[]) {
     this.y = this.py = points[0].y ?? 0;
@@ -146,9 +148,11 @@ export class Guard {
       return;
     }
     this.look(h, dt);
-    this.decide(h, dt);
     this.going = false;
-    this.act(h, dt);
+    if (!this.afraid(h, dt)) {
+      this.decide(h, dt);
+      this.act(h, dt);
+    }
     if (!this.going) this.speed = approach(this.speed, 0, 8 * dt);
     this.gaze(dt);
     if (this.lantern >= 0) h.light.carry(this.lantern, this.x, this.z, this.y);
@@ -160,6 +164,29 @@ export class Guard {
     this.gazed += dt;
     const to = this.state === 'patrol' && this.going ? Math.sin(this.gazed * g.gazeSpeed + this.name.length) * g.gaze : 0;
     this.head += clamp((to - this.head) * 6 * dt, -2.5 * dt, 2.5 * dt);
+  }
+
+  /** In the dark with one of the dead beside them, anyone runs: back to where their round begins, for a light. */
+  private afraid(h: Heist, dt: number): boolean {
+    const c = CONFIG.dead;
+    if (this.fright <= 0) {
+      const by = h.dead.find((d) => Math.abs(d.y - this.y) < 1.5 && Math.hypot(d.x - this.x, d.z - this.z) < c.fearAt && !h.map.blocked(d.x, d.z, this.x, this.z, true, this.floor));
+      if (!by || h.lightAt(this.x, this.z, this.floor) > c.bears) return false;
+      this.fright = c.fearTime;
+      this.enter(h, 'patrol');
+      h.wary++;
+      h.emit({ type: 'fright', x: this.x, y: this.y, z: this.z, guard: this.name });
+    }
+    this.fright -= dt;
+    this.awareness = Math.min(this.awareness, 0.5);
+    if (this.go(h, this.points[0], CONFIG.guard.chaseSpeed, dt)) this.sweep(1.2, 5, dt);
+    if (this.fright > 0) return true;
+    if (this.lantern >= 0) h.light.lanterns[this.lantern].lit = true;
+    this.goal = null;
+    this.way = 0;
+    // They come back angry, and careful.
+    this.awareness = CONFIG.guard.suspiciousAt - 0.05;
+    return true;
   }
 
   /** Down, and nobody knows. Sooner or later someone wonders where they have got to, and looks along their round. */
@@ -271,6 +298,7 @@ export class Guard {
       h.emit({ type: 'fire', x: fire.x, z: fire.z, guard: this.name });
       this.alarm(h, fire);
     }
+    for (const t of h.light.torches) if (t.brazier && t.lit && !t.noticed && this.canSee(h, t, 1)) { t.noticed = true; this.alarm(h, t); }
     // An empty pedestal, or a way into the vault that should not be there.
     const stand = centre(h.map.crown);
     if (h.player.crown && !h.raised && this.canSee(h, stand, h.lightAt(stand.x, stand.z, h.map.crown.floor))) h.raise(this);
@@ -282,7 +310,7 @@ export class Guard {
     }
     h.light.torches.forEach((t) => {
       // A torch that should be burning is missed from as far as eight metres.
-      if (t.lit || t.noticed || Math.hypot(t.x - this.x, t.z - this.z, t.y - this.y) > 8 || !this.canSee(h, t, 1)) return;
+      if (t.lit || t.noticed || t.brazier || Math.hypot(t.x - this.x, t.z - this.z, t.y - this.y) > 8 || !this.canSee(h, t, 1)) return;
       t.noticed = true;
       h.emit({ type: 'dark', x: t.x, z: t.z, guard: this.name });
       this.alarm(h, t);
@@ -387,7 +415,7 @@ export class Guard {
   private patrol(h: Heist, dt: number): void {
     const g = CONFIG.guard;
     if (this.errand < 0) {
-      this.errand = h.light.torches.findIndex((t, i) => !t.lit && t.noticed && floorAt(t.y) === this.floor && !h.guards.some((o) => o !== this && o.state !== 'down' && o.errand === i));
+      this.errand = h.light.torches.findIndex((t, i) => !t.lit && t.noticed && !t.brazier && floorAt(t.y) === this.floor && !h.guards.some((o) => o !== this && o.state !== 'down' && o.errand === i));
     }
     if (this.errand >= 0) {
       const t = h.light.torches[this.errand];

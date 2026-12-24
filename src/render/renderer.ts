@@ -10,6 +10,7 @@ import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
 import { LINES, blob } from './ps2';
+import { Shroud } from './shroud';
 import { Warden } from './warden';
 import { PLINTH, plinth } from '../sim/gallery';
 import { MOVING } from './day';
@@ -54,6 +55,7 @@ export class Renderer {
   private finish!: Finish;
   private wardens: Warden[] = [];
   private knives: Thing[] = [];
+  private shrouds: Shroud[] = [];
   private dreamers: { root: THREE.Mesh; top: THREE.Mesh }[] = [];
   private readonly fruit: THREE.BufferGeometry[] = [];
   /** Where you are in a step, how hard you are stepping, and how far a landing has pushed your knees. */
@@ -160,13 +162,13 @@ export class Renderer {
     this.flames = [];
     light.torches.forEach((t, torch) => {
       if (t.flame === null) return;
-      if (!t.hearth) this.still.push({ thing: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
+      if (!t.hearth && !t.brazier) this.still.push({ thing: add('sconce', t.x - t.nx * 0.03, t.y + 1.0, t.z - t.nz * 0.03, 0.55), shown: always });
       this.flames.push({ torch, thing: put(this.flame(), t.x + t.nx * 0.04, t.y + (t.flame?.up ?? (t.hearth ? 0 : 1.36)), t.z + t.nz * 0.04, t.flame?.size ?? (t.hearth ? 1.3 : 0.5)) });
     });
-    for (const p of heist.map.props) if (p.kind !== 'pedestal' && !heist.level.frames && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : 1.1), shown: always });
+    for (const p of heist.map.props) if (p.kind !== 'pedestal' && !heist.level.frames && !isLandmark(p.kind)) this.still.push({ thing: add(p.kind, p.x, p.y ?? 0, p.z, p.kind === 'urn' ? 0.8 : p.kind === 'brazier' ? 1 : 1.1), shown: always });
     const crown = centre(heist.map.crown), key = heist.keyHook(), prize = centre(heist.level.prize);
     if (!heist.level.frames) this.still.push(
-      { thing: add(`crown-${heist.level.id}`, crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
+      { thing: add(`crown-${heist.level.test ? 'vault-01' : heist.level.id}`, crown.x, (crown.y ?? 0) + 0.8, crown.z, 0.45), shown: () => !heist.player.crown },
       { thing: add('ic_key', key.x, (key.y ?? 0) + 1.2, key.z, 0.32), shown: () => !heist.player.key },
       { thing: add('chest', prize.x, prize.y ?? 0, prize.z, 0.9), shown: () => !heist.player.prize },
     );
@@ -194,6 +196,7 @@ export class Renderer {
       m.rotation.y = ((x * 7 + y * 3) % 4) * (Math.PI / 2);
       this.brush.push({ mesh: m, x, y });
     }
+    this.shrouds = heist.dead.map((d) => { const s = new Shroud(d, mat); keep(s.root).add(blob(this.shared)); return s; });
     this.dreamers = heist.dreamers.map((d) => {
       const { body, head } = dreamer(d.walks), root = keep(new THREE.Mesh(body, mat)), top = new THREE.Mesh(head, mat);
       top.position.set(0, 1.78, 0);
@@ -243,6 +246,7 @@ export class Renderer {
       const gx = w.guard.x - x, gz = w.guard.z - z, d = Math.hypot(gx, gz);
       w.pose(alpha, dt, now, d < 3 || (d < 28 && gx * forwardX(yaw) + gz * forwardZ(yaw) > d * 0.4));
     }
+    for (const s of this.shrouds) s.pose(alpha, now);
     this.dreamers.forEach(({ root, top }, i) => {
       const d = h.dreamers[i];
       root.position.set(lerp(d.px, d.x, alpha), 0, lerp(d.pz, d.z, alpha));

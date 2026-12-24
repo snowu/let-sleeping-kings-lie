@@ -1,4 +1,5 @@
 import { CONFIG } from './config';
+import { Dead } from './dead';
 import { Dreamer } from './dreamer';
 import { type Frame, plinth } from './gallery';
 import { Guard, GuardState, NoiseKind } from './guard';
@@ -77,15 +78,17 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
-  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain' }
+  | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain' | 'hiss' }
   | { type: 'dreamer turns' | 'dreamer stirs' | 'woken' }
+  | { type: 'dead hears' | 'dead shrinks' | 'dead breathes' | 'dead step' | 'taken' }
+  | { type: 'fright'; guard: string }
   | { type: 'find'; name: string }
   | { type: 'enter'; frame: Frame }
 );
 
 export type Action =
   | { kind: 'takedown'; guard: Guard } | { kind: 'pull'; guard: Guard } | { kind: 'drag'; guard: Guard } | { kind: 'let go'; guard: Guard } | { kind: 'crown' } | { kind: 'key' } | { kind: 'prize' } | { kind: 'exit' }
-  | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number }
+  | { kind: 'door'; door: Door } | { kind: 'crack' } | { kind: 'arrow'; arrow: Arrow } | { kind: 'snuff'; torch: number } | { kind: 'light'; torch: number }
   | { kind: 'secret'; secret: Secret } | { kind: 'find'; find: Find } | { kind: 'enter'; frame: Frame } | { kind: 'crown stand'; frame: Frame } | { kind: 'curtain'; frame: Frame };
 
 /** Thrown at where you were. Move, and it goes by. */
@@ -97,6 +100,7 @@ export class Heist {
   readonly light: LightField;
   readonly guards: Guard[];
   readonly dreamers: Dreamer[];
+  readonly dead: Dead[];
   readonly player: Player;
   readonly arrows: Arrow[] = [];
   /** Knives in the air. */
@@ -137,6 +141,7 @@ export class Heist {
     this.random = new Rng(seed);
     this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map((t) => centre({ floor: p.floor, ...t })), p.loop, (p.raised ?? []).map((t) => centre({ floor: p.floor, ...t }))));
     this.dreamers = (level.dreamers ?? []).map((d) => new Dreamer(d));
+    this.dead = (level.dead ?? []).map((d) => new Dead(d.name, d.points));
     let lanterns = 0;
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
@@ -148,7 +153,7 @@ export class Heist {
   }
 
   emit(e: HeistEvent): void { this.events.push(e); }
-  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain', at: Vec): void {
+  private say(type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain' | 'hiss', at: Vec): void {
     this.emit({ type, x: at.x, y: at.y, z: at.z });
   }
 
@@ -159,7 +164,7 @@ export class Heist {
     this.time += dt;
     if (this.level.frames || this.level.dreamers) input = { ...input, draw: false, hook: false, arrow: null, torch: input.torch && !this.level.dreamers };
     this.swing -= dt;
-    this.player.flare = Math.min(1, this.player.flare + dt * 1.6);
+    this.burn(dt);
     if (this.player.busy > 0) {
       this.player.busy -= dt;
       input = { ...input, right: 0, ahead: 0, roll: false, use: false, hook: false, draw: false, crouch: true };
@@ -188,6 +193,7 @@ export class Heist {
     this.stepPedestal(dt);
     this.stepBell(dt);
     for (const g of this.guards) g.step(this, dt);
+    for (const d of this.dead) { d.step(this, dt); if (this.phase !== 'playing') return; }
     for (const d of this.dreamers) { d.step(this, dt); if (this.phase !== 'playing') return; }
   }
 
@@ -195,6 +201,18 @@ export class Heist {
   wakeDream(by: Dreamer): void {
     this.phase = 'caught';
     this.emit({ type: 'woken', x: by.x, z: by.z });
+  }
+
+  /** Your torch takes hold. Where the dead walk, run with it and it all but blows out. */
+  private burn(dt: number): void {
+    const p = this.player, c = CONFIG.dead, fast = this.dead.length > 0 && Math.hypot(p.vx, p.vz) > CONFIG.player.walkSpeed * 1.15;
+    p.flare = approach(p.flare, fast ? c.gutters : 1, dt * (fast ? 2.2 : 1.6));
+  }
+
+  /** Cold hands. */
+  taken(by: Dead): void {
+    this.phase = 'caught';
+    this.emit({ type: 'taken', x: by.x, y: by.y, z: by.z });
   }
 
   throwKnife(by: Guard): void {
@@ -247,6 +265,7 @@ export class Heist {
     const at = centre(this.map.crown);
     this.say('thud', at);
     this.map.guardsUnlock = true;
+    this.wakeDead(at, CONFIG.dead.grind);
     if (this.raised) return;
     // The nearest on foot goes. The other keeps to their round, so the way out is never simply empty.
     if (this.level.bell) {
@@ -268,9 +287,9 @@ export class Heist {
     const out: { name: 'crack' | 'door'; at: Vec }[] = [];
     if (this.raised) return out;
     if (this.map.crackBroken && !this.breachSeen.crack) out.push({ name: 'crack', at: centre(this.map.crack) });
-    const door = this.map.doors.find((d) => d.vault)!;
+    const door = this.map.doors.find((d) => d.vault);
     // Not one that a guard opened: those shut by themselves.
-    if (door.t >= 0.5 && door.autoClose <= 0 && !this.breachSeen.door) out.push({ name: 'door', at: centre(door) });
+    if (door && door.t >= 0.5 && door.autoClose <= 0 && !this.breachSeen.door) out.push({ name: 'door', at: centre(door) });
     return out;
   }
 
@@ -364,6 +383,15 @@ export class Heist {
     for (const g of this.guards) {
       const r = this.carries(at, g, radius), d = Math.hypot(g.x - at.x, g.z - at.z, g.y - (at.y ?? 0));
       if (d < r) g.hear(at, 1 - d / r, kind);
+    }
+    this.wakeDead(at, radius * CONFIG.dead.ears);
+  }
+
+  /** Everything a guard would hear of you, the dead hear from further off. */
+  private wakeDead(at: Vec, radius: number): void {
+    for (const d of this.dead) {
+      const far = Math.hypot(d.x - at.x, d.z - at.z, d.y - (at.y ?? 0));
+      if (far < this.carries(at, d, radius)) d.hear(this, at, far);
     }
   }
 
@@ -575,6 +603,8 @@ export class Heist {
   private toggleTorch(): void {
     const p = this.player, t = tileOf(p.x, p.z);
     if (!p.torch && this.map.isTunnel(t.x, t.y, this.floor())) return;
+    // The crown of the dead is cold. Nothing you could carry will burn beside it.
+    if (!p.torch && p.crown && this.dead.length) { this.say('hiss', p); return; }
     p.torch = !p.torch;
     p.flare = 0.4;
     this.say('torch', p);
@@ -625,7 +655,7 @@ export class Heist {
     for (const frame of this.level.frames ?? []) offer({ x: frame.x + frame.nx * 0.3, z: frame.z + frame.nz * 0.3 }, { kind: frame.curtain && !frame.curtain.open ? 'curtain' : 'enter', frame }, 3.2);
     for (const frame of this.level.frames ?? []) if (frame.id && frame.curtain?.open !== false) offer(plinth(frame), { kind: 'crown stand', frame }, 2);
     for (const door of this.map.doors) offer(centre(door), { kind: 'door', door }, 2.1);
-    this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); });
+    this.light.torches.forEach((t, torch) => { if (t.lit && !t.hearth) offer(t, { kind: 'snuff', torch }); else if (t.brazier) offer(t, { kind: 'light', torch }); });
     for (const guard of this.guards) if (guard.state === 'down' && !guard.stowed && !guard.pulledTo) offer(guard, { kind: 'drag', guard });
     for (const arrow of this.arrows) if (arrow.rest) offer(arrow, { kind: 'arrow', arrow });
     for (const find of this.level.finds) if (!find.taken) offer(find, { kind: 'find', find });
@@ -672,7 +702,7 @@ export class Heist {
         this.say('grab', a.guard);
         break;
       case 'let go': this.release(); break;
-      case 'crown': p.crown = true; this.say('crown', p); if (!this.level.dreamers) this.say('grind', centre(this.map.crown)); break;
+      case 'crown': if (p.torch && this.dead.length) this.toggleTorch(); p.crown = true; this.say('crown', p); if (!this.level.dreamers) this.say('grind', centre(this.map.crown)); break;
       case 'key': p.key = true; this.say('key', p); break;
       case 'arrow':
         a.arrow.gone = true;
@@ -705,6 +735,7 @@ export class Heist {
         break;
       }
       case 'exit': this.phase = 'won'; this.say('won', p); break;
+      case 'light': if (p.torch) this.relight(a.torch); break;
       case 'snuff': {
         this.snuff(this.light.torches[a.torch]);
         // With that out, you can see the light that comes round the edges of the curtain.
@@ -816,7 +847,7 @@ export class Heist {
   /** An arrow has hit something: the last clear point is where it is. */
   land(a: Arrow, guard: Guard | null): void {
     const c = CONFIG.bow, floor = floorAt(a.y);
-    const near = (t: Vec) => Math.hypot(t.x - a.x, t.z - a.z, a.y - (t.y ?? 0) - 1.45) < c.splash;
+    const near = (t: Vec & { brazier?: boolean }) => t.brazier ? floorAt(t.y ?? 0) === floor && Math.hypot(t.x - a.x, t.z - a.z) < 0.85 : Math.hypot(t.x - a.x, t.z - a.z, a.y - (t.y ?? 0) - 1.45) < c.splash;
     a.gone = a.kind !== 'noise';
     this.emit({ type: 'land', x: a.x, z: a.z, y: a.y, kind: a.kind });
     switch (a.kind) {
