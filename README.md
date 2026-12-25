@@ -31,9 +31,9 @@ On a phone, open the same page and hold it sideways: left thumb moves, right thu
 | F | Use: doors, crown, key, snuff a torch, break the cracked wall, take down a guard from behind, drag a body |
 | T | Your torch, on or off |
 | Click | Hold to draw the bow, let go to shoot |
-| Right click | Ease the bow without shooting |
+| Right click while drawing | Ease the bow without shooting |
 | 1 – 5, or the wheel | Choose an arrow |
-| G | Grappling hook: climb a ledge, hang from anything else, or go down over an edge |
+| Right click, or G | Grappling hook: climb a ledge, hang from anything else, or go down over an edge |
 | Space | Roll the way you are moving |
 | W, S, Space | While you hang: up, down, let go |
 | Tab | Hold to look at your map |

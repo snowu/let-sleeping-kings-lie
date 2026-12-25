@@ -104,8 +104,8 @@ export class Hud {
     if (hall && this.hintLeft) { this.hintLeft = 0; this.set('hint', ''); }
     $('hud').classList.toggle('calm', hall);
     const a = h.phase === 'playing' ? h.action() : null;
-    this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('G', 'Throw again') : '')
-      : hook ? key('G', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
+    this.set('prompt', a ? describe(a, h) : p.climb ? key('Space', ui.touch ? '' : 'Let go') : p.hang ? ui.touch ? 'Push up or down to climb' : key('W', '') + key('S', 'Up and down &nbsp; ') + key('Space', 'Let go') + (hook ? ' &nbsp; ' + key('Right click', 'Throw again') : '')
+      : hook ? key('Right click', { down: 'Let yourself down, quietly', ledge: 'Climb up there', cling: 'Hang from there' }[hook.kind]) : '');
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
     $('prompt').classList.toggle('low', a?.kind === 'crown stand');
     $('hud').classList.toggle('dream', !!h.level.dreamers);
@@ -189,8 +189,8 @@ const TOUCH = '<p class="how">Left thumb: move, and push far to run. Right thumb
 
 const KEYS = `<dl class="keys">${[
   ['W A S D', 'Move'], ['Shift', 'Run (loud)'], ['C', 'Creep, or stand up'], ['Q E', 'Lean'], ['Space', 'Roll. While you hang: let go'],
-  ['F', 'Use, snuff, take down from behind, drag a body'], ['Click', 'Hold to draw the bow. Right click eases it'], ['1 – 4', 'Water, moss, noise, fire'],
-  ['G', 'Grappling hook: up, over, or hang'], ['T', 'Your torch'], ['Tab', 'Hold to see your map'], ['R', 'Start again'], ['M', 'Sound on or off'],
+  ['F', 'Use, snuff, take down from behind, drag a body'], ['Click', 'Hold to draw the bow. Right click while you hold eases it'], ['1 – 4', 'Water, moss, noise, fire'],
+  ['Right click', 'Grappling hook: up, over, or hang (or <b>G</b>)'], ['T', 'Your torch'], ['Tab', 'Hold to see your map'], ['R', 'Start again'], ['M', 'Sound on or off'],
 ].map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 
 const how = () => (ui.touch ? TOUCH : KEYS);

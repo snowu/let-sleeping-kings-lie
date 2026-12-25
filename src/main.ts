@@ -184,7 +184,8 @@ async function main(): Promise<void> {
       press(e.target);
     } else if (heist.phase === 'won') { if (performance.now() - endedAt > 700) { home(); card(''); } }
     else if (e.button === 0) draw = true;
-    else if (e.button === 2) tapped.ease = true;
+    // With the bow drawn, the right button eases it. Otherwise it throws the hook.
+    else if (e.button === 2) tapped[draw ? 'ease' : 'hook'] = true;
   });
   document.addEventListener('mouseup', (e) => { if (e.button === 0) draw = false; });
   document.addEventListener('wheel', (e) => {
