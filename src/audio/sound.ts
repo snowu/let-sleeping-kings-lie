@@ -1,67 +1,45 @@
 import { Heard, fall, kept } from './hearing';
 import LINES from './lines.json';
+import TAKES from './takes.json';
 
 /**
- * Plays the recorded sounds in public/sound (see docs/credits.md), and a few made
- * here from noise. What happens in the world is placed around your head, and
+ * Plays the recorded sounds in public/sound (see docs/credits.md). What happens in the world is placed around your head, and
  * stays where it is as you turn. An echo depends on where you stand, and a
  * limiter only catches the very loudest, so that far stays far.
  */
-const FILES = {
-  stone: ['footstep_concrete_000', 'footstep_concrete_001', 'footstep_concrete_002', 'footstep_concrete_003', 'footstep_concrete_004'],
-  grass: ['footstep_grass_000', 'footstep_grass_001', 'footstep_grass_002', 'footstep_grass_003', 'footstep_grass_004'],
-  gravel: ['footstep_snow_000', 'footstep_snow_001', 'footstep_snow_002', 'footstep_snow_003', 'footstep_snow_004'],
-  boards: ['footstep_wood_000', 'footstep_wood_001', 'footstep_wood_002', 'footstep_wood_003', 'footstep_wood_004'],
-  soft: ['footstep_carpet_000', 'footstep_carpet_001', 'footstep_carpet_002', 'footstep_carpet_003', 'footstep_carpet_004'],
-  leaves: ['leaves-1', 'leaves-3', 'leaves-5'],
+export const FILES = {
+  ...(Object.fromEntries(Object.entries(TAKES).map(([n, c]) => [n, Array.from({ length: c }, (_, i) => `${n}-${i}`)])) as Record<keyof typeof TAKES, string[]>),
   rock: ['impactMining_000', 'impactMining_001', 'impactMining_002', 'impactMining_003'],
-  plate: ['impactPlate_light_000', 'impactPlate_light_001', 'impactPlate_light_002', 'impactPlate_light_003'],
   metal: ['impactMetal_light_000', 'impactMetal_light_001', 'impactMetal_light_002', 'impactMetal_light_003'],
   iron: ['impactMetal_heavy_000', 'impactMetal_heavy_001', 'impactMetal_heavy_002'],
   wood: ['impactWood_medium_000', 'impactWood_medium_001', 'impactWood_medium_002', 'impactWood_medium_003'],
   thump: ['impactSoft_heavy_000', 'impactSoft_heavy_001', 'impactSoft_heavy_002'],
   punch: ['impactPunch_medium_000', 'impactPunch_medium_001', 'impactPunch_medium_002'],
   crunch: ['impactPunch_heavy_000'],
-  bell: ['impactBell_heavy_000', 'impactBell_heavy_001'],
-  cloth: ['cloth1', 'cloth2', 'cloth3', 'cloth4'],
-  belt: ['clothBelt'],
-  creak: ['creak1', 'creak2'],
-  string: ['creak3'],
-  open: ['doorOpen_1', 'doorOpen_2'],
-  shut: ['doorClose_1', 'doorClose_2', 'doorClose_4'],
-  leather: ['handleSmallLeather', 'handleSmallLeather2'],
   coins: ['handleCoins', 'handleCoins2'],
   chink: ['handleCoins2'],
-  blade: ['knifeSlice', 'knifeSlice2'],
-  latch: ['metalLatch'],
   click: ['metalClick'],
-  thunk: ['chop'],
-  splash: ['splash-1', 'splash-2', 'splash-5'],
-  chain: ['chain-2', 'chain-4'],
   mutter: ['zombie-3', 'zombie-5'],
   breath: ['breath-1', 'breath-2', 'breath-3'],
   gasp: ['gasp-1', 'gasp-2'],
   growl: ['zombie-2', 'zombie-4'],
   heart: ['heartbeat-2'],
-  puff: ['whoosh-2'],
-  whoosh: ['whoosh-4'],
-  unlock: ['unlock-3'],
-} as const;
-const LOOPS = { fire: 'campfire-1', wind: 'wind-4', night: 'crickets-2' } as const;
-/** Made here, once, from noise: a flame drowned, a flame caught, stone sliding over stone, a string let go. */
-const MADE = ['hiss', 'catch', 'grind', 'twang'] as const;
+};
+/** What never stops. The places are long, and lie under everything: see scripts/foley.py. */
+export const LOOPS = { fire: 'fire', pant: 'pant', night: 'crickets-2', trees: 'trees', halls: 'halls', nave: 'nave', crypt: 'crypt', heights: 'heights', river: 'river', dread: 'dread' } as const;
 
 /** What guards say, spoken by each of four men: see scripts/voices.py. */
 export type Line = keyof typeof LINES;
 export type Spoken = `say/${number}-${Line}-${number}`;
 export const MEN = 4;
-export const lines = (l: Line): readonly string[] => LINES[l].lines;
-export const SPOKEN = Array.from({ length: MEN }, (_, m) => (Object.keys(LINES) as Line[]).flatMap((l) => lines(l).map((_, i): Spoken => `say/${m}-${l}-${i}`))).flat();
+/** All that this man may say. Under `read` is what he alone says: things a real person once said, as they said them. */
+export const lines = (l: Line, man = 0): readonly string[] => { const g: { lines: string[]; read?: string[][] } = LINES[l]; return [...g.lines, ...(g.read?.[man] ?? [])]; };
+export const SPOKEN = Array.from({ length: MEN }, (_, m) => (Object.keys(LINES) as Line[]).flatMap((l) => lines(l, m).map((_, i): Spoken => `say/${m}-${l}-${i}`))).flat();
 
-export type Sample = keyof typeof FILES | (typeof MADE)[number];
+export type Sample = keyof typeof FILES;
 export type Loop = keyof typeof LOOPS;
-export type Space = 'open' | 'room' | 'hall';
-export const SAMPLES = [...Object.keys(FILES), ...MADE] as Sample[];
+export type Space = 'open' | 'room' | 'hall' | 'crypt';
+export const SAMPLES = Object.keys(FILES) as Sample[];
 
 export interface Play {
   gain?: number;
@@ -79,8 +57,8 @@ export interface Play {
   vary?: number;
 }
 
-/** Seconds of echo, how bright it is, and how much of it there is. */
-const SPACES: Record<Space, [number, number, number]> = { open: [0.5, 1800, 0.06], room: [0.8, 3000, 0.16], hall: [2.6, 2600, 0.34] };
+/** Seconds of echo, how bright it is, how much of it there is, and how many metres to the walls. */
+const SPACES: Record<Space, [number, number, number, number]> = { open: [0.6, 1600, 0.06, 14], room: [0.9, 3000, 0.17, 3], hall: [2.8, 2600, 0.34, 9], crypt: [3.4, 1500, 0.4, 4] };
 
 /** So many sounds at once, and then the faint ones are left out. */
 const VOICES = 24;
@@ -145,14 +123,13 @@ export class Sound {
     dry.connect(all);
     all.connect(limit).connect(end).connect(c.destination);
     Object.assign(this.out, { dry, echo, end });
-    for (const [name, [seconds, bright]] of Object.entries(SPACES) as [Space, [number, number, number]][]) {
+    for (const [name, [seconds, bright, , wide]] of Object.entries(SPACES) as [Space, [number, number, number, number]][]) {
       const send = c.createGain(), room = c.createConvolver();
       send.gain.value = name === 'open' ? SPACES.open[2] : 0;
-      room.buffer = this.echoOf(seconds, bright);
+      room.buffer = this.echoOf(seconds, bright, wide);
       echo.connect(send).connect(room).connect(all);
       this.spaces[name] = send;
     }
-    for (const m of MADE) this.made.set(m, this.make(m));
     this.ready = Promise.all([...this.raw].map(async ([f, got]) => {
       try { this.made.set(f, await c.decodeAudioData((await got).slice(0))); } catch { /* Said once already. */ }
     })).then(() => undefined);
@@ -247,7 +224,7 @@ export class Sound {
   }
 
   /** Something that never stops, only comes and goes. Say it every frame: what is not said again fades away. With `from` it has a place; without, it is all around you. */
-  loop(name: Loop, level: number, id: string = name, from?: Heard, dulled = 15000, reach = 2): void {
+  loop(name: Loop, level: number, id: string = name, from?: Heard, dulled = 15000, reach = 2, slow = 0.2): void {
     const c = this.ctx, buffer = this.made.get(LOOPS[name]);
     if (!c || !buffer) return;
     const loud = level * (from ? fall(from.far, reach) * kept(from.muffle) : 1), tone = Math.min(dulled, bright(from) * this.ahead(from));
@@ -275,7 +252,7 @@ export class Sound {
     }
     l.used = true;
     l.idle = 0;
-    l.gain.gain.setTargetAtTime(loud, c.currentTime, 0.2);
+    l.gain.gain.setTargetAtTime(loud, c.currentTime, slow);
     l.dull.frequency.setTargetAtTime(tone, c.currentTime, 0.2);
     if (l.pan && from) this.put(l.pan, from, 0.08);
   }
@@ -291,6 +268,9 @@ export class Sound {
       l.used = false;
     }
   }
+
+  /** Which of these is still to be read or decoded, or was not found. For tests. */
+  missing(): string[] { return [...this.raw.keys()].filter((f) => !this.made.has(f)); }
 
   /** Where you are, for the echo. */
   space(name: Space): void {
@@ -312,7 +292,7 @@ export class Sound {
   }
 
   /** The echo of a place: noise dying away, losing its brightness first. */
-  private echoOf(seconds: number, bright: number): AudioBuffer {
+  private echoOf(seconds: number, bright: number, wide: number): AudioBuffer {
     const c = this.ctx!, r = c.sampleRate, n = Math.floor(r * seconds), b = c.createBuffer(2, n, r);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch);
@@ -323,28 +303,12 @@ export class Sound {
         // A breath of nothing first, then the walls answer.
         d[i] = low * Math.min(1, i / (r * 0.012)) * Math.exp(-6.2 * t);
       }
-    }
-    return b;
-  }
-
-  private make(what: (typeof MADE)[number]): AudioBuffer {
-    const c = this.ctx!, r = c.sampleRate, seconds = { hiss: 1.1, catch: 0.9, grind: 2.6, twang: 0.5 }[what], n = Math.floor(r * seconds);
-    const b = c.createBuffer(1, n, r), d = b.getChannelData(0);
-    let low = 0, lower = 0, bump = 0;
-    const string = new Float32Array(Math.floor(r / 88)).map(() => Math.random() * 2 - 1);
-    for (let i = 0; i < n; i++) {
-      const t = i / r, k = i / n, white = Math.random() * 2 - 1;
-      const pass = (hz: number) => { low += (white - low) * (1 - Math.exp((-2 * Math.PI * hz) / r)); return low; };
-      if (what === 'hiss') { const l = pass(1800); d[i] = (white - l) * 0.28 * Math.min(1, t / 0.01) * Math.exp(-t * 5.5) + l * 0.3 * Math.exp(-t * 14); }
-      if (what === 'catch') d[i] = pass(260 + 900 * Math.sin(Math.PI * k)) * 1.6 * Math.sin(Math.PI * Math.min(1, k * 1.6)) ** 2 * (1 - k);
-      if (what === 'grind') {
-        // Stone catches and slips: a rumble that comes in uneven bites.
-        if (Math.random() < 14 / r) bump = 0.5 + Math.random();
-        bump *= 1 - 9 / r;
-        lower += (pass(420) - lower) * 0.08;
-        d[i] = (lower * 2.6 + low * 0.5) * (0.45 + bump) * Math.min(1, k * 8) * Math.min(1, (1 - k) * 6);
+      // The nearest walls answer one by one, and not to both ears at once. It is how you hear the size of a room.
+      for (let k = 0; k < 7; k++) {
+        const at = Math.floor((r * wide * (1 + k * 0.55 + Math.random() * 0.4)) / 343), long = Math.floor(r * 0.0012);
+        const loud = (k % 2 ? -1 : 1) * 0.5 * 0.72 ** k;
+        for (let i = 0; i < long && at + i < n; i++) d[at + i] += loud * Math.sin((Math.PI * i) / long) * 0.35;
       }
-      if (what === 'twang') { const j = i % string.length, was = string[j]; string[j] = (was + string[(j + 1) % string.length]) * 0.482; d[i] = was * 0.5 * Math.exp(-t * 9); }
     }
     return b;
   }

@@ -419,13 +419,22 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 - `src/audio/hearing.ts` follows sound outwards from your ear through every opening. A guard behind a wall is heard from the doorway, as far off as the way round is long, and duller. A shut door muffles; a wall lets through 16%. Only what you hear works this way: what guards hear is still `Heist.carries`.
 - **Guards speak** (asked for by the owner, instead of monster growls). `src/audio/lines.json` holds every line: the words on the screen are the words you hear. Four men take turns, and how a line is said tells you what the guard thinks: a mutter means nothing is wrong, a challenge means suspicion, a shout means you are seen. A shout cuts a mutter short, and at most three speak at once.
-- **On a quiet round** one guard near you talks to himself every 14 to 28 seconds (proposed). It is only for your ears: other guards do not react to it. To change a line, edit the file and run `scripts/voices.py`.
-- **No metal in the voices** (the owner's complaint about the first set). They are read by the full-size speech model, not a squeezed copy, and never taken apart and rebuilt. In the game each sound goes through one direction effect, not two at once: two cancelled some notes by up to 17 dB, which rings like a pipe. If they still sound made by a machine, record people: the files are `public/sound/say/<man>-<line>-<number>.mp3`.
+- **On a quiet round** one guard near you speaks to himself every 12 to 24 seconds, or only coughs, sniffs, sighs or yawns (proposed). It is only for your ears: other guards do not react to it.
 - Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
 - Sounds stay where they are as you turn your head. What is behind you is a little duller.
 - What a guard says comes from the guard, on their own storey. No more than three speak at once.
 - **A volume slider** (asked for by the owner) is on the title and the pause card. It is kept on the device and starts at 60%, about 12 dB below the first version, which was too loud. `M` still turns the sound off and on.
 - The limiter catches only the loudest peaks. Before, it lifted faint sounds until everything seemed near.
+
+**Every sound made again** (asked for by the owner: the voices were poor, and "sound design is key to the experience, more than most things"). What is decided is that; how it is done below is proposed.
+
+- **Voices.** Most mutters are now real people: sentences four Britons read out for a speech corpus, which happened to suit a bored guard. Shouts and challenges come from a model that can raise its voice, copying the same four. A take is kept only if one listener makes out the words and another, which knows real recordings, hears a man. `scripts/voices.py`. To go further still, record actors: the files are `public/sound/say/<man>-<line>-<number>.mp3`.
+- **A guard sounds like a guard.** Iron heels and shifting mail, a little different for each. Your own steps are soft leather. You can tell them apart with your eyes shut.
+- **Six places have an air of their own:** trees, halls, the chapel, the crypt, the heights and the river. One fades into the next. The nearest walls answer first in the echo, so a passage sounds smaller than a nave.
+- **Far off**, now and then: an owl, a dog, a beam, a drop of water. Never anything a guard could make, never close, and never while somebody is on to you.
+- **The place holds its breath.** As somebody closes in on you, its air falls away and a low note of slowed cello and voices rises. It follows the same measure as your heartbeat, so it gives away nothing new.
+- **Your body.** You pant after a long run, and breathe in fear when somebody is nearly on you. Only you hear it: guards go by your steps, as before.
+- `scripts/foley.py` holds the recipe of every sound. A test checks that every file the game names is there, and no other.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
 
@@ -437,7 +446,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 **Not checked**
 
 - Sixty frames a second on an ordinary laptop. The rules take well under 0.1 ms a step, but it was only drawn here without a graphics card.
-- How it sounds. The recordings were balanced by measuring, never by ear.
+- How it sounds. The recordings were chosen by title, balanced by measuring and checked by a program that names sounds. No ear has judged them but the owner's.
 
 ## Done when
 

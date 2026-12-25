@@ -1,7 +1,8 @@
 import type { Hud } from '../hud';
 import type { Guard, GuardState } from '../sim/guard';
 import type { Heist } from '../sim/heist';
-import { STOREY, Vec, VaultMap, floorAt, tileOf } from '../sim/map';
+import { CONFIG } from '../sim/config';
+import { STOREY, TILE, Vec, VaultMap, floorAt, tileOf } from '../sim/map';
 import { clamp } from '../sim/math';
 import { Heard, Hearing } from './hearing';
 import { Line, MEN, Play, Sample, lines, sound } from './sound';
@@ -12,7 +13,7 @@ const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)];
 
 type Ground = 'stone' | 'grass' | 'gravel' | 'boards' | 'soft' | 'leaves';
 /** Footfalls by what is underfoot: how loud, and how fast played. */
-const STEP: Record<Ground, [number, number]> = { stone: [1, 0.86], grass: [0.9, 0.95], gravel: [0.5, 1.08], boards: [1, 1.1], soft: [0.55, 0.8], leaves: [0.4, 1] };
+const STEP: Record<Ground, [number, number]> = { stone: [1, 1], grass: [0.9, 1], gravel: [0.9, 1], boards: [1, 1], soft: [0.6, 1], leaves: [0.8, 1] };
 
 function groundAt(h: Heist, at: Vec): Ground {
   const t = tileOf(at.x, at.z), floor = floorAt(at.y ?? 0);
@@ -44,6 +45,14 @@ let shouted = { heist: null as Heist | null, at: -9, n: 0 };
 const speaking = new Map<Guard, { until: number; stop?: () => void }>();
 let murmur = 6;
 const lastSaid = new Map<Line, number>();
+/** What a man on a long watch lets out without a word, and how it is written. */
+const BODILY: readonly [Sample, string][] = [['throat', '(clears his throat)'], ['throat', '(clears his throat)'], ['cough', '(coughs)'], ['sniff', '(sniffs)'], ['yawn', '(yawns)'], ['sigh', '(sighs)']];
+
+/** Something a long way off, on a side of its own. Nothing near you ever sounds like it. */
+function far(h: Heist, name: Sample, gain: number, after = 0, dull = 2600): void {
+  const p = h.player, a = Math.random() * Math.PI * 2;
+  sound.play(name, { from: { x: p.x + Math.cos(a) * 20, y: p.y + p.eye, z: p.z + Math.sin(a) * 20, far: 20, muffle: 0.3 }, gain, after, reach: 7, dull });
+}
 
 /** How loud each is said, how far it carries, and how it looks on the screen. */
 const TELL: Record<Exclude<Line, 'hurt'>, [gain: number, reach: number, look: GuardState]> = {
@@ -53,7 +62,7 @@ const TELL: Record<Exclude<Line, 'hurt'>, [gain: number, reach: number, look: Gu
 
 /** A guard says something: the words you hear are the words you read. `n` picks the line; without it, any but the last one said. */
 function speak(h: Heist, hud: Hud, g: Guard | undefined, line: Exclude<Line, 'hurt'>, from: Heard, n?: number): void {
-  const all = lines(line), [gain, reach, look] = TELL[line], who = Math.max(0, g ? h.guards.indexOf(g) : 0);
+  const who = Math.max(0, g ? h.guards.indexOf(g) : 0), all = lines(line, who % MEN), [gain, reach, look] = TELL[line];
   if (n === undefined) { n = Math.floor(Math.random() * all.length); if (all.length > 1 && n === lastSaid.get(line)) n = (n + 1) % all.length; }
   lastSaid.set(line, n);
   hud.say(all[n], look, side(h, from));
@@ -83,8 +92,13 @@ export function murmurs(h: Heist, hud: Hud, dt: number): void {
   if (!near.length || h.time - shouted.at < 6) return;
   const g = pick(near), at = hearing(h).hear({ x: g.x, y: g.y, z: g.z });
   if (at.far > 18) return;
-  murmur = 14 + Math.random() * 14;
-  speak(h, hud, g, 'idle', at);
+  murmur = 12 + Math.random() * 12;
+  // As often as not it is no word at all.
+  if (Math.random() < 0.6) { speak(h, hud, g, 'idle', at); return; }
+  const [name, said] = pick(BODILY), who = h.guards.indexOf(g);
+  hud.say(said, 'patrol', side(h, at));
+  const stop = sound.play(name, { from: at, gain: 0.55, reach: 2, rate: 0.92 + (who % MEN) * 0.05, vary: 0.02 });
+  speaking.set(g, { until: h.time + 2, stop });
 }
 
 /** Turns what happened in the last sim step into sound and words. */
@@ -109,14 +123,15 @@ export function voice(h: Heist, hud: Hud): void {
         mine(g, loud * weight * (p.boots ? 0.6 : 1), { rate: rate * (e.crouched ? 0.92 : 1), dull: e.crouched ? 1800 : 6000 });
         if (!e.crouched) mine('cloth', 0.05 * weight, { dull: 2500 });
         if (e.clink) mine('chink', 0.1, { rate: 1.15 });
-        if (h.map.isWater(p.x, p.z, p.y)) mine('splash', e.crouched ? 0.05 : 0.26, { rate: e.crouched ? 0.6 : 0.8, dull: e.crouched ? 1200 : 5000 });
+        if (h.map.isWater(p.x, p.z, p.y)) mine('wade', e.crouched ? 0.12 : 0.4, { rate: e.crouched ? 0.8 : 1, dull: e.crouched ? 1200 : 5000 });
         break;
       }
       case 'guardStep': {
         const g = groundAt(h, e), [loud, rate] = STEP[g], heavy = h.guards.find((o) => o.name === e.guard)?.state === 'chase' ? 1.5 : 1;
-        here(g, loud * 2.1 * heavy, { rate: rate * 0.8, reach: 2.2 });
-        // Mail shifting on the shoulders.
-        here('chain', 0.22 * heavy, { rate: 0.8, after: 0.04, dull: 7000, reach: 2.2 });
+        // Iron on his heels, mail on his shoulders. Nothing you wear sounds like it, and no two of them weigh the same.
+        const size = 0.94 + (h.guards.findIndex((o) => o.name === e.guard) % 5) * 0.03;
+        if (g === 'stone') here('boot', 1.9 * heavy, { rate: size, reach: 2.2 }); else here(g, loud * 1.9 * heavy, { rate: rate * 0.86 * size, reach: 2.2 });
+        here('mail', (g === 'stone' ? 0.3 : 0.42) * heavy, { rate: size, after: 0.05, reach: 2.2 });
         break;
       }
       case 'body': tell('body'); break;
@@ -126,45 +141,46 @@ export function voice(h: Heist, hud: Hud): void {
       case 'raised':
         // The great bell: the whole place knows.
         if (h.level.bell) { tell('crown', 2); break; }
-        for (let i = 0; i < 3; i++) mine('bell', 0.55 - i * 0.1, { rate: 0.42, after: i * 1.5, vary: 0, dull: 3500 });
+        for (let i = 0; i < 3; i++) mine('toll', 0.4 - i * 0.07, { rate: 1.9, after: i * 1.5, vary: 0, dull: 3500 });
         tell('crown', e.tunnel ? 1 : 0);
+        // Somewhere beyond the walls, the rest of them take it up.
+        far(h, 'arms', 0.8, 3.4);
         break;
       case 'toll': {
         // You feel it in the stairs. Never quite loud enough to hurt, even beside it.
         const h3 = from(), through = { ...h3, muffle: Math.min(0.45, h3.muffle) };
-        here('bell', 0.75, { from: through, reach: 16, rate: 0.3, vary: 0, dull: 4200 });
-        here('bell', 0.26, { from: through, reach: 16, rate: 0.6, vary: 0, dull: 2600 });
+        here('toll', 0.95, { from: through, reach: 16, vary: 0, dull: 5000 });
         break;
       }
-      case 'wind': { const h3 = from(); for (let i = 0; i < 9; i++) here('latch', 0.3, { from: { ...h3, muffle: Math.min(0.45, h3.muffle) }, reach: 9, rate: 0.5, after: i * 0.75, vary: 0.05, dull: 1800 }); break; }
-      case 'grind': here('grind', 0.3, { vary: 0.02, reach: 3 }); break;
+      case 'wind': { const h3 = from(); here('gate', 0.4, { from: { ...h3, muffle: Math.min(0.45, h3.muffle) }, reach: 9, rate: 0.7, dull: 2500 }); for (let i = 0; i < 9; i++) here('latch', 0.3, { from: { ...h3, muffle: Math.min(0.45, h3.muffle) }, reach: 9, rate: 0.5, after: i * 0.75, vary: 0.05, dull: 1800 }); break; }
+      case 'grind': here('grind', 0.6, { vary: 0.02, reach: 3 }); break;
       case 'thud': here('thump', 0.8, { rate: 0.7, reach: 5 }); here('rock', 0.5, { rate: 0.6, reach: 5 }); break;
       case 'state': {
         if (e.to === 'down') break;
         // A body, a dark torch or an open vault has already been remarked on.
         const said = h.events.some((o) => ((o.type === 'body' || o.type === 'dark' || o.type === 'breach' || o.type === 'fire' || o.type === 'missed') && o.guard === e.guard) || o.type === 'raised');
-        if (e.to === 'chase' && (h.time - shouted.at > 1 || !shouted.n)) here('bell', 0.12, { rate: 0.3, vary: 0, dull: 900, reach: 3 });
+        if (e.to === 'chase' && (h.time - shouted.at > 1 || !shouted.n)) { mine('bowl', 0.35, { rate: 0.5, vary: 0, dull: 900 }); here('steel', 0.45, { after: 0.35, reach: 3 }); }
         if (!said) tell(e.to);
         break;
       }
       case 'door': {
         const door = h.map.doors.reduce((a, b) => (Math.hypot(a.x * 2 + 1 - e.x, a.y * 2 + 1 - e.z, a.floor * STOREY - (e.y ?? 0)) < Math.hypot(b.x * 2 + 1 - e.x, b.y * 2 + 1 - e.z, b.floor * STOREY - (e.y ?? 0)) ? a : b));
-        if (door.open) { here('open', 0.4, { rate: 0.85 }); here('creak', 0.22, { rate: 0.7, after: 0.12 }); } else here('shut', 0.5, { rate: 0.85 });
+        if (door.open) { here('latch', 0.3); here('open', 0.4, { after: 0.08 }); here('creak', 0.24, { rate: 0.95, after: 0.16 }); } else { here('shut', 0.55); here('latch', 0.2, { after: 0.1 }); }
         break;
       }
       case 'locked': here('latch', 0.35); here('wood', 0.2, { after: 0.05 }); break;
-      case 'unlock': here('unlock', 0.5, { rate: 0.8 }); here('iron', 0.2, { after: 0.35 }); break;
-      case 'key': mine('click', 0.2); mine('chain', 0.12, { after: 0.08 }); break;
-      case 'crown': mine('bell', 0.22, { rate: 1.3 }); mine('coins', 0.3, { after: 0.05, rate: 0.85 }); break;
+      case 'unlock': here('keys', 0.3); here('unlock', 0.6, { after: 0.3 }); here('iron', 0.2, { after: 0.7 }); break;
+      case 'key': mine('click', 0.2); mine('keys', 0.35, { after: 0.05 }); break;
+      case 'crown': mine('bowl', 0.45, { rate: 1.2, vary: 0 }); mine('coins', 0.25, { after: 0.05, rate: 0.85 }); break;
       case 'prize': mine('coins', 0.26, { rate: 0.9 }); break;
       case 'snuff': here('hiss', 0.4); break;
       case 'hiss': mine('hiss', 0.25); break;
       case 'relight': here('catch', 0.6); break;
       case 'torch': mine(p.torch ? 'catch' : 'hiss', p.torch ? 0.5 : 0.22); mine('leather', 0.15); break;
-      case 'draw': mine('string', 0.16, { rate: 0.75 }); mine('leather', 0.12, { rate: 0.8 }); break;
-      case 'loose': mine('twang', 0.3); mine('puff', 0.35, { rate: 1.2 }); break;
+      case 'draw': mine('string', 0.22); mine('leather', 0.12); break;
+      case 'loose': mine('twang', 0.45); mine('flight', 0.25, { after: 0.05 }); break;
       case 'land':
-        here('thunk', 0.45, { reach: 3 });
+        here('chop', 0.45, { reach: 3 });
         if (e.kind === 'water') { here('splash', 0.4); here('hiss', 0.12, { after: 0.05 }); }
         if (e.kind === 'moss') here('soft', 0.6, { rate: 0.7 });
         if (e.kind === 'fire') here('catch', 0.8, { rate: 0.8 });
@@ -172,71 +188,115 @@ export function voice(h: Heist, hud: Hud): void {
         break;
       case 'tap': here('metal', 0.6, { reach: 4 }); break;
       case 'pick': mine('leather', 0.18); break;
-      case 'takedown': here('punch', 0.6); here('cloth', 0.3, { after: 0.08 }); choked(h, e, from()); here('thump', 0.5, { after: 0.45 }); here('plate', 0.12, { after: 0.48, rate: 0.7 }); break;
+      case 'takedown': here('punch', 0.6); here('cloth', 0.3, { after: 0.08 }); choked(h, e, from()); here('thump', 0.5, { after: 0.45 }); here('mail', 0.35, { after: 0.42, rate: 0.85 }); break;
       case 'pull': choked(h, e, from()); here('leaves', 0.5); here('punch', 0.45, { after: 0.1 }); here('leaves', 0.35, { after: 0.4, rate: 0.85 }); break;
-      case 'grab': here('cloth', 0.35); here('plate', 0.1, { after: 0.06, rate: 0.8 }); break;
-      case 'scrape': here('cloth', 0.28, { rate: 0.6, dull: 1800 }); here(groundAt(h, e as Vec & { y: number }), 0.22, { rate: 0.6, after: 0.05 }); if (Math.random() < 0.4) here('plate', 0.07, { rate: 0.7, after: 0.1 }); break;
+      case 'grab': here('cloth', 0.35); here('mail', 0.2, { after: 0.06 }); break;
+      case 'scrape': here('drag', 0.35, { dull: 2600 }); here(groundAt(h, e as Vec & { y: number }), 0.22, { rate: 0.6, after: 0.05 }); if (Math.random() < 0.4) here('mail', 0.16, { rate: 0.85, after: 0.1 }); break;
       case 'let go': here('thump', 0.25, { rate: 1.1 }); here(h.guards.some((g) => g.stowed && g.x === e.x && g.z === e.z) ? 'leaves' : 'cloth', 0.35); break;
-      case 'swing': here('blade', 0.6, { rate: 0.75, reach: 3 }); here('whoosh', 0.18, { rate: 1.6 }); break;
-      case 'aim': here('blade', 0.4, { rate: 1.3, reach: 4 }); tell('aim'); break;
-      case 'throw': here('whoosh', 0.45, { rate: 1.7, reach: 4 }); break;
-      case 'hook': mine('whoosh', 0.1, { rate: 1.9 }); here('iron', 0.4, { rate: 1.2, reach: 4 }); here('latch', 0.3, { after: 0.04, reach: 4 }); mine('string', 0.14, { after: 0.1, rate: 0.6 }); break;
+      case 'swing': here('swing', 0.7, { reach: 3 }); break;
+      case 'aim': here('string', 0.6, { rate: 0.9, reach: 5 }); tell('aim'); break;
+      case 'throw': here('flight', 0.5, { reach: 4 }); break;
+      case 'hook': mine('swing', 0.14, { rate: 1.25 }); here('iron', 0.4, { rate: 1.2, reach: 4 }); here('latch', 0.3, { after: 0.04, reach: 4 }); mine('rope', 0.2, { after: 0.1 }); break;
       case 'climb': break;
-      case 'lower': mine('cloth', 0.22); mine('string', 0.12, { rate: 0.6 }); break;
-      case 'creak': mine('string', 0.24, { rate: 0.6, vary: 0.15 }); break;
+      case 'lower': mine('cloth', 0.22); mine('rope', 0.2, { rate: 0.85 }); break;
+      case 'creak': mine(h.player.hang || h.player.climb ? 'rope' : 'timber', 0.35, { vary: 0.12 }); break;
       case 'roll': mine('cloth', 0.2, { rate: 0.85, dull: 3000 }); mine('soft', 0.35, { after: 0.12 }); mine(groundAt(h, p), 0.18, { after: 0.3 }); break;
       case 'fall': mine('thump', 0.55); mine(groundAt(h, p), 0.5, { rate: 0.75 }); mine('cloth', 0.2, { after: 0.05 }); break;
       case 'blow': here('rock', 0.8, { rate: 0.85, reach: 4 }); here('thump', 0.5, { reach: 4 }); break;
       case 'rubble': for (let i = 0; i < 6; i++) here('rock', 0.7 - i * 0.09, { rate: 0.65 + i * 0.08, after: i * 0.13, vary: 0.2, reach: 4 }); break;
-      case 'secret': mine('grind', 0.18, { rate: 1.3 }); mine('click', 0.25); break;
+      case 'secret': mine('grind', 0.35, { rate: 1.2 }); mine('click', 0.25); break;
       case 'find':
         mine('coins', 0.32); mine('cloth', 0.15);
         hud.say(`You found ${e.name}.${FOUND[e.name] ?? ''}`, 'find', 0);
         break;
       case 'fire': tell('fire'); break;
-      case 'caught': mine('crunch', 0.9, { vary: 0 }); mine('bell', 0.4, { rate: 0.35, after: 0.12, vary: 0, dull: 1500 }); break;
-      case 'curtain': here('cloth', 0.6, { rate: 0.55 }); here('chain', 0.12, { rate: 1.2, after: 0.1 }); here('cloth', 0.4, { rate: 0.6, after: 0.5 }); break;
+      case 'caught': mine('crunch', 0.9, { vary: 0 }); mine('toll', 0.35, { rate: 0.8, after: 0.12, vary: 0, dull: 1500 }); break;
+      case 'curtain': here('cloth', 0.6, { rate: 0.55 }); here('keys', 0.12, { rate: 1.2, after: 0.1 }); here('cloth', 0.4, { rate: 0.6, after: 0.5 }); break;
       // A long robe turning on the grass.
       case 'dreamer turns': here('cloth', 0.5, { rate: 0.6, dull: 3000, reach: 4 }); break;
       // The dead: dry breath, and linen dragged over stone.
       case 'dead breathes': here('breath', 0.5, { rate: 0.85, vary: 0.08, reach: 2.6 }); break;
-      case 'dead step': if (h.map.isWater(e.x, e.z, e.y)) here('splash', 0.3, { rate: 0.55, dull: 1800, reach: 2.6 }); here('cloth', 0.34, { rate: 0.55, dull: 2600, reach: 2.4 }); here('soft', 0.4, { rate: 0.62, dull: 1800, reach: 2.4, after: 0.12 }); break;
+      case 'dead step': if (h.map.isWater(e.x, e.z, e.y)) here('wade', 0.45, { rate: 0.7, dull: 1800, reach: 2.6 }); here('drag', 0.5, { rate: 0.9, dull: 2600, reach: 2.4 }); here('cloth', 0.2, { rate: 0.55, dull: 2600, reach: 2.4 }); here('soft', 0.4, { rate: 0.62, dull: 1800, reach: 2.4, after: 0.12 }); break;
       case 'dead hears': here('gasp', 0.7, { rate: 0.85, reach: 4 }); break;
       case 'dead shrinks': here('gasp', 0.5, { rate: 0.62, reach: 3 }); here('cloth', 0.4, { rate: 0.7, reach: 3 }); break;
-      case 'taken': here('gasp', 0.8, { rate: 0.55 }); mine('cloth', 0.5, { rate: 0.6 }); mine('bell', 0.35, { rate: 0.35, after: 0.15, vary: 0, dull: 1200 }); break;
+      case 'taken': here('gasp', 0.8, { rate: 0.55 }); mine('cloth', 0.5, { rate: 0.6 }); mine('toll', 0.3, { rate: 0.75, after: 0.15, vary: 0, dull: 1200 }); break;
       // Stone groaning, and a breath that has been held for four hundred years.
-      case 'king wakes': here('grind', 0.5, { rate: 0.5, reach: 8 }); here('breath', 0.9, { rate: 0.42, after: 1.2, reach: 8 }); mine('bell', 0.3, { rate: 0.22, after: 0.6, vary: 0, dull: 700 }); break;
-      case 'king step': here('thump', 0.55, { rate: 0.55, dull: 1400, reach: 5 }); here('chain', 0.16, { rate: 0.5, after: 0.18, dull: 2600, reach: 4 }); here('cloth', 0.25, { rate: 0.45, after: 0.1, reach: 3 }); break;
+      case 'king wakes': here('grind', 1, { rate: 0.55, reach: 8 }); here('breath', 0.9, { rate: 0.42, after: 1.2, reach: 8 }); here('moan', 0.5, { rate: 0.6, after: 2.2, reach: 8, dull: 1500 }); mine('toll', 0.4, { rate: 0.5, after: 0.6, vary: 0, dull: 700 }); break;
+      case 'king step': here('thump', 0.55, { rate: 0.55, dull: 1400, reach: 5 }); here('mail', 0.3, { rate: 0.55, after: 0.18, dull: 2600, reach: 4 }); here('cloth', 0.25, { rate: 0.45, after: 0.1, reach: 3 }); break;
       case 'fright': tell('fear'); break;
       case 'dreamer stirs': here('mutter', 0.4, { rate: 0.6, dull: 1800, reach: 4 }); hud.say(pick(STIRRED), 'suspicious', side(h, e)); break;
-      case 'woken': here('growl', 0.55, { rate: 0.5, dull: 1800, reach: 5 }); mine('bell', 0.3, { rate: 0.4, vary: 0, dull: 1500 }); break;
-      case 'enter': mine('cloth', 0.4, { rate: 0.7 }); mine('whoosh', 0.3, { rate: 0.45, dull: 1400 }); mine('bell', 0.14, { rate: 0.5, after: 0.5, vary: 0, dull: 1800 }); break;
-      case 'won': mine('bell', 0.3, { rate: 0.6, vary: 0 }); mine('coins', 0.35, { after: 0.3 }); break;
+      case 'woken': here('growl', 0.55, { rate: 0.5, dull: 1800, reach: 5 }); mine('bowl', 0.5, { rate: 0.5, vary: 0, dull: 1500 }); break;
+      case 'enter': mine('cloth', 0.4, { rate: 0.7 }); mine('swing', 0.35, { rate: 0.45, dull: 1400 }); mine('bowl', 0.35, { rate: 0.75, after: 0.5, vary: 0, dull: 1800 }); break;
+      case 'won': mine('bowl', 0.6, { vary: 0 }); mine('coins', 0.35, { after: 0.3 }); break;
     }
   }
 }
 
-let beat = 0;
-/** The sounds that are always there: weather, nearby fires, and your own heart. Once a frame, with where you look. */
+let beat = 0, dread = 0, winded = 0, gulp = 0, stray = 8;
+let brook: { map: VaultMap; tiles: { x: number; z: number }[] } | null = null;
+/** Running water, nearest to you. A moat lies still. */
+function river(h: Heist): { x: number; y: number; z: number } | null {
+  if (!h.map.haunted) return null;
+  if (brook?.map !== h.map) {
+    brook = { map: h.map, tiles: [] };
+    for (let y = 0; y < h.map.height; y++) for (let x = 0; x < h.map.width; x++) if (h.map.at(x, y) === 'w') brook.tiles.push({ x: x * TILE + 1, z: y * TILE + 1 });
+  }
+  const p = h.player, away = (t: { x: number; z: number }) => Math.hypot(t.x - p.x, t.z - p.z);
+  return brook.tiles.length ? { ...brook.tiles.reduce((a, b) => (away(a) <= away(b) ? a : b)), y: 0 } : null;
+}
+
+type Place = 'trees' | 'halls' | 'nave' | 'crypt' | 'heights';
+/** What a place lets out now and then, when nobody is there: how loud. */
+const STRAY: Record<Place, readonly (readonly [Sample, number])[]> = {
+  trees: [['owl', 0.5], ['owl', 0.5], ['dog', 0.4], ['whistle', 0.35], ['wings', 0.3]],
+  halls: [['timber', 0.5], ['timber', 0.5], ['whistle', 0.35], ['rat', 0.4], ['settle', 0.35]],
+  nave: [['wings', 0.5], ['timber', 0.5], ['whistle', 0.5], ['settle', 0.4]],
+  crypt: [['drip', 0.6], ['drip', 0.6], ['drip', 0.6], ['settle', 0.6], ['whistle', 0.4]],
+  heights: [['rope', 0.4], ['whistle', 0.5], ['wings', 0.5], ['timber', 0.5]],
+};
+
+/** The sounds that are always there: the place, nearby fires, and your own body. Once a frame, with where you look. */
 export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void {
   const p = h.player, t = tileOf(p.x, p.z), floor = h.floor(), out = h.map.outside(t.x, t.y, floor), zone = h.map.zone(t.x, t.y, floor);
+  const under = !!h.map.haunted && !out && zone !== 'chapel' && zone !== 'house';
   sound.listen(p.x, p.y + p.eye, p.z, yaw, pitch);
-  sound.space(out ? 'open' : zone === 'chapel' || h.level.frames ? 'hall' : 'room');
-  const high = Math.min(1, p.y / (2 * STOREY));
-  sound.loop('wind', !h.map.sky ? 0.012 : out ? 0.05 + high * 0.08 : 0.025, 'wind', undefined, out ? 5000 : 350);
-  if (h.map.sky) sound.loop('night', out ? 0.02 * (1 - high * 0.6) : 0.005, 'night', undefined, out ? 9000 : 900);
+  sound.space(out ? 'open' : under ? 'crypt' : zone === 'chapel' || h.level.frames ? 'hall' : 'room');
+  const ear = hearing(h), quiet = 1 - dread * 0.75, high = Math.min(1, p.y / (4 * STOREY));
+  // Each place has an air of its own, and one fades into the next as you go through the door.
+  const place: Place = out || zone === 'scaffold' ? (high > 0.4 ? 'heights' : 'trees') : under ? 'crypt' : zone === 'chapel' || h.level.frames ? 'nave' : 'halls';
+  sound.loop(place, { trees: 0.2, halls: 0.13, nave: 0.17, crypt: 0.22, heights: 0.16 + high * 0.14 }[place] * quiet, `air ${place}`, undefined, out ? 9000 : 6000, 2, 0.7);
+  if (h.map.sky && !h.map.haunted) sound.loop('night', out ? 0.016 * (1 - high * 0.7) * quiet : 0.003, 'night', undefined, out ? 8000 : 900, 2, 0.7);
+  const water = river(h);
+  if (water) sound.loop('river', 0.8 * (1 - dread * 0.4), 'river', ear.hear(water), 6000, 2.4);
+  // Now and then the place itself: an owl, a beam settling, a drop. Never while somebody has your attention.
+  if (h.phase === 'playing' && (stray -= dt) < 0) {
+    stray = (place === 'crypt' ? 5 : 13) + Math.random() * (place === 'crypt' ? 12 : 22);
+    if (dread < 0.25 && !h.map.noon) { const [name, gain] = pick(STRAY[place]); far(h, name, gain); }
+  }
   // The four nearest fires crackle, each from its own hearth or bracket.
   const fires = [...h.light.torches.filter((f) => f.lit && (f.flame === undefined || f.brazier)).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
     .map((f) => ({ f, d: Math.hypot(f.x - p.x, f.z - p.z, f.y - p.y) })).filter((o) => o.d < 14).sort((a, b) => a.d - b.d).slice(0, 4);
-  const ear = hearing(h);
   for (const { f } of fires) sound.loop('fire', 0.3 * f.big, `fire ${f.x} ${f.y} ${f.z}`, ear.hear(f), 7000, 1.3);
-  // Your heart, when somebody is close to knowing.
+
+  // How near somebody is to having you.
   let worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));
   for (const d of h.dreamers) worst = Math.max(worst, d.awake);
   for (const d of h.dead) if (d.state === 'hunt' || d.state === 'grope') worst = Math.max(worst, 0.9 - Math.hypot(d.x - p.x, d.z - p.z) * 0.09);
   if (h.king?.awake) worst = Math.max(worst, 0.95 - Math.hypot(h.king.x - p.x, h.king.z - p.z, (h.king.y - p.y) * 2) * 0.05);
+  const live = h.phase === 'playing';
+  // The place holds its breath, and something low comes up from under it. It rises quicker than it lets go.
+  const to = live ? worst : 0;
+  dread += (to - dread) * Math.min(1, dt / (to > dread ? 0.9 : 3.5));
+  sound.loop('dread', dread ** 1.5 * 0.4, 'dread', undefined, 500 + dread * 2500, 2, 0.4);
+
+  // Your own lungs: a run has to be paid for, and fear is hard to keep quiet. Nobody hears it but you.
+  winded = clamp(winded + dt * (live && Math.hypot(p.vx, p.vz) > CONFIG.player.walkSpeed * 1.2 ? 0.16 : -0.14), 0, 1);
+  if (live && winded > 0.35) sound.loop('pant', (winded - 0.35) * 0.55, 'pant', undefined, 5000, 2, 0.5);
+  gulp -= dt;
+  if (live && worst > 0.55 && winded < 0.35 && gulp < 0) { gulp = 5 + Math.random() * 4; sound.play('scared', { gain: 0.16 + worst * 0.12, rate: 0.95, dull: 4500 }); }
+
   beat -= dt;
-  if (worst < 0.2 || beat > 0 || h.phase !== 'playing') return;
+  if (worst < 0.2 || beat > 0 || !live) return;
   beat = 1.5 - worst * 0.65;
   sound.play('heart', { gain: 0.25 + worst * 0.5, rate: 1 + worst * 0.35, vary: 0 });
 }

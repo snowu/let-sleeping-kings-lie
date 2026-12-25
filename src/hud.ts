@@ -183,7 +183,7 @@ function heists(hall = false): string {
 }
 
 /** The sound slider, for the title and the pause card. */
-const volume = () => `<label class="volume">Volume <input type="range" min="0" max="100" value="${sound.silent ? 0 : Math.round(sound.volume * 100)}" aria-label="Volume"></label>`;
+const volume = () => `<div class="volume"><label>Volume <input type="range" min="0" max="100" value="${sound.silent ? 0 : Math.round(sound.volume * 100)}" aria-label="Volume"></label><a href="https://github.com/snowu/let-sleeping-kings-lie/blob/main/docs/credits.md" target="_blank" rel="noopener">Sound credits</a></div>`;
 
 const TOUCH = '<p class="how">Left thumb: move, and push far to run. Right thumb: look. Hold the bow to draw, slide to aim, let go to shoot.</p>';
 
