@@ -428,7 +428,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 **Every sound made again** (asked for by the owner: the voices were poor, and "sound design is key to the experience, more than most things"). What is decided is that; how it is done below is proposed.
 
-- **Voices.** Most mutters are now real people: sentences four Britons read out for a speech corpus, which happened to suit a bored guard. Shouts and challenges come from a model that can raise its voice, copying the same four. A take is kept only if one listener makes out the words and another, which knows real recordings, hears a man. `scripts/voices.py`. To go further still, record actors: the files are `public/sound/say/<man>-<line>-<number>.mp3`.
+- **Voices.** What they mutter on a quiet round is now real people: sentences four Britons read out for a speech corpus, which happened to suit a bored guard. Shouts and challenges come from a model that can raise its voice, copying the same four. A take is kept only if one listener makes out the words and another, which knows real recordings, hears a man. `scripts/voices.py`. To go further still, record actors: the files are `public/sound/say/<man>-<line>-<number>.mp3`.
 - **A guard sounds like a guard.** Iron heels and shifting mail, a little different for each. Your own steps are soft leather. You can tell them apart with your eyes shut.
 - **Six places have an air of their own:** trees, halls, the chapel, the crypt, the heights and the river. One fades into the next. The nearest walls answer first in the echo, so a passage sounds smaller than a nave.
 - **Far off**, now and then: an owl, a dog, a beam, a drop of water. Never anything a guard could make, never close, and never while somebody is on to you.

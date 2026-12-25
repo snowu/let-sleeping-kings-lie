@@ -1,6 +1,6 @@
 """Speaks the guards' lines in src/audio/lines.json, as four different men, into public/sound/say.
 
-Most of what they mutter on a quiet round is real: sentences those four people read out for the VCTK corpus
+What they mutter on a quiet round is real: sentences those four people read out for the VCTK corpus
 (CC BY 4.0), which happened to suit. They are the lines under `read`.
 
 The rest come from Chatterbox (MIT), which can raise its voice, modelled on the same four, who were
@@ -12,7 +12,8 @@ knows real recordings hears a person in the right mood, and another can make out
     m/      ResembleAI/chatterbox: ve, t3_cfg and s3gen .safetensors, tokenizer.json, conds.pt
     wh/     openai/whisper-small.en          clap/   laion/clap-htsat-unfused
     v*.arrow   kth-tmh/vctk, parts 00, 04, 10 and 14 of 27
-  venv/bin/python scripts/voices.py <that folder>      (add `mix` to redo only tone and level; it carries on where it stopped)
+  venv/bin/python scripts/voices.py <that folder>      (it carries on where it stopped; add
+    `mix` to redo only tone and level, or `again 3-chase-1 ...` for another go at those lines)
 """
 import difflib
 import io
@@ -139,10 +140,16 @@ def record(job):
         S['tts'].prepare_conditionals(str(home / 'ref' / f'{m}-{ref}.wav'), exaggeration=feeling)
         S['men'][m, ref] = S['tts'].conds
     S['tts'].conds, S['most'] = S['men'][m, ref], 34 + 4 * len(text)
-    best = None
-    for take in range(tries):
+    best, had, first = None, home / 'takes' / f'{name}.npy', 0
+    if had.exists():
+        # Another go at a line he has said before: with more in it, and only kept if it is better.
+        x = np.load(had).astype(float)
+        words, real = listen(x, mood == 'shout')
+        same = difflib.SequenceMatcher(None, plain(words), plain(text)).ratio()
+        best, first, feeling = (1.6 * same + 0.9 * real, x, same, real, -1, words), 10, feeling + 0.2
+    for take in range(first, first + tries):
         S['torch'].manual_seed(take * 1000 + m * 100 + i)
-        more = feeling + (0.15 * take if mood == 'shout' else 0.2 * take)
+        more = feeling + (take - first) * (0.15 if mood == 'shout' else 0.1 if first else 0.2)
         x = trim(S['tts'].generate(text, exaggeration=more, cfg_weight=close)[0].numpy().astype(float))
         words, real = listen(x, mood == 'shout')
         same = difflib.SequenceMatcher(None, plain(words), plain(text)).ratio()
@@ -192,7 +199,7 @@ def main():
             (home / 'ref').mkdir(exist_ok=True)
             with get_context('spawn').Pool(4) as p:
                 p.map(reference, range(len(MEN)))
-        left = [j for j in sorted(jobs, key=lambda j: LINES[j[1]]['mood'] != 'shout') if not (home / 'takes' / '{}-{}-{}.npy'.format(*j)).exists()]
+        left = [j for j in sorted(jobs, key=lambda j: LINES[j[1]]['mood'] != 'shout') if '{}-{}-{}'.format(*j) in sys.argv or not (home / 'takes' / '{}-{}-{}.npy'.format(*j)).exists()]
         with get_context('spawn').Pool(2) as p:
             p.map(read, range(len(MEN)))
         if left:

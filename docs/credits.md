@@ -84,7 +84,7 @@ A few remain from the first version, CC0, from the npm package [`game-sound-effe
 
 **The guards' voices.** Two kinds, both in `public/sound/say/`:
 
-- Most of what they mutter on a quiet round is real people: sentences read by speakers p227, p245, p270 and p286 of the [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (Yamagishi, Veaux and MacDonald, University of Edinburgh, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They are listed under `read` in `src/audio/lines.json`, and were trimmed and levelled.
+- What they mutter on a quiet round is real people: sentences read by speakers p227, p245, p270 and p286 of the [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (Yamagishi, Veaux and MacDonald, University of Edinburgh, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They are listed under `read` in `src/audio/lines.json`, and were trimmed and levelled.
 - The rest is synthetic speech, not recordings of actors: [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI (MIT), modelled on the same four speakers. Chatterbox hides an inaudible mark in what it makes, to say so. `scripts/voices.py` keeps the best of several readings. The models are not in this project.
 
 **Lettering.** Grenze Gotisch and Spectral, under the SIL Open Font License, through Fontsource.
