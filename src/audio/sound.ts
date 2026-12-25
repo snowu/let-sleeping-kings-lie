@@ -212,15 +212,13 @@ export class Sound {
 
   /** A place around your head. How loud it is there is ours to say, not the panner's. */
   private panner(h: Heard): Spot {
-    const c = this.ctx!, s: Spot = { in: c.createGain(), out: c.createGain(), pans: [] };
-    for (const [model, share] of [['HRTF', 0.4], ['equalpower', 0.85]] as const) {
-      const p = c.createPanner(), g = c.createGain();
-      p.panningModel = model;
-      p.rolloffFactor = 0;
-      g.gain.value = share;
-      s.in.connect(g).connect(p).connect(s.out);
-      s.pans.push(p);
-    }
+    const c = this.ctx!, p = c.createPanner(), s: Spot = { in: c.createGain(), out: c.createGain(), pans: [p] };
+    // One panner, and only one. It delays the sound a little for the far ear, so a second path beside it
+    // cancels some notes and leaves the rest ringing, like a voice in a pipe.
+    p.panningModel = 'HRTF';
+    p.rolloffFactor = 0;
+    s.in.gain.value = 0.85;
+    s.in.connect(p).connect(s.out);
     this.put(s, h);
     return s;
   }
