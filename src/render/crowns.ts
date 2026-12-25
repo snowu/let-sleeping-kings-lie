@@ -98,8 +98,27 @@ function plaited(s: Solid): void {
   }
 }
 
+/** The First King: gold leaf beaten thin, made in a night, for a burial. */
+function buried(s: Solid): void {
+  const R = 0.3;
+  band(s, R, 0.05, 0.12, 0.004, 'brass');
+  ring(s, R + 0.004, 0.05, 0.007, 'brass'); ring(s, R + 0.008, 0.12, 0.007, 'brass');
+  // Laurel, all leaning one way. A few leaves are gone.
+  for (let i = 0; i < 26; i++) {
+    if (i === 7 || i === 15 || i === 16) continue;
+    const a = (i / 26) * Math.PI * 2, high = 0.17 + 0.05 * Math.sin(i * 4.1), lean = 0.32 + 0.1 * Math.sin(i * 2.7);
+    for (const side of [0.006, -0.006]) s.sheet((u, v) => {
+      const w = (u * 2 - 1) * 0.034 * Math.sin(Math.min(1, v * 1.02) * Math.PI) ** 0.8, k = R + 0.006 + side + 0.05 * v * v - 0.012 * (1 - (u * 2 - 1) ** 2), t = a + (v * lean * high + w) / R;
+      return [Math.cos(t) * k, 0.1 + high * v - w * 0.3, Math.sin(t) * k];
+    }, 4, 9, 'brass');
+    if (i % 4 === 1) ball(s, around(a + 0.09, R + 0.02, 0.15), 0.012, 'bone');
+  }
+  // One dark stone, over the brow.
+  ball(s, [0, 0.09, R + 0.012], 0.026, 'violet');
+}
+
 /** The crown each heist is about. */
-export const CROWNS: Record<string, (s: Solid) => void> = { 'crown-vault-01': jewelled, 'crown-estate': oaken, 'crown-tower': belled, 'crown-noon': plaited };
+export const CROWNS: Record<string, (s: Solid) => void> = { 'crown-vault-01': jewelled, 'crown-estate': oaken, 'crown-tower': belled, 'crown-crypt': buried, 'crown-noon': plaited };
 
 /** What a crown lies on in the gallery. */
 export function cushion(s: Solid, paint: Colour): void {

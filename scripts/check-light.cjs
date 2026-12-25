@@ -40,6 +40,12 @@ const SPOTS = [ // tile x, tile y, degrees, extras
   ['gallery: by the king', 4.5, 6, 0, { level: 'gallery' }],
   ['test room: the dark hall', 6, 6.4, -90, { level: 'test-dead' }],
   ['test room: by your torch', 10.5, 6.4, -90, { level: 'test-dead', torch: true }],
+  ['crypt: churchyard', 5, 23.5, -40, { level: 'crypt', up: 2 }],
+  ['crypt: gallery of kings', 9.5, 14.5, -60, { level: 'crypt', up: 1 }],
+  ['crypt: bone house, your torch', 28.5, 18.5, -60, { level: 'crypt', up: 1, torch: true }],
+  ['crypt: tomb', 26.5, 12.5, -90, { level: 'crypt' }],
+  ['crypt: tomb, your torch', 26.5, 12.5, -90, { level: 'crypt', torch: true }],
+  ['crypt: by the black water', 11, 9.5, -60, { level: 'crypt' }],
   ['noon: under a tree', 4.5, 22, 0, { level: 'noon' }],
   ['noon: in the round', 8.5, 9.5, 0, { level: 'noon' }],
   ['estate: keep roof', 34, 26, 0, { level: 'estate', up: 2 }],
@@ -59,7 +65,7 @@ const SPOTS = [ // tile x, tile y, degrees, extras
       Object.assign(p, { x: x * 2, px: x * 2, y: 3 * extra.up || 0, py: 3 * extra.up || 0, z: y * 2, pz: y * 2, yaw, torch: !!extra.torch, flare: 1, crown: true, arrow: 'fire', drawn: extra.nocked ? 1 : 0 });
       h.light.fire.lit = false;
       if (extra.fire) h.light.burn(extra.fire[0] * 2, extra.fire[1] * 2);
-      [...h.guards, ...h.dead].forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
+      [...h.guards, ...h.dead, ...(h.king ? [h.king] : [])].forEach((g) => { g.x = g.px = g.z = g.pz = 1; });
       h.light.torches.forEach((t, i) => { t.lit = !(extra.off ?? []).includes(i); });
       if (extra.open) { const d = h.map.doorAt(...extra.open); d.t = 1; h.light.changed(d); }
       view.shared.uShowLight.value = 1;
@@ -72,6 +78,8 @@ const SPOTS = [ // tile x, tile y, degrees, extras
         const d = Math.hypot(fx - p.x, fz - p.z);
         // Only clear floor, near enough that a pixel is smaller than a cell of the grid.
         if (d > 9 || h.map.ramp(Math.floor(fx / 2), Math.floor(fz / 2), floor) || blocked(p.x, p.z, fx, fz) || h.map.solidAt(fx, fz, floor)) continue;
+        // Water lies lower than the floor does.
+        if ([0.3, 0, -0.3].some((o) => h.map.isWater(fx + o, fz, floor * 3) || h.map.isWater(fx, fz + o, floor * 3))) continue;
         if (floor && [0.3, -0.3].some((o) => h.map.isOpen(Math.floor((fx + o) / 2), Math.floor(fz / 2), floor - 1) || h.map.isOpen(Math.floor(fx / 2), Math.floor((fz + o) / 2), floor - 1))) continue;
         if ([0.3, -0.3].some((o) => h.map.solidAt(fx + o, fz, floor) || h.map.solidAt(fx, fz + o, floor) || blocked(p.x, p.z, fx + o, fz + o))) continue;
         // Props, and the flames of a fire, stand between you and some of the floor behind them.

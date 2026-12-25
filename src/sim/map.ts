@@ -44,6 +44,10 @@ export type Zone = 'hall' | 'vault' | 'crypt' | 'yard' | 'house' | 'chapel' | 'r
 export interface MapOptions {
   /** Open to the night above its top storey. */
   sky?: boolean;
+  /** The storey that is level with the ground outside, if there are cellars under it. */
+  earth?: Floor;
+  /** Once a false wall is open, anyone walks through it. */
+  haunted?: boolean;
   /** Midday in a dream: fully lit, everywhere. */
   noon?: boolean;
   zone: (x: number, y: number, floor: Floor) => Zone;
@@ -77,6 +81,8 @@ export class VaultMap {
   readonly floors: number;
   readonly sky: boolean;
   readonly noon: boolean;
+  readonly earth: Floor;
+  readonly haunted: boolean;
   /** Can you walk from storey to storey? */
   readonly stairs: boolean;
   private readonly ramps = new Map<number, Ramp>();
@@ -91,6 +97,8 @@ export class VaultMap {
     this.floors = this.layers.length;
     this.sky = !!options.sky;
     this.noon = !!options.noon;
+    this.earth = options.earth ?? 0;
+    this.haunted = !!options.haunted;
     this.height = this.rows.length;
     this.width = this.rows[0].length;
     if (this.layers.some((l) => l.length !== this.height)) throw new Error('Every storey must be the same size');
@@ -284,7 +292,7 @@ export class VaultMap {
       const c = layer ? layer[ty]?.[tx] ?? '#' : this.at(tx, ty, floor);
       if (c === '#') return true;
       // Most tiles are bare floor. This runs tens of thousands of times when a door swings.
-      if (c !== '.' && c !== 'v' && c !== '_' && c !== ',' && c !== ':' && c !== '"') {
+      if (c !== '.' && c !== 'v' && c !== '_' && c !== ',' && c !== ':' && c !== '"' && c !== 'w') {
         if (this.isWall(tx, ty, floor)) return true;
         // The top of a flight is higher than your eyes.
         const ramp = this.ramp(tx, ty, floor);
@@ -325,6 +333,8 @@ export class VaultMap {
   }
 
   zone(x: number, y: number, floor: Floor = 0): Zone { return this.options.zone(x, y, floor); }
+  /** Black water, to the shins. */
+  isWater(x: number, z: number, y = 0): boolean { const t = tileOf(x, z); return y < 0.3 && this.at(t.x, t.y) === 'w'; }
   /** Leaves to crouch in. */
   isBush(x: number, y: number): boolean { return this.at(x, y) === '"'; }
 
@@ -341,7 +351,7 @@ export class VaultMap {
     const t = tileOf(x, z);
     if ((!floor && this.isMoss(t.x, t.y)) || this.mossPatch(x, z, floor)) return CONFIG.noise.mossFactor;
     if (this.outside(t.x, t.y, floor)) return floor ? 1 : { ',': CONFIG.noise.grassFactor, '"': CONFIG.noise.leafFactor, ':': CONFIG.noise.gravelFactor }[this.at(t.x, t.y)] ?? 1;
-    return floor ? CONFIG.noise.boardFactor : 1;
+    return floor > this.earth ? CONFIG.noise.boardFactor : 1;
   }
 }
 

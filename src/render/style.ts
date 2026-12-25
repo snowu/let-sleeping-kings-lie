@@ -7,6 +7,7 @@ import { HUES, LIGHT_GLSL, Shared } from './light';
 const SURFACES = {
   stone: ['stone', 3], ceil_stone: ['stone', 4], ashlar: ['ashlar', 3], plaster: ['plaster', 5], timber: ['timber', 0],
   flags: ['flags', 4], boards: ['boards', 2.5], ceil_boards: ['boards', 3], ceiling: ['ceiling', 4], slates: ['slates', 3], leads: ['plaster', 6],
+  water: ['water', 5],
   grass: ['grass', 4], moss: ['moss', 3], gravel: ['gravel', 3],
   door: ['door', 0], cracked: ['cracked', 0], sealed: ['sealed', 0], drape: ['drape', 0], mural: ['mural', 0], glass: ['glass', 0], rose: ['rose', 0],
   palette: ['', 0],
@@ -83,19 +84,19 @@ export class Stylist {
   surface(tex: Surface): THREE.ShaderMaterial {
     const [name, metres] = SURFACES[tex];
     if (this.shared.uDay.value) return this.day.material(this.get(name === 'stone' || name === 'slates' ? 'hedge' : name || 'palette'), name, metres, false);
-    return this.make(name ? this.get(name) : this.get('palette'), { metres, papered: !!name, pane: tex === 'glass' || tex === 'rose' });
+    return this.make(name ? this.get(name) : this.get('palette'), { metres, papered: !!name, pane: tex === 'glass' || tex === 'rose', wet: tex === 'water' });
   }
 
   /** For models, which take their colours from the palette. */
   /** `shine`: it is polished, like a crown. */
   model(fixed = -1, shine = false): THREE.ShaderMaterial { return this.make(this.get('palette'), { model: true, fixed, shine }); }
 
-  private make(map: THREE.Texture, o: { papered?: boolean; metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean }): THREE.ShaderMaterial {
+  private make(map: THREE.Texture, o: { papered?: boolean; metres?: number; pane?: boolean; model?: boolean; fixed?: number; shine?: boolean; wet?: boolean }): THREE.ShaderMaterial {
     if (this.shared.uDay.value && o.model && (o.fixed ?? -1) < 0) return this.day.material(map, '', 0, true);
     return new THREE.ShaderMaterial({
       uniforms: {
         ...this.shared, map: { value: map }, ...skin(this.get('kinds'), this.get('cards')), uPalette: { value: +!o.papered },
-        uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uShine: { value: +!!o.shine }, uFixed: { value: o.fixed ?? -1 },
+        uModel: { value: +!!o.model }, uMetres: { value: o.metres ?? 0 }, uPane: { value: +!!o.pane }, uShine: { value: +!!o.shine }, uWet: { value: o.wet ? 0.8 : 0 }, uFixed: { value: o.fixed ?? -1 },
       },
       vertexShader: VERT_PS2(VERT), fragmentShader: FRAG_PS2(TONE), side: o.model || !o.papered ? THREE.DoubleSide : THREE.FrontSide,
     });

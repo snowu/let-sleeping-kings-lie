@@ -17,8 +17,9 @@ const STEP: Record<Ground, [number, number]> = { stone: [1, 0.86], grass: [0.9, 
 function groundAt(h: Heist, at: Vec): Ground {
   const t = tileOf(at.x, at.z), floor = floorAt(at.y ?? 0);
   if ((!floor && h.map.isMoss(t.x, t.y)) || h.map.mossPatch(at.x, at.z, floor)) return 'soft';
+  if (floor && floor === h.map.earth && h.map.zone(t.x, t.y, floor) === 'yard') return 'grass';
   if (h.map.outside(t.x, t.y, floor)) return floor ? 'stone' : ({ ',': 'grass', '"': 'leaves', ':': 'gravel' } as Record<string, Ground>)[h.map.at(t.x, t.y)] ?? 'stone';
-  return floor ? 'boards' : 'stone';
+  return floor > h.map.earth ? 'boards' : 'stone';
 }
 
 const STIRRED = ['Was that tree there before?', 'Something moved.', 'Who is that?', 'I dreamt I saw someone.'];
@@ -108,6 +109,7 @@ export function voice(h: Heist, hud: Hud): void {
         mine(g, loud * weight * (p.boots ? 0.6 : 1), { rate: rate * (e.crouched ? 0.92 : 1), dull: e.crouched ? 1800 : 6000 });
         if (!e.crouched) mine('cloth', 0.05 * weight, { dull: 2500 });
         if (e.clink) mine('chink', 0.1, { rate: 1.15 });
+        if (h.map.isWater(p.x, p.z, p.y)) mine('splash', e.crouched ? 0.05 : 0.26, { rate: e.crouched ? 0.6 : 0.8, dull: e.crouched ? 1200 : 5000 });
         break;
       }
       case 'guardStep': {
@@ -198,10 +200,13 @@ export function voice(h: Heist, hud: Hud): void {
       case 'dreamer turns': here('cloth', 0.5, { rate: 0.6, dull: 3000, reach: 4 }); break;
       // The dead: dry breath, and linen dragged over stone.
       case 'dead breathes': here('breath', 0.5, { rate: 0.85, vary: 0.08, reach: 2.6 }); break;
-      case 'dead step': here('cloth', 0.34, { rate: 0.55, dull: 2600, reach: 2.4 }); here('soft', 0.4, { rate: 0.62, dull: 1800, reach: 2.4, after: 0.12 }); break;
+      case 'dead step': if (h.map.isWater(e.x, e.z, e.y)) here('splash', 0.3, { rate: 0.55, dull: 1800, reach: 2.6 }); here('cloth', 0.34, { rate: 0.55, dull: 2600, reach: 2.4 }); here('soft', 0.4, { rate: 0.62, dull: 1800, reach: 2.4, after: 0.12 }); break;
       case 'dead hears': here('gasp', 0.7, { rate: 0.85, reach: 4 }); break;
       case 'dead shrinks': here('gasp', 0.5, { rate: 0.62, reach: 3 }); here('cloth', 0.4, { rate: 0.7, reach: 3 }); break;
       case 'taken': here('gasp', 0.8, { rate: 0.55 }); mine('cloth', 0.5, { rate: 0.6 }); mine('bell', 0.35, { rate: 0.35, after: 0.15, vary: 0, dull: 1200 }); break;
+      // Stone groaning, and a breath that has been held for four hundred years.
+      case 'king wakes': here('grind', 0.5, { rate: 0.5, reach: 8 }); here('breath', 0.9, { rate: 0.42, after: 1.2, reach: 8 }); mine('bell', 0.3, { rate: 0.22, after: 0.6, vary: 0, dull: 700 }); break;
+      case 'king step': here('thump', 0.55, { rate: 0.55, dull: 1400, reach: 5 }); here('chain', 0.16, { rate: 0.5, after: 0.18, dull: 2600, reach: 4 }); here('cloth', 0.25, { rate: 0.45, after: 0.1, reach: 3 }); break;
       case 'fright': tell('fear'); break;
       case 'dreamer stirs': here('mutter', 0.4, { rate: 0.6, dull: 1800, reach: 4 }); hud.say(pick(STIRRED), 'suspicious', side(h, e)); break;
       case 'woken': here('growl', 0.55, { rate: 0.5, dull: 1800, reach: 5 }); mine('bell', 0.3, { rate: 0.4, vary: 0, dull: 1500 }); break;
@@ -229,6 +234,7 @@ export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void
   let worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));
   for (const d of h.dreamers) worst = Math.max(worst, d.awake);
   for (const d of h.dead) if (d.state === 'hunt' || d.state === 'grope') worst = Math.max(worst, 0.9 - Math.hypot(d.x - p.x, d.z - p.z) * 0.09);
+  if (h.king?.awake) worst = Math.max(worst, 0.95 - Math.hypot(h.king.x - p.x, h.king.z - p.z, (h.king.y - p.y) * 2) * 0.05);
   beat -= dt;
   if (worst < 0.2 || beat > 0 || h.phase !== 'playing') return;
   beat = 1.5 - worst * 0.65;

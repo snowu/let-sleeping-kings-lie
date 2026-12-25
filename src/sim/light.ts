@@ -143,7 +143,7 @@ export class LightField {
         const dx = x - torch.x, dz = z - torch.z, f = falloff(Math.sqrt(dx * dx + dz * dz + up * up), torchRadius) * torchPower;
         const tx = Math.floor(x / TILE), ty = Math.floor(z / TILE);
         if (tx !== lastX || ty !== lastY) { lastX = tx; lastY = ty; tile = map.at(tx, ty, floor); }
-        if (tile === '#' || (tile !== '.' && tile !== '_' && map.solidAt(x, z, floor))) { solid.push(i); continue; }
+        if (tile === '#' || (tile !== '.' && tile !== '_' && tile !== 'w' && map.solidAt(x, z, floor))) { solid.push(i); continue; }
         if (f <= 0) continue;
         // Boards hide the lamps below them.
         if (floor > home && !map.isOpen(tx, ty, floor - 1)) continue;

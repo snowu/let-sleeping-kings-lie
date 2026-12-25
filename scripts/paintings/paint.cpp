@@ -49,7 +49,7 @@ static inline float spire(V p, float r, float h, int sides) {
 static inline float arch(float x, float y, float w, float k = 1.5f) { x = fabsf(x); if (y < 0) return x - w; float R = w * k; return len2(x + R - w, y) - R; }
 struct Hit { float d; int m; };
 static inline void add(Hit &h, float d, int m) { if (d < h.d) h = {d, m}; }
-enum { STONE = 1, FLOOR, GOLD, RED, ROOF, LEAF, GRASS, WATER, DARK, WOOD, FLESH, BLUE, ROCK, BRONZE, IRON, PATH, PALE, GLASS, OCHRE, HAIR, GREEN, FIRE };
+enum { STONE = 1, FLOOR, GOLD, RED, ROOF, LEAF, GRASS, WATER, DARK, WOOD, FLESH, BLUE, ROCK, BRONZE, IRON, PATH, PALE, GLASS, OCHRE, HAIR, GREEN, FIRE, LILY };
 static int scene = 0;
 static V SUN, SUNC;
 
@@ -219,13 +219,8 @@ static Hit tower(V p) {
   for (auto s : {V{-38, -30, 150}, V{-29, -33, 171}, V{44, -28, 190}, V{-60, -25, 210}}) { V q = p - s; if (len2(q.x, q.z) > 12) { h.d = min(h.d, max(1.f, len2(q.x, q.z) - 7)); continue; } add(h, box(q - V{0, 8, 0}, {2.6f, 12, 2.6f}), STONE); add(h, spire(q - V{0, 20, 0}, 3, 14, 8), ROOF); }
   return h;
 }
-// 4. The wall painting in the chapel: the king asleep on his own tomb, and three who watch him.
-static Hit mural(V p) {
-  Hit h = {p.y, FLOOR};
-  // Gilded niches in a wall.
-  { float x = rep(p.x, 1.24f); if (fabsf(p.x) > 1.86f) x = fabsf(p.x) - 1.24f; float n = arch(x, p.y - 2.05f, .5f, 1.5f), w = 6.75f - p.z; add(h, max(w, -max(n, p.z - 7.5f)) * .8f, STONE); add(h, max(7.35f - p.z, n - .02f), OCHRE);
-    add(h, max(max(fabsf(n - .05f) - .045f, fabsf(p.z - 6.72f) - .07f), .3f - p.y) * .8f, PALE); add(h, seg({fabsf(fabsf(p.x) - .62f), p.y, p.z}, {0, .3f, 6.66f}, {0, 2.05f, 6.66f}, .05f), PALE); add(h, box({fabsf(fabsf(p.x) - .62f), p.y - 2.05f, p.z - 6.66f}, {.09f, .05f, .09f}) - .01f, GOLD); }
-  add(h, box(p - V{0, .14f, 6.2f}, {2.6f, .14f, .62f}), PALE); add(h, box(p - V{0, .05f, 5.2f}, {1.75f, .05f, .85f}), PALE);
+// A king asleep on a tomb.
+static void bier(Hit &h, V p) {
   // The tomb: a plinth, a row of blind arches, a heavy lid.
   { V c = p - V{0, .55f, 5.2f}; float b = box(c, {1.36f, .45f, .42f}); b = max(b, -max(max(arch(rep(c.x, .34f), c.y - .08f, .12f, 1.5f), -.32f - c.y), c.z + .36f)); add(h, b, PALE); add(h, min(box(c - V{0, .47f, 0}, {1.46f, .05f, .5f}), box(c - V{0, -.42f, 0}, {1.44f, .06f, .49f})) - .015f, PALE); }
   V k = p - V{0, 1.09f, 5.2f};
@@ -246,18 +241,50 @@ static Hit mural(V p) {
     add(h, box(k - V{.36f, .262f, 0}, {.52f, .008f, .026f}) - .003f, IRON); add(h, seg(k, {-.16f, .28f, -.15f}, {-.16f, .28f, .15f}, .016f), GOLD); add(h, seg(k, {-.16f, .28f, 0}, {-.34f, .3f, 0}, .015f), GOLD); add(h, len(k - V{-.36f, .3f, 0}) - .03f, GOLD);
   }
   { float x = p.x - .28f, fall = .3f + .1f * sinf(x * 3.1f) + .05f * sinf(x * 9), z = p.z - 4.645f - .028f * sinf(x * 19 + sinf(p.y * 3)) - .014f * sinf(x * 41); add(h, max(max(fabsf(z) - .03f, fabsf(x) - .8f - .05f * sinf(p.y * 7)), max(p.y - 1.13f, fall - p.y)) * .55f, RED); float t = p.y - fall; add(h, max(max(fabsf(z + .006f) - .034f, fabsf(x) - .8f), fabsf(t - .05f) - .022f) * .55f, GOLD); }
+}
+// 4. The wall painting in the chapel: the king asleep on his own tomb, and three who watch him.
+static Hit mural(V p) {
+  Hit h = {p.y, FLOOR};
+  // Gilded niches in a wall.
+  { float x = rep(p.x, 1.24f); if (fabsf(p.x) > 1.86f) x = fabsf(p.x) - 1.24f; float n = arch(x, p.y - 2.05f, .5f, 1.5f), w = 6.75f - p.z; add(h, max(w, -max(n, p.z - 7.5f)) * .8f, STONE); add(h, max(7.35f - p.z, n - .02f), OCHRE);
+    add(h, max(max(fabsf(n - .05f) - .045f, fabsf(p.z - 6.72f) - .07f), .3f - p.y) * .8f, PALE); add(h, seg({fabsf(fabsf(p.x) - .62f), p.y, p.z}, {0, .3f, 6.66f}, {0, 2.05f, 6.66f}, .05f), PALE); add(h, box({fabsf(fabsf(p.x) - .62f), p.y - 2.05f, p.z - 6.66f}, {.09f, .05f, .09f}) - .01f, GOLD); }
+  add(h, box(p - V{0, .14f, 6.2f}, {2.6f, .14f, .62f}), PALE); add(h, box(p - V{0, .05f, 5.2f}, {1.75f, .05f, .85f}), PALE);
+  bier(h, p);
   figure(h, p, {-1.24f, .27f, 6.5f}, -.38f, BLUE); figure(h, p, {0, .27f, 6.55f}, .06f, GREEN); figure(h, p, {1.24f, .27f, 6.5f}, .42f, BLUE);
   // Two tall candles.
   for (float x : {-1.3f, 1.3f}) { V c = p - V{x, 0, 4.3f}; add(h, min(cyl(c - V{0, .5f, 0}, .028f, .5f), min(cyl(c - V{0, .05f, 0}, .15f, .05f), min(len(c - V{0, .55f, 0}) - .055f, cyl(c - V{0, 1.0f, 0}, .1f, .015f)))), GOLD); add(h, cyl(c - V{0, 1.2f, 0}, .034f, .2f), PALE); add(h, (len((c - V{0, 1.47f, 0}) * V{1, .42f, 1}) - .024f) * .45f, FIRE); }
   return h;
 }
-static Hit map(V p) { return scene == 0 ? vault(p) : scene == 1 ? estate(p) : scene == 2 ? tower(p) : mural(p); }
+// 5. The Kings Below: the burial of the First King, on a bright morning.
+static Hit burial(V p) {
+  Hit h = {p.y, FLOOR}; float in = arch(p.x, p.y - 5.4f, 3.7f, 1.5f), z = rep(p.z - 6.6f, 3.4f), zr = rep(p.z - 4.9f, 3.4f);
+  float shell = max(-in, in - .9f), win = max(arch(z, p.y - 7.0f, .52f, 1.9f), 5.0f - p.y); shell = max(shell, -max(win, 1.6f - fabsf(p.x)));
+  float ends = max(p.z - 21, -5 - p.z), great = max(arch(p.x, p.y - 6.2f, 1.5f, 1.7f), 3.4f - p.y);
+  add(h, max(shell, p.z - 22) * .8f, STONE); add(h, max(max(-ends, in - .9f), max(ends - .8f, -max(great, 19 - p.z))) * .8f, STONE);
+  { float bars = min(fabsf(rep(p.x, .75f)) - .045f, fabsf(rep(p.y, 1.1f)) - .025f); add(h, max(max(bars, great), fabsf(p.z - 21.4f) - .07f), DARK); }
+  // Shafts on the walls, and a rib from each.
+  { float ax = fabsf(p.x), out = max(in - .3f, ends), s = min(len2(ax - 3.62f, zr) - .2f, min(len2(ax - 3.5f, zr - .24f), len2(ax - 3.5f, zr + .24f)) - .09f); add(h, max(s, max(p.y - 5.4f, out)), PALE); add(h, max(max(max(fabsf(zr) - .16f, -(in + .26f)), 5.3f - p.y), out) * .8f, PALE); add(h, max(max(max(fabsf(p.y - 5.35f) - .13f, -(in + .34f)), fabsf(zr) - .42f), out), PALE); add(h, max(max(max(fabsf(p.y - .3f) - .3f, -(in + .3f)), fabsf(zr) - .4f), out), PALE); }
+  for (int i = 0; i < 2; i++) add(h, box(p - V{0, .07f + i * .14f, 5.2f}, {2.3f - i * .4f, .07f, 1.5f - i * .4f}) - .01f, PALE);
+  V q = p - V{0, .28f, 0}; { float o = box(q - V{0, .85f, 5.1f}, {1.55f, .85f, .75f}); if (o > .3f) add(h, o + .02f, PALE); else bier(h, q); }
+  // Lilies, laid all along the foot of it and in armfuls on the steps.
+  if (p.y < 1.1f && fabsf(p.x) < 2.3f && p.z > 3.2f && p.z < 4.6f) { float b = 9; int cx = (int)roundf(p.x / .15f), cz = (int)roundf(p.z / .15f);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int ix = cx + i, iz = cz + j; float r = hashi(ix, iz, 11), X = ix * .15f, Z = iz * .15f, heap = .5f - fabsf(Z - 4.05f) * .75f - .12f * fabsf(sinf(X * 2.3f)) - .05f * X * X; if (heap < .12f || r < .16f) continue;
+      V c = p - V{X + (r - .5f) * .07f, .06f + heap * (.6f + .5f * hashi(ix, iz, 12)), Z}; float t = hashi(ix, iz, 13) * 6.28f, u = .55f, cx2 = c.x * cosf(t) - c.z * sinf(t), cz2 = c.x * sinf(t) + c.z * cosf(t); V k = {cx2, c.y * u - cz2 * .83f, c.y * .83f + cz2 * u}; float a = atan2f(k.z, k.x), l = len2(k.x, k.z), y = k.y;
+      float R = .012f + .065f * powf(clampf((y + .04f) / .12f), 1.6f) * (.72f + .28f * cosf(a * 6)); b = min(b, max(fabsf(l - R) - .004f, fabsf(y - .02f) - .06f) * .5f); add(h, seg(k, {0, -.03f, 0}, {0, .06f, 0}, .006f), OCHRE); add(h, seg(c, {0, -.02f, .01f}, {.03f, -.3f, .05f}, .009f), LEAF); }
+    add(h, b, LILY); if (h.d > .05f) h.d = .05f; }
+  else if (p.y < 1.4f) { float o = box(p - V{0, .5f, 3.9f}, {2.3f, .6f, .72f}); if (o > .01f) h.d = min(h.d, max(o + .01f, .02f)); }
+  // Tall candles, and those who came: two lines of them, going back.
+  for (float x : {-2.05f, 2.05f}) for (float zz : {4.3f, 6.2f}) { V c = p - V{x, 0, zz}; add(h, min(cyl(c - V{0, .75f, 0}, .03f, .75f), min(cyl(c - V{0, .05f, 0}, .19f, .05f), min(len(c - V{0, .8f, 0}) - .06f, cyl(c - V{0, 1.5f, 0}, .12f, .017f)))), GOLD); add(h, cyl(c - V{0, 1.8f, 0}, .042f, .3f), PALE); add(h, (len((c - V{0, 2.17f, 0}) * V{1, .42f, 1}) - .027f) * .45f, FIRE); }
+  for (int i = 0; i < 4; i++) { float zz = 7.6f + i * 2.3f, x = 2.2f + .1f * (i % 2); figure(h, p, {-x, 0, zz}, 2.6f - 3.14f * .5f, i % 2 ? BLUE : RED); figure(h, p, {x, 0, zz + .4f}, -2.6f + 3.14f * .5f, i % 2 ? RED : BLUE); }
+  return h;
+}
+static Hit map(V p) { if (scene == 4) return burial(p); return scene == 0 ? vault(p) : scene == 1 ? estate(p) : scene == 2 ? tower(p) : mural(p); }
 
 // The sky: cloud as seen from below, lit on the side the sun is on.
 static V sky(V d, bool seen) {
   float up = max(d.y, 0.f), s = max(dot(d, SUN), 0.f);
   if (scene == 3) return V{.1f, .11f, .13f};
-  if (scene == 0) return mix(V{.95f, .93f, .82f}, V{.42f, .6f, .9f}, ss(0, .6f, up)) * 1.25f;
+  if (scene == 0 || scene == 4) return mix(V{.95f, .93f, .82f}, V{.42f, .6f, .9f}, ss(0, .6f, up)) * 1.25f;
   auto cloud = [&](V q, float cover) { V w = {fbm(q * .7f, 3), 0, fbm(q * .7f + V{5, 0, 2}, 3)}; return clampf((fbm(q + w * 1.3f, seen ? 7 : 3) - cover) * 4.2f); };
   if (scene == 1) {
     V c = mix(V{.9f, .62f, .34f}, V{.055f, .15f, .3f}, powf(ss(-.02f, .62f, up), .62f)); c = c + V{1, .62f, .3f} * powf(s, 5) * .5f;
@@ -283,11 +310,12 @@ static V albedo(int m, V p, V n) {
     case RED: return V{.36f, .035f, .025f} * (.75f + .5f * noise(p * 9)); case BLUE: return V{.045f, .075f, .13f} * (.7f + .6f * noise(p * 6)); case GREEN: return V{.05f, .075f, .05f} * (.7f + .6f * noise(p * 6));
     case FLESH: return {.55f, .37f, .26f}; case HAIR: return {.42f, .4f, .36f}; case FIRE: return {1, .8f, .4f}; }
   switch (m) {
-    case STONE: return scene == 0 ? ashlar(p, n, {.5f, .43f, .35f}, 1.1f, .55f) : scene == 1 ? ashlar(p, n, {.47f, .385f, .285f}, 1.5f, .7f) : ashlar(p, n, {.36f, .31f, .29f}, 1.5f, .72f);
+    case LILY: return {.86f, .84f, .74f}; case OCHRE: return {.75f, .42f, .06f}; case FLESH: return {.5f, .4f, .32f}; case HAIR: return {.5f, .48f, .44f}; case FIRE: return {1, .8f, .4f};
+    case STONE: return scene == 4 ? ashlar(p, n, {.46f, .42f, .37f}, 1.0f, .5f) : scene == 0 ? ashlar(p, n, {.5f, .43f, .35f}, 1.1f, .55f) : scene == 1 ? ashlar(p, n, {.47f, .385f, .285f}, 1.5f, .7f) : ashlar(p, n, {.36f, .31f, .29f}, 1.5f, .72f);
     case PALE: return (scene == 0 ? V{.74f, .65f, .52f} : scene == 1 ? V{.58f, .49f, .37f} : V{.46f, .39f, .35f}) * (.8f + .35f * fbm(p * 2.2f, 4));
     case FLOOR: { int k = ((int)floorf((p.x + p.z) * .78f) + (int)floorf((p.x - p.z) * .78f)) & 1; float v = fbm(p * 1.7f + V{fbm(p * 3, 3) * 2, 0, 0}, 5); return k ? V{.6f, .52f, .4f} * (.75f + .5f * v) : V{.19f, .075f, .06f} * (.7f + .8f * v); }
     case GOLD: return {.95f, .68f, .27f}; case BRONZE: return {.5f, .33f, .13f};
-    case RED: { V c = (scene == 0 ? V{.4f, .02f, .024f} : V{.075f, .013f, .014f}) * (.6f + .8f * noise(p * 4)); return c; }
+    case RED: { V c = (scene == 0 || scene == 4 ? V{.36f, .02f, .026f} : V{.075f, .013f, .014f}) * (.6f + .8f * noise(p * 4)); return c; }
     case BLUE: return V{.022f, .03f, .052f} * (.6f + .8f * noise(p * 4));
     case ROOF: { int j = (int)floorf(p.y * 2.6f), i = (int)floorf((p.x + p.z) * 2.2f + (j & 1) * .5f); return (scene == 1 ? V{.085f, .105f, .14f} : V{.12f, .13f, .18f}) * (.72f + .55f * hashi(i, j, 2)); }
     case LEAF: { float v = fbm(p * (p.z < 26 ? 2.2f : .9f), 3); return mix(V{.028f, .045f, .018f}, V{.13f, .125f, .042f}, ss(.3f, .7f, v)); }
@@ -304,12 +332,12 @@ static float fogTop(V p) { return -9.5f + 5.5f * (fbm({p.x * .028f, 0, p.z * .02
 struct Px { V lit, paint, air, n; float z; };
 static Px light(V o, V d, Rng &r) {
   V paint = {1, 1, 1}, face = d * -1;
-  V L = {0, 0, 0}, L0 = {0, 0, 0}, T = {1, 1, 1}; float first = 0; const float FAR = scene == 0 ? 70 : scene == 3 ? 30 : 420; V fogC = {0, 0, 0}; float fogA = 0;
+  V L = {0, 0, 0}, L0 = {0, 0, 0}, T = {1, 1, 1}; float first = 0; const float FAR = scene == 0 || scene == 4 ? 70 : scene == 3 ? 30 : 420; V fogC = {0, 0, 0}; float fogA = 0;
   for (int b = 0; b < 4; b++) {
     Hit h; float t = march(o, d, b ? (scene ? 60.f : 45.f) : FAR, h, b == 0);
     if (!b) {
       first = t;
-      if (scene == 0) { // Dust in the sunlight.
+      if (scene == 0 || scene == 4) { // Dust in the sunlight.
         float sum = 0, end = min(t, 38.f); for (int i = 0; i < 14; i++) { V q = o + d * ((i + r.f()) / 14 * end); sum += shade(q, {0, 0, 0}, SUN, 22) * end / 14; } fogC = V{1.0f, .74f, .42f} * (sum * .037f) + V{.045f, .05f, .06f} * (1 - exp(-end * .02f)); fogA = 1 - exp(-end * .012f);
       } else if (scene == 1) { fogA = 1 - exp(-max(0.f, t - 25) * .0021f); fogC = mix(V{.62f, .6f, .62f}, V{1, .72f, .46f}, powf(max(dot(d, SUN), 0.f), 2)) * fogA; if (!h.m) fogA = 0, fogC = {0, 0, 0}; }
       else if (scene == 2) { // A sea of cloud: go down into it.
@@ -324,7 +352,7 @@ static Px light(V o, V d, Rng &r) {
     if (h.m == WATER) { V k = {p.x * 1.1f, 0, p.z * 2.6f}; float e = .06f, a = .05f / (1 + t * .02f); n = norm({(noise(k + V{e, 0, 0}) - noise(k)) / e * -a + (noise(k * 3.7f + V{e, 0, 0}) - noise(k * 3.7f)) / e * -a * .4f, 1, (noise(k + V{0, 0, e}) - noise(k)) / e * -a * 1.8f}); float f = .04f + .96f * powf(1 - clampf(-dot(n, d)), 5); d = norm(d - n * (2 * dot(d, n))); d.y = fabsf(d.y); L = L + T * V{.022f, .045f, .05f} * (1 - f); T = T * (.12f + .88f * f); o = p + n * .03f; continue; }
     V a = albedo(h.m, p, n); bool metal = h.m == GOLD || h.m == BRONZE; if (!b) { paint = a + V{.02f, .02f, .02f}; face = n; }
     if (h.m == RED || h.m == BLUE) { float w = powf(1 - clampf(-dot(n, d)), 3); a = a + a * (w * 1.6f); }
-    float nl = dot(n, SUN); if (h.m == LEAF && nl < 0) nl = -nl * .35f; if (nl > 0) { float s = shade(p, n, norm(SUN + V{r.f() - .5f, r.f() - .5f, r.f() - .5f} * .022f), scene == 0 ? 26 : 90); if (s > 0) { L = L + T * a * SUNC * (nl * (metal ? .45f : 1)); if (metal || (h.m == FLOOR && b == 0)) { V k = norm(SUN - d); L = L + T * (metal ? a : V{.25f, .25f, .25f}) * SUNC * (powf(max(dot(n, k), 0.f), metal ? 60 : 160) * 2.2f); } } }
+    float nl = dot(n, SUN); if (h.m == LEAF && nl < 0) nl = -nl * .35f; if (nl > 0) { float s = shade(p, n, norm(SUN + V{r.f() - .5f, r.f() - .5f, r.f() - .5f} * .022f), scene == 0 || scene == 4 ? 26 : 90); if (s > 0) { L = L + T * a * SUNC * (nl * (metal ? .45f : 1)); if (metal || (h.m == FLOOR && b == 0)) { V k = norm(SUN - d); L = L + T * (metal ? a : V{.25f, .25f, .25f}) * SUNC * (powf(max(dot(n, k), 0.f), metal ? 60 : 160) * 2.2f); } } }
     if (metal) { V m = d - n * (2 * dot(d, n)); d = norm(m + V{r.f() - .5f, r.f() - .5f, r.f() - .5f} * .35f); if (dot(d, n) < 0) d = d - n * (2 * dot(d, n)); T = T * a; }
     else if (h.m == FLOOR && r.f() < .05f + .6f * powf(1 - clampf(-dot(n, d)), 4)) { d = d - n * (2 * dot(d, n)); }
     else { T = T * a; d = around(n, r); }
@@ -333,16 +361,17 @@ static Px light(V o, V d, Rng &r) {
     o = p + n * .03f;
     if (b == 3) L = L + T * (scene == 0 ? V{.3f, .24f, .2f} : scene == 3 ? V{.05f, .05f, .06f} : V{.4f, .38f, .42f});
   }
-  if (scene == 0) { V g = L - L0; float m = max(g.x, max(g.y, g.z)); if (m > 1.1f) L = L0 + g * (1.1f / m); }
+  if (scene == 0 || scene == 4) { V g = L - L0; float m = max(g.x, max(g.y, g.z)); if (m > 1.1f) L = L0 + g * (1.1f / m); }
   L = L * (1 - fogA); return {{L.x / paint.x, L.y / paint.y, L.z / paint.z}, paint, fogC, face, first};
 }
 template <class F> static void rows(int h, F f) { atomic<int> y{0}; vector<thread> w; for (unsigned i = 0; i < max(1u, thread::hardware_concurrency()); i++) w.emplace_back([&] { for (int k; (k = y++) < h;) f(k); }); for (auto &t : w) t.join(); }
 
 int main(int c, char **v) {
-  string name = v[1]; scene = name == "vault" ? 0 : name == "estate" ? 1 : name == "tower" ? 2 : 3; const int W = atoi(v[2]), H = scene == 3 ? W * 9 / 8 : W * 4 / 3, N = atoi(v[3]);
+  string name = v[1]; scene = name == "vault" ? 0 : name == "estate" ? 1 : name == "tower" ? 2 : name == "crypt" ? 4 : 3; const int W = atoi(v[2]), H = scene == 3 ? W * 9 / 8 : W * 4 / 3, N = atoi(v[3]);
   V eye, to; float fov;
   if (scene == 0) { SUN = norm({1, 1.75f, -.72f}); SUNC = V{1, .76f, .46f} * 11; eye = {-.75f, 1.75f, 7.8f}; to = {.3f, 4.0f, 16.2f}; fov = .74f; }
   else if (scene == 1) { SUN = norm({-.86f, .33f, -.3f}); SUNC = V{1, .64f, .34f} * 4.0f; eye = {1.2f, 4.3f, -1.5f}; to = {3.6f, 11.0f, 60}; fov = .5f; }
+  else if (scene == 4) { SUN = norm({-1, 1.5f, .35f}); SUNC = V{1, .84f, .58f} * 11; eye = {-.6f, 2.75f, -2.3f}; to = {.1f, 2.72f, 8}; fov = .47f; }
   else if (scene == 3) { SUN = norm({-.95f, .62f, -.62f}); SUNC = V{1, .76f, .46f} * 2.1f; eye = {0, 2.1f, -1.2f}; to = {0, 1.46f, 5.4f}; fov = .268f; }
   else { SUN = norm({-.93f, .24f, -.2f}); SUNC = V{1, .55f, .28f} * 5.2f; eye = {-.4f, 2.0f, 0}; to = {1.4f, 9.6f, 60}; fov = .56f; }
   V f = norm(to - eye), rt = norm(cross({0, 1, 0}, f)), up = cross(f, rt); vector<V> im(W * H); vector<Px> px(W * H);
@@ -351,13 +380,13 @@ int main(int c, char **v) {
     float k = 1.f / max(n, 1); px[y * W + x] = {s.lit * k, s.paint * k, s.air * k, s.n * k, s.z * k}; } });
   for (int step : {1, 2, 4, 8}) { vector<Px> was = px; rows(H, [&](int y) { for (int x = 0; x < W; x++) { const Px &a = was[y * W + x]; V l = {0, 0, 0}, g = {0, 0, 0}; float wl = 0, wg = 0;
     float la = dot(a.lit, {.3f, .5f, .2f}); for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { int X = x + i * step, Y = y + j * step; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const Px &q = was[Y * W + X]; float k = exp(-(i * i + j * j) * .35f); V dn = q.n - a.n; float dz = fabsf(q.z - a.z) / (a.z * .03f * step + .02f), lq = dot(q.lit, {.3f, .5f, .2f});
-      float t = k * exp(-dot(dn, dn) * 22 - dz) * exp(-fabsf(lq - la) / (.12f + la * (3.2f / sqrtf(N)) / step + .1f / step)); l = l + q.lit * t; wl += t; t = k * (scene == 0 ? 1.f : exp(-dz * 2)); g = g + q.air * t; wg += t; }
+      float t = k * exp(-dot(dn, dn) * 22 - dz) * exp(-fabsf(lq - la) / (.12f + la * (3.2f / sqrtf(N)) / step + .1f / step)); l = l + q.lit * t; wl += t; t = k * (scene == 0 || scene == 4 ? 1.f : exp(-dz * 2)); g = g + q.air * t; wg += t; }
     // Sky, water and fog come out clean, and only the dust in the vault does not.
     if (min(a.paint.x, min(a.paint.y, a.paint.z)) < .99f) px[y * W + x].lit = l * (1 / wl);
-    if (scene == 0) px[y * W + x].air = g * (1 / wg); } }); }
+    if (scene == 0 || scene == 4) px[y * W + x].air = g * (1 / wg); } }); }
   for (int i = 0; i < W * H; i++) im[i] = px[i].lit * px[i].paint + px[i].air;
   // To paint: a filmic curve, with deep but never black shadows.
-  float ex = scene == 0 ? 1.5f : scene == 1 ? .78f : .95f; auto film = [](float x) { return clampf((x * (2.51f * x + .03f)) / (x * (2.43f * x + .59f) + .14f)); };
+  float ex = scene == 4 ? 1.75f : scene == 0 ? 1.5f : scene == 1 ? .78f : .95f; auto film = [](float x) { return clampf((x * (2.51f * x + .03f)) / (x * (2.43f * x + .59f) + .14f)); };
   for (auto &p : im) { p = p * ex; p = {powf(film(p.x), .4545f), powf(film(p.y), .4545f), powf(film(p.z), .4545f)}; }
   // Fine strokes: each spot takes the calmest of eight wedges round it, so edges stay sharp and flat parts turn to paint.
   auto strokes = [&](vector<V> &src, int R) { vector<V> out(W * H); rows(H, [&](int y) { for (int x = 0; x < W; x++) { V m[8] = {}; float q[8] = {}, n[8] = {};

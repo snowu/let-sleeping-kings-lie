@@ -24,7 +24,7 @@ const HANGS: Record<string, Pick<Frame, 'id' | 'name' | 'hue'>> = {
   1: { id: 'vault-01', name: 'The Old Vault', hue: [1.0, 0.63, 0.33] },
   2: { id: 'estate', name: "The King's Estate", hue: [0.58, 0.75, 0.8] },
   3: { id: 'tower', name: 'The Bell Tower', hue: [0.9, 0.6, 0.7] },
-  4: { name: 'A great frame, under a cloth. It is not finished.' },
+  4: { id: 'crypt', name: 'The Kings Below', hue: [1.0, 0.84, 0.58] },
   5: { name: 'A canvas under a cloth. The paint is not dry.' },
   N: { id: 'noon', name: 'Noon', hue: [1.0, 0.86, 0.5] },
 };

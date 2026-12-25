@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { crypt } from '../src/sim/crypt';
 import { estate } from '../src/sim/estate';
 import { Heist, idle } from '../src/sim/heist';
 import { TILE, floorAt, tileOf } from '../src/sim/map';
@@ -9,12 +10,13 @@ import { Level, vault01 } from '../src/sim/vault-01';
 /** Thieves who throw the hook at everything and jump off whatever they reach. None may leave the map, or end up inside a wall. */
 function romp(make: () => Level, seed: number, minutes: number): string[] {
   const h = new Heist(make()), rng = new Rng(seed), { map, player: p } = h, bad = new Set<string>();
-  h.guards.length = 0;
+  h.guards.length = 0; h.dead.length = 0; if (h.king) h.king.step = () => {};
   let yaw = 0, pitch = 0, ahead = 1, crouch = false;
   // Start all over the place, not only at the gate.
   for (let k = 0; k < 200; k++) {
     const t = { x: Math.floor(rng.next() * map.width), y: Math.floor(rng.next() * map.height) };
-    if (map.standable(t.x, t.y, 0) && !map.solidAt((t.x + 0.5) * TILE, (t.y + 0.5) * TILE)) { p.x = (t.x + 0.5) * TILE; p.z = (t.y + 0.5) * TILE; break; }
+    const f = map.earth ? Math.floor(rng.next() * (map.earth + 1)) : 0;
+    if (map.standable(t.x, t.y, f) && !map.ramp(t.x, t.y, f) && !map.solidAt((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, f)) { p.y = p.py = f * 3; p.x = (t.x + 0.5) * TILE; p.z = (t.y + 0.5) * TILE; break; }
   }
   for (let i = 0; i < minutes * 3600; i++) {
     if (i % 40 === 0) {
@@ -30,6 +32,6 @@ function romp(make: () => Level, seed: number, minutes: number): string[] {
   return [...bad].slice(0, 4);
 }
 
-for (const [name, make] of [['vault', vault01], ['estate', estate], ['tower', tower]] as const) {
+for (const [name, make] of [['vault', vault01], ['estate', estate], ['tower', tower], ['crypt', crypt]] as const) {
   for (let seed = 1; seed <= 6; seed++) test(`nobody gets out of the ${name}, thief ${seed}`, () => { expect(romp(make, seed, 10)).toEqual([]); }, 30000);
 }

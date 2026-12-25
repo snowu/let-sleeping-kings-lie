@@ -352,24 +352,27 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Ways out:** the gate you came by, and the postern in the north-east. The quickest way down is the rope from the east balcony.
 - Three false walls, seven things to find and the alms chest. The highest find is out on the leads.
 
-**The Kings Below**, the fourth heist (the owner asked for a plan, then for its test room; the rest is **proposed and not built**). Sketch: `docs/kings-below.png`.
+**The Kings Below**, the fourth heist: built. The owner played its test room, called it very creepy and the idea they love most, and asked for the full crypt. The details are **proposed**, to be tuned by playing.
 
-- **The idea:** the first three heists teach you that the dark is safe. This one takes that away. Under a ruined chapel lie the kings before this one, and down there the dead walk.
-- **The one new rule: light keeps the dead away, and brings the guards.** It answers both known flaws below: a reason to light your torch, and something left to fear when the guards are down.
-- **The dead** are blind. They hear you, better than guards do, and walk to the noise. Stand still and they lose you, even an arm's length away. If one touches you, you are caught. They will not step into light, read from the same light grid the screen shows, so what looks safe is safe. A takedown does nothing to them. They have no words: dry breath and dragging linen, so you find them by ear.
-- **Guards** walk the chapel and the gallery, and never go to the bottom. Put out a guard's lantern near the dead and he runs for the stairs, and is a bad-tempered problem up there instead. Nobody is killed for it.
+- **The idea:** the first three heists teach you that the dark is safe. This one takes that away. Under a ruined chapel lie the kings before this one, and down there the dead walk. Level: `src/sim/crypt.ts`, drawn in `docs/crypt-0.txt` (the bottom) to `docs/crypt-3.txt` (the roofs), 80 by 56 m a storey.
+- **The one new rule: light keeps the dead away, and brings the guards.**
+- **The dead** (`src/sim/dead.ts`) are blind. They hear you, better than guards do, and walk to the noise. Stand still and they lose you, even an arm's length away. If one touches you, you are caught. They will not step into light, read from the same light grid the screen shows. A takedown does nothing to them. Dry breath and dragging linen: you find them by ear.
+- **They reach you on your rope** (the owner found that hanging was safe). Their arms go up 1.8 m, so a rope under a roof is in reach. Up through a hole, out of their storey, is not.
+- **Guards** walk the churchyard, the chapel, the cloister and the gallery, and never go to the bottom. Put out a guard's lantern near the dead and he runs, and comes back later with it lit.
 - **Cold braziers:** light one with your torch or a fire arrow and it stays lit, a safe place on the way back. A guard who sees one burning comes to look.
-- **Black water** puts your torch out and splashes at every step but the slowest.
-- **Three levels, going down,** each 64 by 40 m. The ruined chapel is guards and moonlight. The Gallery of Kings is guards and torches, with the dark bone house behind a door. The bottom is the dead only.
-- **Four ways down,** checked on the sketch to work alone, and nothing works without one: the stair, with a locked last door and its key in the guardroom; the bone house, by hook through a broken floor and on through the roof of the tomb; the robbers' hole, a crawl where no torch fits and then a cracked wall; and the well, down to the river passage and up a drain.
-- **Two ways out:** the chapel, and the river gate past the drowned dead.
-- **The second half:** lifting the crown wakes the First King. He is slower than you creep and he always knows where you are. Light does not stop him, and flames sink and die as he passes, so the braziers you lit go out behind you. He never leaves the bottom level.
-- **To start with:** seven guards, seven dead, seven braziers. The dead hear 1.3 times as far as guards, walk at 1.1 m/s and hurry at 2.7. The First King walks at 1.5. All to be tuned by playing.
-- **Looks and sound:** the PS2 look. The dead are tall, wrapped in grave linen, with bound faces: no gore, no jump scares, no flashing. The crown is a thin band of gold leaf made for a burial. By day, in its painting, the dream is that king's funeral: candles, white lilies and a shaft of sun.
-- **The test room** is built, for the owner to judge: add `?dead` to the game's address. It is in no menu and keeps no record. `src/sim/test-dead.ts`, `docs/test-dead.txt`; the dead are `src/sim/dead.ts`, their numbers `CONFIG.dead`.
-- **What the test room changed,** by sending simulated thieves through it. With the rule as first planned, running with a torch won every time in 14 seconds, so nobody would have chosen the dark. Now running all but blows the torch out, and the crown is so cold that no torch burns beside it, only a brazier you lit on the way. Out of 16 tries each: walking in the dark wins none, running 5, running with a torch 7, walking with one 5, creeping and standing still when one listens 12. These thieves are simple and do not hide from the guard, so the numbers compare habits; they do not say how hard it is for a person.
-- **Still open there:** with the guard knocked out, a torch is a safe way in again, though not out. The dead hurry at 2.7 m/s, and at 4 to a noise at arm's length.
-- **Build order:** first one plain test room with two of the dead, one guard and your torch, for the owner to play. If choosing between light and dark is not tense there, change the rule before drawing the level. Then the level, the First King, the art, and last the painting in frame `4`.
+- **Black water:** creep in it and it puts your torch out; walk and it splashes, 1.7 times as loud.
+- **Running** all but blows your torch out, and no torch burns beside the crown.
+- **Four ways down that share hardly a step** (the owner's complaint about the first sketch, where three were mostly one). A test holds any two under 15%; they are at 8% or less. Each comes into the tomb from its own side and has its own way home.
+  - *The stair:* key from the guardroom, both stairs, the locked west door. Home the same way.
+  - *The bones:* the charnel pit beside the chapel, the hall of bones, the bone house, and down through the tomb's roof. Home by hook.
+  - *The robbers:* a hole in the north yard, a crawl, their den, and a cracked wall. Home over the north wall.
+  - *The well:* the cloister, the river, and up a drain. Home by the river gate, past the drowned.
+- **The First King** (`src/sim/king.ts`) wakes when you lift his crown. He walks at 1.5 m/s, and you creep at 1.9. He always knows where you are, light does not stop him, and flames within 5 m go out. The locks on his storey give way as he wakes, and a shut door holds him 1.3 seconds. He never leaves the bottom.
+- **Who is there:** eight guards, three with lanterns, and nine dead. Four false walls, seven things to find.
+- **Checked by simulated thieves:** each way can be done unseen, with nobody knocked out, in 52 to 190 seconds. Running never got out by any way in 12 tries each.
+- **Looks and sound:** the dead and the First King are in `src/render/shroud.ts`: grave linen, a mantle and a mask of beaten gold. No gore, no jump scares, no flashing. The crown is gold leaf made for a burial. Its painting, by day, is that king's funeral.
+- **The test room** stays at `?dead`. It is in no menu and keeps no record.
+- **To judge by playing:** whether the First King is frightening or only slow, whether the bottom is too dark to find your way, and whether a torch is too safe once the guards are down.
 
 **Your hands, the bow and the arrows** (redrawn at the owner's request)
 

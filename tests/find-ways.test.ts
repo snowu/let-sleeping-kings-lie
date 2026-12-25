@@ -4,6 +4,8 @@ import { Heist } from '../src/sim/heist';
 import { Order, play } from './bot';
 import { RUNS } from './unseen-runs';
 import { WAYS } from './ways';
+import { crypt } from '../src/sim/crypt';
+import { CRYPT_WAYS } from './crypt-ways';
 import { tower } from '../src/sim/tower';
 import { TOWER_WAYS } from './tower-ways';
 
@@ -13,6 +15,7 @@ import { TOWER_WAYS } from './tower-ways';
  * into TIMING. It tries each order from many moments at once and keeps the calmest.
  *
  *   L=estate W=sky npm run find-ways        L=vault W=crack npm run find-ways        L=tower W=ropes npm run find-ways
+ *   L=crypt W=well npm run find-ways
  *
  * T: seconds to look for. K: how many moments to keep. GAITS, WL: speeds and waits to try. QUICK: settle for less, much sooner.
  */
@@ -32,10 +35,10 @@ function copy<T>(v: T, seen = new Map<object, unknown>()): T {
   return c as T;
 }
 test.runIf(!!ENV.W)('find a way to steal the crown unseen', () => {
-  const name = ENV.W!, big = ENV.L === 'estate', tall = ENV.L === 'tower', t0 = Date.now(), T = +(ENV.T ?? 80) * 1000, K = +(ENV.K ?? 10), left = +(ENV.LEFT ?? 1);
-  const base = (tall ? TOWER_WAYS[name] : big ? WAYS[name] : RUNS[name]).filter((o) => !('wait' in o));
-  const fresh = () => (tall ? new Heist(tower()) : big ? new Heist(estate()) : new Heist());
-  { const h = fresh(); h.guards.length = 0; for (let i = 0; i < base.length; i++) if (!play(h, [base[i]])) { console.log('S', name, 'STUCK', i, JSON.stringify(base[i]), h.player.x / 2, h.player.y, h.player.z / 2); return; } }
+  const name = ENV.W!, big = ENV.L === 'estate', tall = ENV.L === 'tower', deep = ENV.L === 'crypt', t0 = Date.now(), T = +(ENV.T ?? 80) * 1000, K = +(ENV.K ?? 10), left = +(ENV.LEFT ?? 1);
+  const base = (deep ? CRYPT_WAYS[name] : tall ? TOWER_WAYS[name] : big ? WAYS[name] : RUNS[name]).filter((o) => !('wait' in o));
+  const fresh = () => (deep ? new Heist(crypt()) : tall ? new Heist(tower()) : big ? new Heist(estate()) : new Heist());
+  { const h = fresh(); h.guards.length = 0; h.dead.length = 0; for (let i = 0; i < base.length; i++) if (!play(h, [base[i]])) { console.log('S', name, 'STUCK', i, JSON.stringify(base[i]), h.player.x / 2, h.player.y, h.player.z / 2); return; } }
   type N = { h: Heist; from?: N; w: number[]; g: string[]; worry: number };
   const gaits = (ENV.GAITS ?? 'crouch,walk,run').split(','), WL = (ENV.WL ?? '0,3,6,10,15,21,28,36,46').split(',').map(Number);
   let beam: N[] = [{ h: fresh(), w: [], g: [], worry: 0 }], last = '', cloned = 0;

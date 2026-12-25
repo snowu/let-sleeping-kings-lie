@@ -45,6 +45,10 @@ export interface Level {
   dreamers?: DreamerPlan[];
   /** The kings' dead, and the places each of them wanders between. */
   dead?: { name: string; points: Tile[] }[];
+  /** The First King: where he sits, and which way he looks. The crown wakes him. */
+  king?: { at: Tile; yaw: number };
+  /** What the thief's map calls each storey. */
+  storeys?: string[];
   /** A room for trying something out: no record is kept of it. */
   test?: boolean;
   /** The small extra prize. */

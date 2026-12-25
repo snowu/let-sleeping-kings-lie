@@ -12,7 +12,7 @@ import { Floor, STOREY, Tile, VaultMap, Zone, centre } from './map';
 import type { Find, Level } from './vault-01';
 
 /** What the thief's map calls each storey. */
-export const STOREYS = ['The churchyard and the undercroft', 'The nave', 'The gallery', "The ringers' loft", 'The clock', 'Under the bells', 'The belfry', 'Over the bell', 'The leads'];
+const STOREYS = ['The churchyard and the undercroft', 'The nave', 'The gallery', "The ringers' loft", 'The clock', 'Under the bells', 'The belfry', 'Over the bell', 'The leads'];
 
 function zone(x: number, y: number, floor: Floor): Zone {
   if (x >= 8 && x <= 22 && y >= 7 && y <= 21) return floor ? 'hall' : 'crypt';
@@ -35,6 +35,7 @@ export function tower(): Level {
   const find = (at: Tile, kind: Find['kind'], name: string, art: string, more: Partial<Find> = {}): Find => ({ ...centre(at), y: (at.floor ?? 0) * STOREY, kind, name, art, taken: false, ...more });
   return {
     id: 'tower',
+    storeys: STOREYS,
     exits: [{ ...map.start, dx: -1, dy: 0 }, { x: 28, y: 5, dx: 1, dy: 0 }],
     facing: -0.6,
     map,

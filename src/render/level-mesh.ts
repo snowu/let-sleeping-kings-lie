@@ -72,6 +72,7 @@ const LOOK: Record<Zone, Look> = {
 const GROUND: Record<string, Surface> = { ':': 'gravel', '"': 'moss', ',': 'grass', T: 'grass' };
 /** Tiles to a side of each piece of the mesh, so that what is behind you is not drawn. */
 const CHUNK = 12;
+const SUNK = 0.16;
 
 /** Everything that does not move, and the doors and cracked wall that do. */
 export class LevelMesh {
@@ -116,9 +117,12 @@ export class LevelMesh {
       // Something to stand on, unless it is air. The top of a wall is something.
       const zone = map.zone(x, y, floor);
       if (!map.ramp(x, y, floor) && (!floor || !map.isOpen(x, y, floor - 1))) {
-        const tex = !floor ? (out && GROUND[c]) || (map.isMoss(x, y) ? 'moss' : look.floor)
+        const tex = floor <= map.earth ? (out && GROUND[c]) || (map.isMoss(x, y) && !floor ? 'moss' : look.floor)
           : low ? 'flags' : !out || zone === 'scaffold' ? 'boards' : map.stairs ? 'leads' : 'slates';
-        B(tex).quad([x0, base, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
+        // Water lies a hand below the floor round it.
+        const wet = c === 'w', y0 = base - (wet ? SUNK : 0);
+        B(wet ? 'water' : tex).quad([x0, y0, z0], [TILE, 0, 0], [0, 0, TILE], [0, 1, 0]);
+        if (wet) for (const [dx, dy] of SIDES) if (map.at(x + dx, y + dy, floor) !== 'w') wall('stone', x, y, dx, dy, y0, base, y0);
       }
       if (floor === map.floors) continue;
       if (!open) B(look.ceil).quad([x0, top, z0], [TILE, 0, 0], [0, 0, TILE], [0, -1, 0]);
@@ -129,11 +133,11 @@ export class LevelMesh {
         // Out of doors, a wall looks like the building it belongs to.
         const face = out || zone === 'scaffold' ? LOOK[map.zone(nx, ny, floor)].out : look.wall;
         if (map.at(nx, ny, floor) === '#') {
-          const way = !floor && heist.level.exits.some((e) => e.x === x && e.y === y && e.dx === dx && e.dy === dy);
+          const way = heist.level.exits.some((e) => (e.floor ?? 0) === floor && e.x === x && e.y === y && e.dx === dx && e.dy === dy);
           wall(way ? 'door' : face, x, y, dx, dy, base, top, base, open);
         } else if (map.isTunnel(nx, ny, floor) && !low) wall(face, x, y, dx, dy, base + TUNNEL_H, base + WALL_H, base, open);
         // Between the storeys: more wall, or the edge of the boards above.
-        if (open && !map.isOpen(nx, ny, floor)) wall(out || map.at(nx, ny, floor + 1) === '#' || map.at(nx, ny, floor) === 's' ? face : 'boards', x, y, dx, dy, base + WALL_H, base + STOREY, base + WALL_H, true);
+        if (open && !map.isOpen(nx, ny, floor)) wall(out || map.at(nx, ny, floor + 1) === '#' || map.at(nx, ny, floor) === 's' ? face : floor < map.earth ? 'stone' : 'boards', x, y, dx, dy, base + WALL_H, base + STOREY, base + WALL_H, true);
       }
     }
     for (const { tex, b } of builders.values()) this.root.add(new THREE.Mesh(b.build(), paint(tex)));

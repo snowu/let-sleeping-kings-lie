@@ -3,10 +3,10 @@ import { kindsTexture } from './ps2';
 import { paletteTexture } from './solid';
 
 /** Painted surfaces, from public/art/ps2. Everything else is a model. */
-const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'moss', 'gravel', 'boards', 'timber', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush', 'hedge', 'cards', 'kinds'];
+const STYLE = ['stone', 'ashlar', 'flags', 'slates', 'plaster', 'grass', 'water', 'moss', 'gravel', 'boards', 'timber', 'ceiling', 'door', 'sealed', 'cracked', 'drape', 'glass', 'rose', 'mural', 'brush', 'hedge', 'cards', 'kinds'];
 
 /** The pictures in the king's gallery, from public/art/paintings. Named as the heists they open. */
-const PAINTINGS = ['vault-01', 'estate', 'tower', 'noon'];
+const PAINTINGS = ['vault-01', 'estate', 'tower', 'crypt', 'noon'];
 export const paintingUrl = (id: string): string => `${import.meta.env.BASE_URL}art/paintings/${id}.webp`;
 
 export class Art {

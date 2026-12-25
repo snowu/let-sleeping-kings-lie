@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Dead } from '../sim/dead';
+import type { King } from '../sim/king';
 import { lerp, wrap } from '../sim/math';
 import { P3, Solid } from './solid';
 
@@ -75,5 +76,59 @@ export class Shroud {
     // Under the shrinking light the arms come up over the face.
     const hide = d.state === 'shrink' ? 1 : 0;
     this.arms.forEach((m, i) => { m.rotation.set((1.25 + i * 0.16) * r + hide * 1.9 + Math.sin(step + i * Math.PI) * 0.09, 0, (i ? 1 : -1) * (0.07 - 0.1 * r - hide * 0.35)); });
+  }
+}
+
+/** What they laid on the First King: a mantle gone black at the hem, a chain, and a face of beaten gold. */
+function mantle(): THREE.BufferGeometry {
+  const s = new Solid();
+  s.sheet((u, v) => {
+    // Open down the front.
+    const a = -Math.PI / 2 + 0.24 + u * (Math.PI * 2 - 0.48), r = 0.27 + 0.05 * v + 0.34 * (1 - v) ** 1.4 + 0.02 * Math.sin(a * 11), back = Math.max(0, Math.sin(a));
+    return [Math.cos(a) * r, 0.02 + v * 1.62 + (v === 0 ? 0.07 * Math.sin(a * 8) ** 2 : 0), Math.sin(a) * r * 0.86 + back ** 2 * (1 - v) ** 3 * 0.8];
+  }, 34, 12, (_, v) => (v < 0.34 ? 'rot' : 'wine'));
+  // A collar of fur, mostly gone.
+  s.tube(Array.from({ length: 13 }, (_, k): P3 => { const a = -Math.PI / 2 + 0.35 + (k / 12) * (Math.PI * 2 - 0.7); return [Math.cos(a) * 0.29, 1.63 + 0.06 * Math.sin(a), Math.sin(a) * 0.23 - 0.02]; }), Array.from({ length: 13 }, (_, k) => 0.095 + 0.015 * Math.sin(k * 2.3)), 'linen2', 7, 1, true);
+  for (let i = 0; i < 9; i++) { const u = i / 8 - 0.5; s.box(u * 0.4 - 0.022, 1.34 + u * u * 0.9, -0.262 + u * u * 0.4, u * 0.4 + 0.022, 1.385 + u * u * 0.9, -0.235 + u * u * 0.4, 'gold'); }
+  return s.build();
+}
+function mask(): THREE.BufferGeometry {
+  const s = new Solid();
+  const at = (u: number, v: number): P3 => {
+    const a = -Math.PI / 2 + (u - 0.5) * 2.5, y = -0.02 + v * 0.36, w = 0.128 * Math.sqrt(Math.max(0.05, 1 - ((y - 0.19) / 0.23) ** 2)), x = Math.cos(a) * w;
+    // A long nose, a closed mouth, and holes where the eyes were.
+    const nose = 0.032 * Math.exp(-((x / 0.017) ** 2)) * (y > 0.12 && y < 0.24 ? 1 - (y - 0.12) * 6 : 0), eye = 0.03 * (Math.exp(-(((x - 0.045) / 0.025) ** 2) - ((y - 0.225) / 0.014) ** 2) + Math.exp(-(((x + 0.045) / 0.025) ** 2) - ((y - 0.225) / 0.014) ** 2)), lip = 0.008 * Math.exp(-((x / 0.035) ** 2) - ((y - 0.075) / 0.012) ** 2);
+    return [x, y, Math.sin(a) * w * 1.16 - 0.03 - nose + eye - lip];
+  };
+  s.sheet(at, 40, 34, 'gold');
+  for (const k of [-1, 1]) s.box(k * 0.046 - 0.024, 0.217, -0.152, k * 0.046 + 0.024, 0.234, -0.14, 'void');
+  return s.build();
+}
+
+let robes: THREE.BufferGeometry[] | null = null;
+/** The First King: a head taller than any of them. He sits until you take his crown. */
+export class FirstKing {
+  readonly root: THREE.Mesh;
+  private readonly head: THREE.Mesh;
+  private readonly arms: THREE.Mesh[];
+  constructor(readonly king: King, mat: THREE.Material) {
+    if (!robes) { robes = [mantle(), body(), head(), arm(-1), arm(1), mask()]; for (const g of robes) g.userData.kept = true; }
+    this.root = new THREE.Mesh(robes[0], mat);
+    this.head = new THREE.Mesh(robes[2], mat);
+    this.head.position.set(0, 1.78, -0.05);
+    this.head.add(new THREE.Mesh(robes[5], mat));
+    this.arms = [0, 1].map((i) => { const m = new THREE.Mesh(robes![3 + i], mat); m.position.set((i ? 1 : -1) * 0.25, 1.58, -0.06); return m; });
+    this.root.add(new THREE.Mesh(robes[1], mat), this.head, ...this.arms);
+    this.root.scale.setScalar(1.16);
+    this.root.rotation.order = 'YXZ';
+  }
+
+  pose(alpha: number): void {
+    const k = this.king, up = lerp(k.prisen, k.risen, alpha), r = up * up * (3 - 2 * up), step = (lerp(k.pwalked, k.walked, alpha) / 1.9) * Math.PI * 2;
+    this.root.position.set(lerp(k.px, k.x, alpha), k.y - 0.62 * (1 - r) + Math.abs(Math.sin(step / 2)) * 0.03, lerp(k.pz, k.z, alpha));
+    this.root.rotation.set(-0.05 * r, k.pyaw + wrap(k.yaw - k.pyaw) * alpha, Math.sin(step) * 0.05);
+    // Asleep, his chin is on his chest. It is the head that moves first.
+    this.head.rotation.set(-0.5 * (1 - Math.min(1, r * 2.5)), 0, 0.03);
+    this.arms.forEach((m, i) => { m.rotation.set(0.75 * (1 - r) + 0.95 * r + Math.sin(step + i * Math.PI) * 0.07, 0, (i ? 1 : -1) * -0.05); });
   }
 }

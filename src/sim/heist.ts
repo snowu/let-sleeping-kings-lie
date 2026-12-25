@@ -5,6 +5,7 @@ import { type Frame, plinth } from './gallery';
 import { Guard, GuardState, NoiseKind } from './guard';
 import { Arrow, ArrowKind, fly } from './arrows';
 import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
+import { King } from './king';
 import { LightField, falloff, handDrop, type WallTorch } from './light';
 import { Door, Floor, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
 import { Rng, approach, forwardX, forwardZ, wrap, yawTo } from './math';
@@ -81,6 +82,7 @@ export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'door' | 'locked' | 'unlock' | 'snuff' | 'relight' | 'blow' | 'rubble' | 'tap' | 'key' | 'crown' | 'prize' | 'takedown' | 'torch' | 'caught' | 'won' | 'pick' | 'grind' | 'thud' | 'draw' | 'loose' | 'hook' | 'climb' | 'lower' | 'fall' | 'creak' | 'roll' | 'pull' | 'grab' | 'scrape' | 'let go' | 'secret' | 'toll' | 'wind' | 'curtain' | 'hiss' }
   | { type: 'dreamer turns' | 'dreamer stirs' | 'woken' }
   | { type: 'dead hears' | 'dead shrinks' | 'dead breathes' | 'dead step' | 'taken' }
+  | { type: 'king wakes' | 'king step' }
   | { type: 'fright'; guard: string }
   | { type: 'find'; name: string }
   | { type: 'enter'; frame: Frame }
@@ -101,6 +103,7 @@ export class Heist {
   readonly guards: Guard[];
   readonly dreamers: Dreamer[];
   readonly dead: Dead[];
+  readonly king: King | null;
   readonly player: Player;
   readonly arrows: Arrow[] = [];
   /** Knives in the air. */
@@ -142,11 +145,12 @@ export class Heist {
     this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map((t) => centre({ floor: p.floor, ...t })), p.loop, (p.raised ?? []).map((t) => centre({ floor: p.floor, ...t }))));
     this.dreamers = (level.dreamers ?? []).map((d) => new Dreamer(d));
     this.dead = (level.dead ?? []).map((d) => new Dead(d.name, d.points));
+    this.king = level.king ? new King(level.king.at, level.king.yaw) : null;
     let lanterns = 0;
     level.patrols.forEach((p, i) => { if (p.lantern) this.guards[i].lantern = lanterns++; });
     const s = centre(level.map.start);
     this.player = {
-      x: s.x, y: 0, z: s.z, px: s.x, py: 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0, dragging: null,
+      x: s.x, y: s.y ?? 0, z: s.z, px: s.x, py: s.y ?? 0, pz: s.z, vy: 0, climb: null, hang: null, vx: 0, vz: 0, yaw: level.facing ?? -Math.PI / 2, crouched: false, rolled: 9, rollX: 0, rollZ: 0, busy: 0, dragging: null,
       eye: CONFIG.player.eyeStand, peye: CONFIG.player.eyeStand, lean: 0, plean: 0,
       torch: false, flare: 0, arrow: 'water', quiver: { ...CONFIG.bow.quiver }, drawn: 0, key: false, crown: false, prize: false, boots: false, walked: 0,
     };
@@ -194,6 +198,8 @@ export class Heist {
     this.stepBell(dt);
     for (const g of this.guards) g.step(this, dt);
     for (const d of this.dead) { d.step(this, dt); if (this.phase !== 'playing') return; }
+    this.king?.step(this, dt);
+    if (this.phase !== 'playing') return;
     for (const d of this.dreamers) { d.step(this, dt); if (this.phase !== 'playing') return; }
   }
 
@@ -210,10 +216,20 @@ export class Heist {
   }
 
   /** Cold hands. */
-  taken(by: Dead): void {
+  taken(by: Dead | King): void {
     this.phase = 'caught';
     this.emit({ type: 'taken', x: by.x, y: by.y, z: by.z });
   }
+
+  /** Nothing burns near the First King. */
+  smother(by: Required<Vec>, radius: number): void {
+    const near = (t: Vec) => Math.abs((t.y ?? 0) - by.y) < 1 && Math.hypot(t.x - by.x, t.z - by.z) < radius;
+    for (const t of this.light.torches) if (t.lit && !t.hearth && near(t)) this.snuff(t);
+    if (this.light.fire.lit && near(this.light.fire)) this.fireLeft = Math.min(this.fireLeft, 0.6);
+  }
+
+  /** He leans on a door until it gives. */
+  shove(d: Door): void { d.locked = false; d.open = true; d.autoClose = 0; this.say('door', centre(d)); }
 
   throwKnife(by: Guard): void {
     const p = this.player, from = { x: by.x, y: by.y + 1.5, z: by.z }, dx = p.x - from.x, dy = p.y + p.eye * 0.6 - from.y, dz = p.z - from.z;
@@ -264,8 +280,15 @@ export class Heist {
     if (this.pedestal < 1) return;
     const at = centre(this.map.crown);
     this.say('thud', at);
-    this.map.guardsUnlock = true;
     this.wakeDead(at, CONFIG.dead.grind);
+    if (this.king) {
+      // The guards feel it through the floor. None of them goes down there to look.
+      this.king.wake(this);
+      this.raised = true;
+      for (const g of this.guards) if (g.state !== 'down') g.raise();
+      return;
+    }
+    this.map.guardsUnlock = true;
     if (this.raised) return;
     // The nearest on foot goes. The other keeps to their round, so the way out is never simply empty.
     if (this.level.bell) {
@@ -411,7 +434,7 @@ export class Heist {
     if (input.roll && !low && p.vy === 0 && p.rolled >= c.rollEvery) this.roll(input);
     const rolling = p.rolled < c.rollTime, rising = !rolling && p.rolled < c.rollTime + c.rollRise;
     p.crouched = input.crouch || low || rolling || rising;
-    if (p.torch && this.map.isTunnel(here.x, here.y, floor)) this.toggleTorch();
+    if (p.torch && (this.map.isTunnel(here.x, here.y, floor) || (p.crouched && this.map.isWater(p.x, p.z, p.y)))) this.toggleTorch();
     let r = input.right, a = input.ahead;
     const len = Math.hypot(r, a);
     if (len > 1) { r /= len; a /= len; }
@@ -458,7 +481,7 @@ export class Heist {
     if (speed < 0.2) this.stride = Math.min(this.stride, kind[1] * 0.5);
     if (this.stride >= kind[1] && p.vy === 0) {
       this.stride = 0;
-      const factor = this.map.stepFactor(p.x, p.z, floor) * (p.boots ? n.bootFactor : 1);
+      const factor = this.map.stepFactor(p.x, p.z, floor) * (p.boots ? n.bootFactor : 1) * (!p.crouched && this.map.isWater(p.x, p.z, p.y) ? n.waterFactor : 1);
       const clink = !p.crown || p.crouched ? 0 : kind[0] === n.run ? n.clinkRun : n.clinkWalk;
       const radius = Math.max(kind[0] * factor, clink);
       this.makeNoise(p, radius, 'step');
@@ -603,6 +626,7 @@ export class Heist {
   private toggleTorch(): void {
     const p = this.player, t = tileOf(p.x, p.z);
     if (!p.torch && this.map.isTunnel(t.x, t.y, this.floor())) return;
+    if (!p.torch && p.crouched && this.map.isWater(p.x, p.z, p.y)) { this.say('hiss', p); return; }
     // The crown of the dead is cold. Nothing you could carry will burn beside it.
     if (!p.torch && p.crown && this.dead.length) { this.say('hiss', p); return; }
     p.torch = !p.torch;
@@ -663,9 +687,9 @@ export class Heist {
     for (const secret of this.map.secrets) {
       if (!secret.open) offer({ ...centre(secret), y: secret.floor * STOREY }, { kind: 'secret', secret }, 1.6);
     }
-    if (!best && p.crown && !floor) {
+    if (!best && p.crown) {
       const t = tileOf(p.x, p.z);
-      if (this.level.exits.some((e) => t.x === e.x && t.y === e.y)) best = { kind: 'exit' };
+      if (this.level.exits.some((e) => t.x === e.x && t.y === e.y && floor === (e.floor ?? 0))) best = { kind: 'exit' };
     }
     return best;
   }

@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import type { Heist } from './heist';
-import { Tile, Vec, centre, floorAt } from './map';
+import { Tile, Vec, centre, floorAt, tileOf } from './map';
 import { approach, clamp, forwardX, forwardZ, wrap, yawTo } from './math';
 import { findPath } from './path';
 
@@ -49,7 +49,8 @@ export class Dead {
     if (this.state === 'shrink') return;
     // From far off they only know roughly where.
     const off = Math.min(c.vagueMost, Math.max(0, d - c.close) * c.vague), a = h.random.next() * Math.PI * 2;
-    this.goal = { x: at.x + Math.cos(a) * off, y: at.y, z: at.z + Math.sin(a) * off };
+    // Never off their own level: they come and stand below you.
+    this.goal = { x: at.x + Math.cos(a) * off, y: this.y, z: at.z + Math.sin(a) * off };
     this.path = [];
     this.short = d < c.close ? 0 : c.stopShort;
     if (this.state !== 'hunt') h.emit({ type: 'dead hears', x: this.x, y: this.y, z: this.z });
@@ -77,7 +78,7 @@ export class Dead {
       this.breath = this.state === 'hunt' ? 1.7 : 3.4;
       h.emit({ type: 'dead breathes', x: this.x, y: this.y, z: this.z });
     }
-    if (light <= c.bears && Math.abs(p.y - this.y) < 1.3 && Math.hypot(p.x - this.x, p.z - this.z) < c.touch && !h.map.blocked(this.x, this.z, p.x, p.z, true, floor)) h.taken(this);
+    if (light <= c.bears && p.y - this.y > -1 && p.y - this.y < c.arms && Math.hypot(p.x - this.x, p.z - this.z) < c.touch && !h.map.blocked(this.x, this.z, p.x, p.z, true, floor)) h.taken(this);
   }
 
   /** It was somewhere here. */
@@ -128,6 +129,9 @@ export class Dead {
       if (o !== this && d < 0.8 && d > 0.01) { at.x += (ox / d) * s * 0.7; at.z += (oz / d) * s * 0.7; }
     }
     h.map.resolve(at, CONFIG.guard.radius, false, floor);
+    const t = tileOf(at.x, at.z);
+    // They keep off the stairs, and do not fall down holes.
+    if (h.map.ramp(t.x, t.y, floor) || !h.map.standable(t.x, t.y, floor)) return false;
     const moved = Math.hypot(at.x - this.x, at.z - this.z);
     this.x = at.x; this.z = at.z;
     const was = Math.floor(this.walked / CONFIG.dead.stride);

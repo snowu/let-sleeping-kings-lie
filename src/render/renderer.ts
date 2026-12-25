@@ -10,7 +10,7 @@ import { isLandmark } from './landmarks';
 import { LevelMesh } from './level-mesh';
 import { bush, model, skyline, tree } from './models';
 import { LINES, blob } from './ps2';
-import { Shroud } from './shroud';
+import { FirstKing, Shroud } from './shroud';
 import { Warden } from './warden';
 import { PLINTH, plinth } from '../sim/gallery';
 import { MOVING } from './day';
@@ -56,6 +56,7 @@ export class Renderer {
   private wardens: Warden[] = [];
   private knives: Thing[] = [];
   private shrouds: Shroud[] = [];
+  private king: FirstKing | null = null;
   private dreamers: { root: THREE.Mesh; top: THREE.Mesh }[] = [];
   private readonly fruit: THREE.BufferGeometry[] = [];
   /** Where you are in a step, how hard you are stepping, and how far a landing has pushed your knees. */
@@ -197,6 +198,8 @@ export class Renderer {
       this.brush.push({ mesh: m, x, y });
     }
     this.shrouds = heist.dead.map((d) => { const s = new Shroud(d, mat); keep(s.root).add(blob(this.shared)); return s; });
+    this.king = heist.king ? new FirstKing(heist.king, mat) : null;
+    if (this.king) keep(this.king.root).add(blob(this.shared));
     this.dreamers = heist.dreamers.map((d) => {
       const { body, head } = dreamer(d.walks), root = keep(new THREE.Mesh(body, mat)), top = new THREE.Mesh(head, mat);
       top.position.set(0, 1.78, 0);
@@ -247,6 +250,7 @@ export class Renderer {
       w.pose(alpha, dt, now, d < 3 || (d < 28 && gx * forwardX(yaw) + gz * forwardZ(yaw) > d * 0.4));
     }
     for (const s of this.shrouds) s.pose(alpha, now);
+    this.king?.pose(alpha);
     this.dreamers.forEach(({ root, top }, i) => {
       const d = h.dreamers[i];
       root.position.set(lerp(d.px, d.x, alpha), 0, lerp(d.pz, d.z, alpha));

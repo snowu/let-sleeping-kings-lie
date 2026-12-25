@@ -47,6 +47,8 @@ export const CONFIG = {
     grassFactor: 0.7,
     leafFactor: 1.2,
     gravelFactor: 1.5,
+    /** Wading, unless you creep. */
+    waterFactor: 1.7,
     /** Every noise you make under the chapel's roof carries this much further. */
     echoFactor: 1.6,
     /** The rope creaks as you climb or slide while you hang: how far, and how often in metres. */
@@ -159,6 +161,10 @@ export const CONFIG = {
     stirred: 1.2,
   },
 
+  /** The First King. He creeps after you, always, and never quite as fast as you creep. */
+  king: { speed: 1.5, riseTime: 3.5, turn: 2.2, touch: 0.8, stride: 0.95, shoveTime: 1.3,
+    /** Flames nearer to him than this go out. */
+    chill: 5 },
   /** The kings' dead. Blind, and they hear better than any guard. */
   dead: {
     /** How much further than a guard they hear. */
@@ -180,6 +186,8 @@ export const CONFIG = {
     /** What is left of your torch while you run with it. */
     gutters: 0.3,
     touch: 0.72,
+    /** How far up they reach. Under any roof, a thief on a rope is within reach; up through a hole they are not. */
+    arms: 1.8,
     pause: 2.5,
     stride: 0.7,
     /** How far they hear the stone that the crown stood on. */

@@ -6,8 +6,8 @@ import type { Level } from './vault-01';
 export const TEST_DEAD = { id: 'test-dead', name: 'Test room: the dead', make: testDead };
 
 /** Something to burn, in an iron basket. Cold until you light it. */
-export function brazier(map: VaultMap, x: number, y: number): WallTorch {
-  const c = centre({ x, y });
+export function brazier(map: VaultMap, x: number, y: number, floor = 0): WallTorch {
+  const c = centre({ x, y, floor });
   map.props.push({ ...c, kind: 'brazier', half: 0.32 });
   return { x: c.x, y: c.y ?? 0, z: c.z, nx: 0, nz: 0, lit: false, noticed: true, brazier: true, radius: 8, power: 1.5, flame: { size: 0.75, up: 0.86 } };
 }

@@ -314,5 +314,11 @@ mail = ((xx + (yy // 8 % 2) * 4) % 8 - 4) ** 2 + (yy % 8 - 4) ** 2
 M['mail'] = bake(step(16, 9, mail) * step(1, 5, mail), np.ones((N, N, 3)) * (0.18 + 0.75 * step(17, 9, mail) * step(1, 6, mail) * (0.6 + 0.6 * noise(174, 1.6, 2, 40)))[..., None], 1.6)
 save('kinds', np.vstack([np.clip(M[k] * 0.72, 0, 1) for k in ('cloth', 'metal', 'wood', 'stone', 'leather', 'mail')]), (128, 768))
 
+# Black water: slow ripples, and a skin of dust and leaves on it.
+r1, r2 = noise(180, 2.2, 2, 14, 0.6, 1.7), noise(181, 1.7, 5, 40, 0.5, 1.6)
+scum = step(0.62, 0.8, noise(182, 1.6, 2, 60))
+c = mix(mix(col((14, 22, 24)), col((34, 48, 48)), np.clip(r1 * 0.7 + r2 * 0.4, 0, 1)), col((58, 58, 42)), scum * 0.45)
+save('water', bake(r1 * 0.8 + r2 * 0.35, c, 1.6, 0.4))
+
 # mural, glass and rose come from chapel-art.py. drape and brush were made small from an older look
 # (scripts/style-art.py, up to commit 58cfaed), and drape is waiting to be painted properly.

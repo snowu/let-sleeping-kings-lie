@@ -57,6 +57,16 @@ export function dress(heist: Heist): THREE.BufferGeometry {
       };
       strip(-1, 1, base, base + 0.16, 0.06, 'stone');
       strip(-1, 1, y1 - 0.16, y1, 0.09, 'pale');
+      // The bone house: shelves of them, sorted, all looking out.
+      if (level.king && f === 1 && iy >= 14 && zone === 'crypt' && !lamps.has(`${ix},${iy},${f}`)) for (const h of (ix + iy) % 2 ? [0.62, 1.2] : [0.9, 1.5]) {
+        strip(-0.92, 0.92, base + h - 0.05, base + h, 0.2, 'stone');
+        for (let i = 0; i < 7; i++) {
+          if ((ix * 7 + iy * 3 + i * 5 + h * 10) % 11 < 2) continue;
+          const k = -0.78 + i * 0.26, r = 0.082, [sx, , sz] = at(F, k, 0, 0.1), y = base + h, t = r * 0.75;
+          s.tube([[sx, y, sz], [sx, y + r * 0.7, sz], [sx, y + r * 1.4, sz], [sx, y + r * 2, sz]], [r * 0.6, r * 0.95, r, r * 0.35], 'pale', 6, 1, true);
+          for (const e of [-0.032, 0.032]) { const [ax, , az] = at(F, k + e - 0.013, 0, 0.1 + t), [bx, , bz] = at(F, k + e + 0.013, 0, 0.1 + r + 0.006); s.box(Math.min(ax, bx), y + 0.076, Math.min(az, bz), Math.max(ax, bx), y + 0.098, Math.max(az, bz), 'void'); }
+        }
+      }
       if ((ix * 3 + iy * 5) % 4 === 0 && open && !level.frames && !lamps.has(`${ix},${iy},${f}`)) {
         // Long, thin, and torn at the foot: nobody has mended anything here for years.
         const top = y1 - 0.3, foot = top - 2.1;
@@ -67,6 +77,8 @@ export function dress(heist: Heist): THREE.BufferGeometry {
         }
       }
     });
+    // Below ground there is no outside, only holes that go up to it.
+    if (f < map.earth) continue;
     s.tall = 1;
     SIDES.forEach(([dx, dy]) => {
       const nx = x + dx, ny = y + dy;
@@ -77,8 +89,8 @@ export function dress(heist: Heist): THREE.BufferGeometry {
         const p: [number, number] = [cx - dy * a + dx * d0, cz + dx * a + dy * d0], q: [number, number] = [cx - dy * b + dx * d1, cz + dx * b + dy * d1];
         s.box(Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1]), paint);
       };
-      const way = !f && level.exits.some((e) => e.x === nx && e.y === ny && e.dx === -dx && e.dy === -dy);
-      if (!f && !way) on(-1, 1, 0, 0.42, 0, 0.12, 'stone');
+      const way = level.exits.some((e) => (e.floor ?? 0) === f && e.x === nx && e.y === ny && e.dx === -dx && e.dy === -dy);
+      if (f === map.earth && !way) on(-1, 1, base, base + 0.42, 0, 0.12, 'stone');
       // Is this the end of a face? Then it gets a corner.
       const ends = [-1, 1].filter((k) => !wall(x - dy * k, y + dx * k, f) || wall(nx - dy * k, ny + dx * k, f));
       if (house) {
@@ -98,10 +110,10 @@ export function dress(heist: Heist): THREE.BufferGeometry {
       } else {
         for (const k of ends) for (let h = 0; h < 5; h++) on(k * 0.86 - (h % 2 ? 0.3 : 0.18), k * 0.86 + (h % 2 ? 0.3 : 0.18), base + h * 0.6 + 0.02, base + h * 0.6 + 0.57, 0, 0.07, 'pale');
         // Buttresses along the great walls, and a line of blind arches above your head.
-        if (!f && !way && !ends.length && (dx ? y : x) % 4 === 0 && !lamps.has(`${nx},${ny},0`)) {
-          on(-0.42, 0.42, 0, 1.9, 0, 0.22, 'stone');
+        if (f === map.earth && !way && !ends.length && (dx ? y : x) % 4 === 0 && !lamps.has(`${nx},${ny},${f}`)) {
+          on(-0.42, 0.42, base, base + 1.9, 0, 0.22, 'stone');
           const slope = (a: number, d: number, h: number): P3 => [cx - dy * a + dx * d, h, cz + dx * a + dy * d];
-          s.hexa([slope(-0.42, 0, 1.9), slope(0.42, 0, 1.9), slope(0.42, 0.22, 1.9), slope(-0.42, 0.22, 1.9), slope(-0.42, 0, 2.5), slope(0.42, 0, 2.5), slope(0.42, 0.06, 2.5), slope(-0.42, 0.06, 2.5)], 'pale');
+          s.hexa([slope(-0.42, 0, base + 1.9), slope(0.42, 0, base + 1.9), slope(0.42, 0.22, base + 1.9), slope(-0.42, 0.22, base + 1.9), slope(-0.42, 0, base + 2.5), slope(0.42, 0, base + 2.5), slope(0.42, 0.06, base + 2.5), slope(-0.42, 0.06, base + 2.5)], 'pale');
         }
         if (high) {
           for (const k of [-0.5, 0.5]) on(k - 0.13, k + 0.13, top - 0.55, top - 0.25, 0, 0.18, 'stone');

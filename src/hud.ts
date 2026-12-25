@@ -5,8 +5,8 @@ import type { GuardState } from './sim/guard';
 import type { Climb } from './sim/hook';
 import { BUILDINGS } from './sim/estate';
 import { LEVELS } from './sim/levels';
-import { STOREYS } from './sim/tower';
 import type { Action, Heist } from './sim/heist';
+import { STOREY } from './sim/map';
 import { sound } from './audio/sound';
 import { ui } from './ui';
 
@@ -74,12 +74,17 @@ export class Hud {
 
   /** What there is to know about the dead, one thing at a time. */
   private dreading(h: Heist): void {
-    if (this.hintLeft > 0) return;
-    const p = h.player, near = h.dead.filter((d) => Math.hypot(d.x - p.x, d.z - p.z) < 9);
-    if (h.time > 1.5) this.hint('dead', 'The dead walk here. They are blind, but they hear you. Creep, and listen for them.');
-    if (near.some((d) => d.state === 'hunt' || d.state === 'grope')) this.hint('dead-still', 'One of them heard that. Stand quite still until it goes away.');
-    else if (h.time > 14) this.hint('dead-light', `The dead will not come into the light${ui.touch ? '' : ' (<b>T</b>your torch)'}, but guards will see it. Run, and your torch all but blows out.`);
-    if (p.crown) this.hint('dead-crown', 'The crown is cold: no torch burns beside it. A brazier still will, if you lit one.');
+    const p = h.player;
+    if (h.king?.awake && p.y < STOREY) this.hint('king', 'He knows where you are, and light will not stop him. Creep, and you are quicker than he is. Do not stand still.');
+    const say = (id: string, text: string) => { if (this.hintLeft <= 0) this.hint(id, text); };
+    const near = h.dead.filter((d) => Math.abs(d.y - p.y) < 2 && Math.hypot(d.x - p.x, d.z - p.z) < 9);
+    if (h.level.test ? h.time > 1.5 : near.length) say('dead', 'The dead walk here. They are blind, but they hear you. Creep, and listen for them.');
+    if (near.some((d) => d.state === 'hunt' || d.state === 'grope')) say('dead-still', 'One of them heard that. Stand quite still until it goes away.');
+    else if (h.level.test ? h.time > 14 : near.length && this.told.has('dead')) say('dead-light', `The dead will not come into the light${ui.touch ? '' : ' (<b>T</b>your torch)'}, but guards will see it. Run, and your torch all but blows out.`);
+    if (near.length && p.hang) say('dead-rope', 'They hear the rope, and they are tall. Under a roof they can reach you. Up through a hole they cannot.');
+    if (h.map.isWater(p.x, p.z, p.y)) say('water', 'Black water. Walk, and it splashes. Creep, and it puts out your torch.');
+    if (h.map.at(Math.floor(p.x / 2), Math.floor(p.z / 2), h.floor()) !== '#' && !p.torch && !p.crown && h.light.torches.some((t) => t.brazier && !t.lit && t.y === p.y && Math.hypot(t.x - p.x, t.z - p.z) < 3)) say('brazier', 'A cold brazier. Light it with your torch, or a fire arrow, and it is a safe place on the way back.');
+    if (p.crown) say('dead-crown', 'The crown is cold: no torch burns beside it. A brazier still will, if you lit one.');
   }
 
   /** In a dream the lamp fills while someone looks your way, and the line grows as they come to notice you. */
@@ -104,7 +109,7 @@ export class Hud {
     const out = h.level.exits.length > 1 ? 'Leave by any gate, or the way you came in' : 'Get back to where you came in';
     $('prompt').classList.toggle('low', a?.kind === 'crown stand');
     $('hud').classList.toggle('dream', !!h.level.dreamers);
-    this.set('goal', h.level.dreamers ? (p.crown ? 'Back to the frame, before he wakes' : 'Take the crown he wore as a boy') : hall ? 'The king is asleep, and these are his dreams' : !p.crown ? 'Steal the crown' : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
+    this.set('goal', h.level.dreamers ? (p.crown ? 'Back to the frame, before he wakes' : 'Take the crown he wore as a boy') : hall ? 'The king is asleep, and these are his dreams' : !p.crown ? (h.king ? 'Take the crown of the First King' : 'Steal the crown') : h.king ? (h.king.awake ? `He is awake. ${p.y < STOREY ? 'Get out of here' : out}` : 'Get out of here') : h.raised ? `They know. ${out}` : `Someone will have heard that. ${out}`);
     const bag = ARROWS.map((k, i) => k === 'sleep' && !h.level.finds.some((f) => f.arrow === 'sleep' && f.taken) ? '' : `<span class="${k === p.arrow ? 'on' : ''}${p.quiver[k] ? '' : ' none'}">${i + 1} ${k[0].toUpperCase()}${k.slice(1)} ×${p.quiver[k]}</span>`);
     if (!bag.at(-1)) bag.pop();
     if (p.boots) bag.push('Soft boots');
@@ -146,7 +151,7 @@ export class Hud {
     g.fillRect(0, 0, el.width, el.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) {
       const c = map.at(x, y, floor);
-      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#6f8088' : c === 'P' ? '#4d5b62' : c === '+' || c === 'D' ? '#d8c49a' : c === 'T' || c === '"' ? '#24312f' : c === '_' ? '#0d1214' : map.ramp(x, y, floor) ? '#93a2a6' : c === ':' ? '#1e272b' : '#141b1e';
+      g.fillStyle = c === '#' || c === 's' || c === 'c' ? '#6f8088' : c === 'P' ? '#4d5b62' : c === '+' || c === 'D' ? '#d8c49a' : c === 'T' || c === '"' ? '#24312f' : c === '_' ? '#0d1214' : c === 'w' ? '#16303a' : map.ramp(x, y, floor) ? '#93a2a6' : c === ':' ? '#1e272b' : '#141b1e';
       g.fillRect(x * s, y * s, s, s);
     }
     g.textAlign = 'center';
@@ -157,10 +162,9 @@ export class Hud {
       g.strokeText(text, at, y * s); g.fillText(text, at, y * s);
     };
     if (level.id === 'estate') for (const b of BUILDINGS) if (b.name) label(b.name, (b.x0 + b.x1 + 1) / 2, (b.y0 + b.y1) / 2 + (b.name === 'The keep' ? 3 : 1));
-    if (map.stairs) label(STOREYS[floor], map.width / 2, 1.2, '#ecd9ae');
+    if (map.stairs) label(level.storeys![floor], map.width / 2, 1.2, '#ecd9ae');
     if (floor === (map.crown.floor ?? 0)) label('Crown', map.crown.x + 0.5, map.crown.y + 0.9, '#e8563f');
-    if (floor) return;
-    level.exits.forEach((e, i) => { if (i !== 2) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#a9c2cc'); });
+    level.exits.forEach((e, i) => { if ((e.floor ?? 0) === floor && !(i === 2 && level.id === 'estate')) label(i ? 'Way out' : 'You came in here', e.x + 0.5, e.y + 0.8, '#a9c2cc'); });
   }
 
   hush(): void { $('says').replaceChildren(); }
@@ -192,7 +196,7 @@ const KEYS = `<dl class="keys">${[
 const how = () => (ui.touch ? TOUCH : KEYS);
 
 export const title = () => `<div>
-  <h1>Let Sleeping<br>Kings Lie</h1>
+  <h1>Let Sleeping <br>Kings Lie</h1>
   <p>Find the crown, take it, and get out.<br>Where it looks dark to you, it is dark to the guards.</p>
   <p class="go">${ui.touch ? 'Tap to walk into the gallery' : 'Click to walk into the gallery'}</p>
   <p>Or go straight to a heist:</p>

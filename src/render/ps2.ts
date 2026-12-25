@@ -25,7 +25,7 @@ export const skin = (kinds: THREE.Texture, cards: THREE.Texture): Skin => ({ uKi
  * cut-out card. Alpha is the palette's own mark; metal says how much it reflects.
  */
 export const SKIN_GLSL = /* glsl */ `
-  uniform sampler2DArray uKinds; uniform sampler2D uCards; uniform float uKind[${KINDS.length}]; uniform float uPalette;
+  uniform sampler2DArray uKinds; uniform sampler2D uCards; uniform float uKind[${KINDS.length}]; uniform float uPalette; uniform float uWet;
   varying vec3 vObj; varying vec3 vObjN;
   vec4 skin(vec3 a, out float metal) {
     metal = 0.0;
@@ -35,6 +35,7 @@ export const SKIN_GLSL = /* glsl */ `
       return vec4(t.rgb, 1.0);
     }
     if (uPalette < 0.5) {
+      metal = uWet;
       vec2 flat2 = a.y > max(a.x, a.z) ? vWorld.xz : a.x > a.z ? vWorld.zy : vWorld.xy;
       return vec4(texture2D(map, uMetres > 0.0 ? flat2 / uMetres : vUv).rgb, 1.0);
     }

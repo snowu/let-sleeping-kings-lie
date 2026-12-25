@@ -9,7 +9,7 @@ export function guardCanEnter(map: VaultMap, x: number, y: number, floor: Floor 
     const c = map.at(x, y, floor);
     return ('.K+rlu'.includes(c) || (c === 'D' && (map.guardsUnlock || !map.doorAt(x, y, floor)!.locked))) && map.standable(x, y, floor);
   }
-  if (map.at(x, y) === 's' || map.isWall(x, y) || map.isTunnel(x, y)) return false;
+  if ((map.at(x, y) === 's' && !map.haunted) || map.isWall(x, y) || map.isTunnel(x, y)) return false;
   const c = map.at(x, y);
   if (c === 'P' || c === 'C' || c === 'T') return false;
   return c !== 'D' || map.guardsUnlock || !map.doorAt(x, y)!.locked;
