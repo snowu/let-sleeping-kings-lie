@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import { estate } from '../src/sim/estate';
 import { Heist } from '../src/sim/heist';
+import { Hearing } from '../src/sim/hearing';
 import { Order, play } from './bot';
 import { RUNS } from './unseen-runs';
 import { WAYS } from './ways';
@@ -30,6 +31,8 @@ function copy<T>(v: T, seen = new Map<object, unknown>()): T {
   if (v instanceof Map) { const c = new Map(); seen.set(v, c); for (const [k, x] of v) c.set(copy(k, seen), copy(x, seen)); return c as unknown as T; }
   if (v instanceof Set) { const c = new Set(); seen.set(v, c); for (const x of v) c.add(copy(x, seen)); return c as unknown as T; }
   if (v instanceof WeakMap) return v;
+  // Only a workspace: a new one costs less than a copy.
+  if (v instanceof Hearing) { const c = new Hearing(copy((v as any).map, seen)); seen.set(v, c); return c as unknown as T; }
   const c = Array.isArray(v) ? [] : Object.create(Object.getPrototypeOf(v)); seen.set(v, c);
   for (const k of Object.keys(v)) (c as any)[k] = SHARED.has(k) ? (v as any)[k] : copy((v as any)[k], seen);
   return c as T;

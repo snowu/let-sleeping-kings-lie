@@ -50,8 +50,8 @@ export const RUNS: Record<string, Order[]> = {
 
 /** When to wait before an order, in seconds, and which to hurry. The rest are crept at once. Found by `npm run find-ways`. */
 export const TIMING: Record<string, Timing> = {
-  crack: { waits: {"3":10,"5":10,"12":3,"14":6,"20":6}, gaits: {"2":"walk","3":"walk","4":"walk","9":"run","12":"run","17":"walk","18":"walk","19":"run","20":"run","22":"run","23":"run"} },
+  crack: { waits: {"4":3,"5":3,"6":10,"13":3,"16":3,"19":3}, gaits: {"2":"walk","3":"run","5":"walk","9":"run","10":"run","12":"run","13":"run","14":"run","17":"run","18":"walk","20":"walk","23":"run"} },
   roof: { waits: {"8":3,"9":46,"13":6,"16":3}, gaits: {"0":"walk","3":"walk","4":"walk","7":"walk","12":"walk","14":"walk","17":"walk","18":"walk","21":"walk","23":"walk","24":"walk"} },
-  door: { waits: {"3":6,"5":3}, gaits: {"1":"run","2":"run","3":"walk","5":"walk","7":"walk","9":"run","10":"run","12":"run","14":"walk","16":"walk","23":"walk","25":"walk","26":"run"} },
-  tunnel: { waits: {"2":6,"3":3,"17":6}, gaits: {"0":"walk","1":"walk","2":"walk","3":"walk","5":"walk","7":"walk","8":"walk","11":"walk","13":"walk","18":"walk","19":"walk","20":"walk","21":"walk","22":"walk","23":"walk","24":"walk"} },
+  door: { waits: {"0":3,"5":6,"20":3}, gaits: {"0":"walk","1":"run","2":"run","7":"walk","9":"run","10":"run","12":"run","14":"walk","16":"run","20":"walk","22":"walk","23":"walk","25":"run","26":"run"} },
+  tunnel: { waits: {"0":3,"5":6,"8":3,"14":3,"17":3}, gaits: {"0":"walk","1":"run","2":"run","7":"walk","11":"run","13":"run","18":"run","19":"run","20":"run","21":"run","22":"run","23":"run","24":"run"} },
 };

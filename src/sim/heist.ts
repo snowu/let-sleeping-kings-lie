@@ -1,3 +1,4 @@
+import { Hearing, seems } from './hearing';
 import { CONFIG } from './config';
 import { Dead } from './dead';
 import { Dreamer } from './dreamer';
@@ -7,7 +8,7 @@ import { Arrow, ArrowKind, fly } from './arrows';
 import { Climb, Edge, aim, ceilingFor, overEdge } from './hook';
 import { King } from './king';
 import { LightField, falloff, handDrop, type WallTorch } from './light';
-import { Door, Floor, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
+import { Door, Floor, ROOM, STOREY, Secret, VaultMap, Vec, centre, floorAt, tileOf } from './map';
 import { Rng, approach, forwardX, forwardZ, wrap, yawTo } from './math';
 import { flood } from './path';
 import { Find, Level, vault01 } from './vault-01';
@@ -138,8 +139,12 @@ export class Heist {
   private swing = 0;
   private scraped = 0;
 
+  /** How noises reach the guards and the dead. */
+  private readonly hearing: Hearing;
+
   constructor(readonly level: Level = vault01(), seed = 1) {
     this.map = level.map;
+    this.hearing = new Hearing(level.map);
     this.light = new LightField(level.map, level.torches, level.id, level.patrols.filter((p) => p.lantern).map((p) => (centre({ floor: p.floor, ...p.points[0] }))), level.moonFrom);
     this.random = new Rng(seed);
     this.guards = level.patrols.map((p) => new Guard(p.name, p.points.map((t) => centre({ floor: p.floor, ...t })), p.loop, (p.raised ?? []).map((t) => centre({ floor: p.floor, ...t }))));
@@ -374,9 +379,15 @@ export class Heist {
 
   // --- Sound --------------------------------------------------------------
 
-  /** How far a noise carries towards a spot: half as far through a wall or a shut door. */
-  carries(from: Vec, to: Vec, radius: number): number {
-    return this.map.hidden(from, 0.5, to, 1, false) ? radius * CONFIG.noise.wallFactor : radius;
+  /** How far off a noise seems to someone at `to`, by the same rules that bring sounds to your ears. */
+  seems(from: Vec, to: Vec): number {
+    this.noiseFrom(from);
+    return seems(this.hearing.hear(to));
+  }
+
+  private noiseFrom(at: Vec): void {
+    const y = at.y ?? 0;
+    this.hearing.listen({ x: at.x, y: Math.min(y + 0.5, Math.max(y, floorAt(y) * STOREY + ROOM)), z: at.z });
   }
 
   /** Seconds into the ringing of the great bell, or 0. It rings by the clock, and again when the crown goes. */
@@ -403,9 +414,12 @@ export class Heist {
     const t = tileOf(at.x, at.z), floor = floorAt(at.y ?? 0);
     if (this.map.zone(t.x, t.y, floor) === 'chapel' && !this.map.outside(t.x, t.y, floor)) radius *= CONFIG.noise.echoFactor;
     this.noise = { radius, at: this.time };
+    this.noiseFrom(at);
     for (const g of this.guards) {
-      const r = this.carries(at, g, radius), d = Math.hypot(g.x - at.x, g.z - at.z, g.y - (at.y ?? 0));
-      if (d < r) g.hear(at, 1 - d / r, kind);
+      // Nothing makes a noise seem nearer than it is.
+      if (Math.hypot(g.x - at.x, g.z - at.z, g.y - (at.y ?? 0)) > radius + 1) continue;
+      const d = seems(this.hearing.hear(g));
+      if (d < radius) g.hear(at, 1 - d / radius, kind);
     }
     this.wakeDead(at, radius * CONFIG.dead.ears);
   }
@@ -414,7 +428,7 @@ export class Heist {
   private wakeDead(at: Vec, radius: number): void {
     for (const d of this.dead) {
       const far = Math.hypot(d.x - at.x, d.z - at.z, d.y - (at.y ?? 0));
-      if (far < this.carries(at, d, radius)) d.hear(this, at, far);
+      if (far < radius + 1 && seems(this.hearing.hear(d)) < radius) d.hear(this, at, far);
     }
   }
 

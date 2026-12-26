@@ -4,7 +4,7 @@ import type { Heist } from '../sim/heist';
 import { CONFIG } from '../sim/config';
 import { STOREY, TILE, Vec, VaultMap, floorAt, tileOf } from '../sim/map';
 import { clamp } from '../sim/math';
-import { Heard, Hearing, arrives } from './hearing';
+import { Heard, Hearing, arrives } from '../sim/hearing';
 import { Line, MEN, Play, Sample, lines, sound } from './sound';
 
 /** What a find is good for, said once as you pick it up. */

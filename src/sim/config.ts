@@ -63,7 +63,6 @@ export const CONFIG = {
     fallCrouched: 7,
     hook: 8,
     secret: 4,
-    wallFactor: 0.5,
     door: 6,
     blow: 20,
     /** The crown chinks when you do not creep, and moss does not help. */

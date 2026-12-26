@@ -17,8 +17,8 @@ export const TOWER_WAYS: Record<string, Order[]> = {
 
 /** Found by a search: `L=tower npm run find-ways`. */
 export const TOWER_TIMING: Record<string, Timing> = {
-  stairs: { waits: {"1":4,"4":4,"34":4,"39":4,"40":4}, gaits: {"0":"walk","2":"walk","6":"walk","9":"walk","10":"run","11":"walk","12":"run","14":"walk","15":"walk","16":"run","17":"walk","18":"walk","19":"walk","22":"walk","23":"walk","24":"walk","25":"run","26":"run","27":"run","29":"run","30":"run","31":"run","32":"walk","33":"walk","35":"run","36":"run","37":"run","39":"walk"} },
+  stairs: { waits: {"4":3,"5":3,"6":3,"7":6,"32":6}, gaits: {"5":"run","8":"run","9":"walk","10":"walk","11":"run","14":"run","15":"run","16":"run","17":"walk","18":"run","19":"run","20":"run","22":"run","23":"run","24":"run","25":"run","26":"run","27":"run","29":"run","30":"run","31":"run","35":"run","36":"run","37":"run","39":"run","40":"run","41":"run"} },
   scaffold: { waits: {"2":4,"4":4,"5":4,"6":4,"7":4,"8":4,"10":4}, gaits: {"8":"run","12":"run","13":"run","14":"run"} },
-  chimney: { waits: {"20":15}, gaits: {"0":"walk","3":"walk","6":"walk","8":"walk","15":"run","18":"run","19":"walk","21":"walk","23":"walk","24":"run","25":"run","27":"run","28":"run","29":"run"} },
+  chimney: { waits: {"12":10}, gaits: {"6":"walk","7":"run","8":"run","10":"run","11":"walk","15":"run","18":"walk","19":"walk","21":"walk","23":"run","24":"run","25":"run","27":"run","28":"run","29":"run"} },
   ropes: { waits: {"4":9}, gaits: {"0":"walk","2":"walk","8":"walk","9":"walk","11":"walk","13":"run","14":"run","15":"run","17":"run","18":"run","19":"run"} },
 };

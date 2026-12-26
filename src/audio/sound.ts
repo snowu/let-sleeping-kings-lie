@@ -1,4 +1,4 @@
-import { Heard, arrives } from './hearing';
+import { Heard, arrives } from '../sim/hearing';
 import type { Vec } from '../sim/map';
 import LINES from './lines.json';
 import TAKES from './takes.json';

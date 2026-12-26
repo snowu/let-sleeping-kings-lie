@@ -1,4 +1,4 @@
-import { ROOM, STOREY, TILE, Vec, VaultMap, floorAt } from '../sim/map';
+import { ROOM, STOREY, TILE, Vec, VaultMap, floorAt } from './map';
 
 /**
  * How a sound reaches you: which way it comes from, how many metres it came, and how muffled it is by what lay between.
@@ -42,6 +42,12 @@ export const kept = (muffle: number): number => 10 ** (-1.1 * muffle);
 /** How much of a sound gets to you, all told: 0 … 1. */
 export const arrives = (h: Heard, reach: number): number => fall(h.far, reach) * within(h.far, reach) * kept(h.muffle);
 
+/**
+ * How far off a sound seems, in metres. A noise that carries 7 m is heard wherever it seems nearer than that.
+ * What stands between makes it seem farther by just as much as it makes it quieter to you.
+ */
+export const seems = (h: Heard): number => h.far * kept(h.muffle) ** (-1 / 1.2);
+
 type P3 = Required<Vec>;
 const away = (a: P3, b: P3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const between = (a: P3, b: P3, t: number): P3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
@@ -50,7 +56,7 @@ const between = (a: P3, b: P3, t: number): P3 => ({ x: a.x + (b.x - a.x) * t, y:
  * Sound has two ways to you. One is straight, through whatever is there: stone, boards, a door, a hedge.
  * The other goes round, through every opening, and is heard from the last corner before you.
  * The stronger one sets how loud it is, and both have a say in where it seems to come from.
- * No Web Audio here, so tests can listen too.
+ * Your ears, the guards' and the dead's all work this way.
  */
 export class Hearing {
   private readonly far: Float32Array;
@@ -70,10 +76,10 @@ export class Hearing {
 
   /** `at` is your ear. Costs little until you change tile or something opens. */
   listen(at: P3): void {
-    this.ear = at;
     const { map, far, from, kind, area, queue } = this, w = map.width;
     const shape = `${map.secrets.map((s) => +s.open).join('')}|${map.crackBroken}`;
     if (shape !== this.shape) { this.shape = shape; this.survey(); }
+    at = this.ear = this.clearOf(at);
     const x0 = Math.floor(at.x / TILE), y0 = Math.floor(at.z / TILE), f0 = this.storey(at.y);
     const key = `${f0} ${x0} ${y0}|${map.doors.map((d) => +(d.t >= 0.5)).join('')}|${shape}`;
     if (key === this.key) return;
@@ -122,6 +128,14 @@ export class Hearing {
       const c = map.at(x, y, f);
       this.kind[map.id(x, y, f)] = map.isWall(x, y, f) ? STONE : c === '+' || c === 'D' ? DOOR : c === 'P' ? PILLAR : c === '"' ? LEAVES : c === ',' ? GRASS : AIR;
     }
+  }
+  /** A hook bites into stone, but its noise comes from the face of it. */
+  private clearOf(p: P3): P3 {
+    const { map } = this, f = this.storey(p.y);
+    const stone = (x: number, z: number) => { const tx = Math.floor(x / TILE), ty = Math.floor(z / TILE); return tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || this.kind[map.id(tx, ty, f)] === STONE; };
+    if (!stone(p.x, p.z)) return p;
+    for (const d of [0.1, 0.3, 0.6]) for (const [x, z] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (!stone(p.x + x, p.z + z)) return { x: p.x + x, y: p.y, z: p.z + z };
+    return p;
   }
   private storey(y: number): number { return Math.max(0, Math.min(this.map.floors - 1, floorAt(y))); }
 
@@ -195,7 +209,9 @@ export class Hearing {
   }
 
   hear(at: Vec): Heard {
-    const { ear } = this, e = { x: at.x, y: (at.y ?? 0) + 1, z: at.z }, direct = away(ear, e), wall = this.through(ear, e);
+    const { ear } = this, y = at.y ?? 0;
+    // From about the middle of whatever makes it, but never through the ceiling it hangs from.
+    const e = this.clearOf({ x: at.x, y: Math.min(y + 1, Math.max(y, this.storey(y) * STOREY + ROOM)), z: at.z }), direct = away(ear, e), wall = this.through(ear, e);
     if (direct > REACH || this.clear(ear, e)) return { ...e, far: direct, muffle: wall };
     const way = this.round(e);
     if (!way) return { ...e, far: direct, muffle: wall };

@@ -123,13 +123,13 @@ describe('sight', () => {
 });
 
 describe('sound', () => {
-  test('carries half as far through a wall', () => {
+  test('seems farther through a wall, and hardly through a pillar', () => {
     const h = new Heist();
     const from = centre({ x: 4, y: 1 });
-    expect(h.carries(from, centre({ x: 2, y: 1 }), 5)).toBe(5);
-    expect(h.carries(from, centre({ x: 6, y: 1 }), 5)).toBe(2.5);
-    // A pillar hides you but does not muffle you.
-    expect(h.carries(centre({ x: 7, y: 2 }), centre({ x: 10, y: 2 }), 5)).toBe(5);
+    expect(h.seems(from, centre({ x: 2, y: 1 }))).toBeCloseTo(4, 0);
+    expect(h.seems(from, centre({ x: 6, y: 1 }))).toBeGreaterThan(8);
+    // A pillar hides you but hardly muffles you.
+    expect(h.seems(centre({ x: 7, y: 2 }), centre({ x: 10, y: 2 }))).toBeLessThan(9);
     const near = scene([10, 5], [12, 5], [8, 5]), far = scene([6, 1], [8, 1], [4, 1]);
     near.h.makeNoise(near.h.player, 5, 'step');
     far.h.makeNoise(far.h.player, 5, 'step');

@@ -22,8 +22,8 @@ export const CRYPT_WAYS: Record<string, Order[]> = {
     { go: [29, 16] }, { go: [29, 18] }, { go: [30, 20] }, { go: [36, 21] }, { go: [37, 20] }, { use: 'exit', at: [38, 20] }],
 };
 export const CRYPT_TIMING: Record<string, Timing> = {
-  stair: { waits: { 0: 4, 5: 4, 14: 4, 20: 4, 21: 4, 27: 9, 30: 9, 35: 4 }, gaits: { 3: 'walk', 7: 'walk', 8: 'run', 9: 'run', 15: 'walk', 16: 'walk', 23: 'walk', 25: 'run', 27: 'run', 28: 'run', 31: 'run', 32: 'walk', 33: 'walk', 34: 'walk', 38: 'walk', 39: 'walk', 40: 'walk', 41: 'run', 42: 'run' } },
-  bones: { waits: { 13: 4, 14: 4, 18: 9 }, gaits: { 1: 'run', 3: 'run', 4: 'run', 5: 'run', 7: 'run', 8: 'walk', 11: 'run', 12: 'run', 15: 'walk', 16: 'run', 18: 'run', 19: 'run', 20: 'run', 21: 'run', 22: 'run', 23: 'run', 24: 'run', 26: 'run', 27: 'run' } },
+  stair: { waits: {"0": 2, "1": 4, "2": 2, "5": 2, "10": 2, "14": 2, "17": 2, "18": 6, "20": 2, "21": 9, "26": 9, "31": 2, "35": 2, "36": 2}, gaits: {"3": "walk", "4": "walk", "7": "walk", "8": "run", "9": "run", "16": "walk", "23": "walk", "25": "run", "27": "run", "28": "run", "30": "run", "31": "run", "32": "run", "33": "run", "38": "walk", "41": "run", "42": "run"} },
+  bones: { waits: {"0":2,"10":2,"11":4,"13":2,"14":6,"17":2,"20":2}, gaits: {"0":"walk","1":"run","4":"run","5":"run","9":"walk","12":"run","14":"run","15":"run","16":"run","18":"run","20":"run","21":"run","22":"run","23":"run","24":"run","26":"run","27":"run"} },
   robbers: { waits: { 0: 4, 1: 9, 2: 4 }, gaits: { 3: 'walk', 5: 'run', 6: 'run', 8: 'run', 12: 'run', 13: 'run', 15: 'run', 16: 'run', 17: 'run', 19: 'run', 22: 'run' } },
   well: { waits: { 14: 9 }, gaits: { 1: 'walk', 2: 'run', 3: 'run', 4: 'walk', 7: 'walk', 8: 'walk', 10: 'walk', 11: 'walk', 13: 'walk', 15: 'run', 16: 'walk', 17: 'run' } },
 };

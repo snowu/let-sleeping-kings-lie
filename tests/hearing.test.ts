@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
-import { Hearing, arrives, fall, kept } from '../src/audio/hearing';
+import { Hearing, arrives, fall, kept, seems } from '../src/sim/hearing';
 import { VaultMap } from '../src/sim/map';
 import { estate } from '../src/sim/estate';
 import { tower } from '../src/sim/tower';
+import { vault01 } from '../src/sim/vault-01';
+import { crypt } from '../src/sim/crypt';
 
 // Two rooms with a wall between, joined by a gap at the bottom. A third is shut off by a door.
 const PLAN = ['###########', '#S..#...+.#', '#...#...#.#', '#...#...#.#', '#.......#.#', '###########'].join('\n');
@@ -135,4 +137,27 @@ test('nothing you hear leaps as you walk', () => {
     expect(moves).toBeGreaterThan(300);
     expect(leaps / moves).toBeLessThan(0.003);
   }
+});
+
+test('what you hear of a guard is what he hears of you', () => {
+  for (const level of [vault01(), estate(), tower(), crypt()]) {
+    const h = new Hearing(level.map), spots = level.patrols.flatMap((p) => p.points.map((t) => ({ x: t.x * 2 + 1, z: t.y * 2 + 1, y: (p.floor ?? 0) * 3 })));
+    let pairs = 0, off = 0;
+    for (const a of spots.slice(0, 40)) for (const b of spots.slice(0, 40)) {
+      if (a === b || Math.hypot(a.x - b.x, a.z - b.z) > 14) continue;
+      h.listen({ ...a, y: a.y + 1 }); const there = seems(h.hear(b));
+      h.listen({ ...b, y: b.y + 1 }); const back = seems(h.hear(a));
+      if (Math.min(there, back) > 14) continue;
+      pairs++;
+      if (Math.max(there, back) / Math.min(there, back) > 1.25) off++;
+    }
+    expect(pairs).toBeGreaterThan(8);
+    expect(off / pairs).toBeLessThan(0.05);
+  }
+});
+
+test('a hook in the ceiling or the wall is not heard through the stone it bites', () => {
+  const h = new Hearing(vault01().map), g = vault01().patrols[0].points[0], x = g.x * 2 + 1, z = g.y * 2 + 1;
+  h.listen(ear(x, z));
+  expect(h.hear({ x: x + 0.3, z, y: 2.6 }).muffle).toBeLessThan(0.05);
 });

@@ -124,7 +124,7 @@ Where the prototype began. Much has been retuned since: `src/sim/config.ts` hold
 | On moss | Halved |
 | Noise radius: door, noise arrow, fire arrow, crack blow | 5, 9, 10, 20 m |
 | Noise radius carrying the crown: walk, run | 7, 14 m |
-| Noise through a wall or a shut door | Halved. Pillars do not muffle |
+| Noise through things | A shut door halves how far it carries, a stone wall cuts it to about a fifth, a pillar takes a little. See "How sound travels" |
 | Guard sight | 14 m, in a 110° cone, 60° for full strength |
 | Guard speed: patrol, search, chase | 1.3, 2.0, 3.9 m/s |
 | Time to be noticed at 4 m, in front | 0.5 s in full light, 4 s in the dark |
@@ -220,7 +220,7 @@ The prototype is built, up to the owner playing it. Tuning so far was done by te
 
 - **A crack blow carries 20 m, not 16.** At 16, a guard in the far corner of the hall never heard it, and the loud way in was silent. Now the whole hall hears.
 - **The crack is a two-part job.** A search script found no unseen run that goes straight in after the blows. Breaking it, hiding while they search, then slipping back does work.
-- **Pillars hide you but do not muffle you.** Counting them as walls let a guard sleep through three hammer blows.
+- **Pillars hide you but hardly muffle you.** Counting them as walls let a guard sleep through three hammer blows.
 - **The throne textures no longer glow.** Their mortar is painted to shine, which made a dark hall look lit. Only sprites may glow, so guards' eyes still do.
 - **`uAffine` is 0.1 and the vertex grid is twice as fine as the picture.** Judge the wobble by eye when playing.
 
@@ -417,7 +417,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 **Sound has a place** (asked for by the owner: it had no direction, and distance hardly mattered).
 
-- `src/audio/hearing.ts` follows sound from its maker to your ear. How it does so was made again later: see "How sound travels" below.
+- `src/sim/hearing.ts` follows sound from its maker to your ear. How it does so was made again later: see "How sound travels" below.
 - **Guards speak** (asked for by the owner, instead of monster growls). `src/audio/lines.json` holds every line: the words on the screen are the words you hear. Four men take turns, and how a line is said tells you what the guard thinks: a mutter means nothing is wrong, a challenge means suspicion, a shout means you are seen. A shout cuts a mutter short, and at most three speak at once.
 - **On a quiet round** one guard near you speaks to himself every 12 to 24 seconds, or only coughs, sniffs, sighs or yawns (proposed). It is only for your ears: other guards do not react to it.
 - Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
@@ -435,13 +435,15 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **The place holds its breath.** As somebody closes in on you, its air falls away and a low note of slowed cello and voices rises. It follows the same measure as your heartbeat, so it gives away nothing new.
 - **Your body.** You pant after a long run, and breathe in fear when somebody is nearly on you. Only you hear it: guards go by your steps, as before.
 - **Out of earshot** (a fix: the owner called the sound system "incredibly broken"). Nothing used to fade out completely, so on the estate you heard every guard, half of them from more than 57 m off, through walls. Now a step is gone at 18 m, a door at 24, a shout at 40, and nobody's words are shown from farther than they carry. A long sound moves with whoever makes it. Bass counts when sounds are levelled, and a place lies about 14 dB under your own walk.
-- **How sound travels** (asked for by the owner: direction, distance, terrain, what stands between, propagation). `src/audio/hearing.ts`; the numbers are proposed.
+- **How sound travels** (asked for by the owner: direction, distance, terrain, what stands between, propagation). `src/sim/hearing.ts`; the numbers are proposed.
   - Sound has two ways to you: straight through whatever is there, and round through every opening. The stronger sets how loud it is, and both pull at its direction, so nothing flips from one side to the other.
   - Stone takes more the thicker it is. A door lets through more as it opens. You hear feet on the boards above you, but hardly through a stone vault. Pillars blunt, hedges swallow, grass softens.
   - Going round costs by how much longer the way is. Far sounds arrive later, and with more echo.
   - Your ears lean when you do. What is to your side is about 9 dB louder in that ear.
   - Taking a 10 cm step used to change a guard by up to 22 dB. Now it is under 5, and hardly ever over 3. A test walks the levels to keep it so.
-  - Only what you hear works this way. Guards still hear you by the simpler `Heist.carries`: half as far through anything solid.
+  - **Guards and the dead hear by the same rules** (decided by the owner), so what you hear of a guard is what he hears of you. A test checks it both ways on all four levels. `src/sim/hearing.ts` serves both.
+  - What that changed: about as many guards hear you creep, walk or open a door, and 6 to 19% fewer hear you run or break a wall, since thick stone now stops noise. But noise goes round corners and through open doors, so some hear you who did not. No radius was changed to make up for it.
+  - Shouts between guards still go by distance alone.
 - `scripts/foley.py` holds the recipe of every sound. A test checks that every file the game names is there, and no other.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.

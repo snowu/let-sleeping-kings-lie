@@ -15,7 +15,7 @@ export const WAYS: Record<string, Order[]> = {
 
 /** Found by a search: `npm run find-ways`. */
 export const TIMING: Record<string, Timing> = {
-  sky: { waits: {"11":9,"12":4,"16":4,"17":4,"23":4,"24":4}, gaits: {"0":"run","1":"run","2":"run","3":"run","4":"run","7":"run","12":"run","14":"run","20":"run","21":"run","22":"run","24":"run","25":"run"} },
+  sky: { waits: {"11":6,"24":3}, gaits: {"1":"run","2":"walk","3":"walk","5":"run","7":"run","8":"walk","12":"run","13":"walk","14":"walk","16":"run","18":"run","20":"run","21":"run","22":"walk","24":"walk","25":"run","27":"run"} },
   bridge: { waits: {"9":15,"22":9}, gaits: {"0":"walk","1":"walk","2":"walk","3":"walk","4":"walk","5":"walk","6":"walk","7":"walk","11":"walk","13":"walk","14":"walk","16":"walk","18":"walk","20":"walk","21":"walk","22":"walk","24":"walk","25":"walk","26":"walk","27":"walk"} },
   door: { waits: {"4":4,"22":15,"24":4}, gaits: {"0":"run","1":"run","2":"run","3":"run","4":"run","6":"run","8":"run","9":"run","10":"run","12":"run","16":"run","21":"run","25":"run","26":"run","30":"run","31":"run","32":"run"} },
 };
