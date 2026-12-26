@@ -1,4 +1,5 @@
-import { Heard, fall, kept } from './hearing';
+import { Heard, arrives } from './hearing';
+import type { Vec } from '../sim/map';
 import LINES from './lines.json';
 import TAKES from './takes.json';
 
@@ -49,6 +50,8 @@ export interface Play {
   after?: number;
   /** Where it reaches you from. Without it, it is your own: close and dry. */
   from?: Heard;
+  /** What makes it, if that can move: a long sound goes with it, and with you. */
+  by?: Vec;
   /** It keeps its full strength for this many metres. */
   reach?: number;
   /** Takes off everything above this, in Hz. */
@@ -59,6 +62,9 @@ export interface Play {
 
 /** Seconds of echo, how bright it is, how much of it there is, and how many metres to the walls. */
 const SPACES: Record<Space, [number, number, number, number]> = { open: [0.6, 1600, 0.06, 14], room: [0.9, 3000, 0.17, 3], hall: [2.8, 2600, 0.34, 9], crypt: [3.4, 1500, 0.4, 4] };
+
+/** Worked out a few hundred times a second, not for every sample. Nobody can hear the difference, and a phone can. */
+const lazy = (...all: AudioParam[]): void => { for (const a of all) try { a.automationRate = 'k-rate'; } catch { /* Then for every sample. */ } };
 
 /** So many sounds at once, and then the faint ones are left out. */
 const VOICES = 24;
@@ -81,8 +87,12 @@ export const loudness = (v: number): number => FULL * v ** 2;
 interface Spot { in: GainNode; out: GainNode; pans: PannerNode[] }
 interface Loop3 { src: AudioBufferSourceNode[]; gain: GainNode; pan?: Spot; dull: BiquadFilterNode; used: boolean; idle: number }
 
+/** A sound still going on, whose maker or hearer may walk off. */
+interface Moving { by: Vec; o: Play; swing: number; pan: Spot; gain: GainNode; dull: BiquadFilterNode }
+
 export class Sound {
   private voices = 0;
+  private here: Space = 'open';
   private head = { x: 0, z: 0, yaw: 0 };
   private ctx: BaseAudioContext | null = null;
   private readonly out: Partial<Record<'dry' | 'echo' | 'end', GainNode>> = {};
@@ -91,6 +101,7 @@ export class Sound {
   private readonly raw = new Map<string, Promise<ArrayBuffer>>();
   private readonly last = new Map<string, number>();
   private readonly loops = new Map<string, Loop3>();
+  private readonly moving = new Set<Moving>();
   private muted = false;
   /** Where the slider stands, 0 to 1. Kept on this device. */
   volume = START;
@@ -109,7 +120,7 @@ export class Sound {
 
   /** Browsers allow sound only after a click. */
   unlock(): void {
-    if (!this.ctx) this.start(new AudioContext());
+    if (!this.ctx) this.start(new AudioContext({ latencyHint: 'balanced' }));
     const c = this.ctx as AudioContext;
     if (c.state === 'suspended') void c.resume();
   }
@@ -127,7 +138,8 @@ export class Sound {
       const send = c.createGain(), room = c.createConvolver();
       send.gain.value = name === 'open' ? SPACES.open[2] : 0;
       room.buffer = this.echoOf(seconds, bright, wide);
-      echo.connect(send).connect(room).connect(all);
+      send.connect(room).connect(all);
+      if (name === this.here) echo.connect(send);
       this.spaces[name] = send;
     }
     this.ready = Promise.all([...this.raw].map(async ([f, got]) => {
@@ -165,15 +177,17 @@ export class Sound {
     const buffer = this.made.get(files[i]);
     if (!buffer) return;
     const at = c.currentTime + (o.after ?? 0), vary = o.vary ?? 0.06, h = o.from;
-    const level = (o.gain ?? 1) * (h ? fall(h.far, o.reach ?? 2) * kept(h.muffle) : 1);
+    const level = (o.gain ?? 1) * (h ? arrives(h, o.reach ?? 2) : 1);
     if (level < FAINT || (this.voices >= VOICES && level < 0.08)) return;
     const src = c.createBufferSource(), dull = c.createBiquadFilter(), gain = c.createGain(), send = c.createGain(), pan = h && this.panner(h);
     src.buffer = buffer;
     src.playbackRate.value = (o.rate ?? 1) * (1 + (Math.random() * 2 - 1) * vary);
     dull.type = 'lowpass';
     dull.Q.value = 0.3;
+    lazy(dull.frequency);
     dull.frequency.value = Math.min(o.dull ?? 15000, bright(h) * this.ahead(h));
-    gain.gain.value = level * (1 + (Math.random() - 0.5) * 0.2);
+    const swing = 1 + (Math.random() - 0.5) * 0.2;
+    gain.gain.value = level * swing;
     // Farther away you hear a little more of the place. The echo keeps to its side.
     send.gain.value = h ? 1 + Math.min(1, h.far / 18) : 0.7;
     src.connect(dull).connect(gain);
@@ -183,17 +197,32 @@ export class Sound {
     end.connect(send).connect(this.out.echo!);
     src.start(at);
     this.voices++;
-    src.onended = () => { this.voices--; for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans] : [])]) n.disconnect(); };
-    return () => { gain.gain.setTargetAtTime(0, c.currentTime, 0.02); src.stop(Math.max(at, c.currentTime) + 0.12); };
+    const moves: Moving | undefined = pan && o.by && { by: o.by, o, swing, pan, gain, dull };
+    if (moves && buffer.duration > 0.5) this.moving.add(moves);
+    src.onended = () => { this.voices--; if (moves) this.moving.delete(moves); for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans] : [])]) n.disconnect(); };
+    return () => { if (moves) this.moving.delete(moves); gain.gain.setTargetAtTime(0, c.currentTime, 0.02); src.stop(Math.max(at, c.currentTime) + 0.12); };
+  }
+
+  /** Keeps every long sound with whoever makes it. Once a frame. */
+  follow(hear: (at: Vec) => Heard): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const m of this.moving) {
+      const h = hear(m.by);
+      m.gain.gain.setTargetAtTime((m.o.gain ?? 1) * arrives(h, m.o.reach ?? 2) * m.swing, now, 0.08);
+      m.dull.frequency.setTargetAtTime(Math.min(m.o.dull ?? 15000, bright(h) * this.ahead(h)), now, 0.08);
+      this.put(m.pan, h, 0.08);
+    }
   }
 
   /** A place around your head. How loud it is there is ours to say, not the panner's. */
-  private panner(h: Heard): Spot {
+  private panner(h: Heard, plain = false): Spot {
     const c = this.ctx!, p = c.createPanner(), s: Spot = { in: c.createGain(), out: c.createGain(), pans: [p] };
     // One panner, and only one. It delays the sound a little for the far ear, so a second path beside it
     // cancels some notes and leaves the rest ringing, like a voice in a pipe.
-    p.panningModel = 'HRTF';
+    // A steady sound can do with left and right alone, which costs a tenth as much.
+    p.panningModel = plain ? 'equalpower' : 'HRTF';
     p.rolloffFactor = 0;
+    lazy(p.positionX, p.positionY, p.positionZ);
     s.in.gain.value = 0.85;
     s.in.connect(p).connect(s.out);
     this.put(s, h);
@@ -224,16 +253,17 @@ export class Sound {
   }
 
   /** Something that never stops, only comes and goes. Say it every frame: what is not said again fades away. With `from` it has a place; without, it is all around you. */
-  loop(name: Loop, level: number, id: string = name, from?: Heard, dulled = 15000, reach = 2, slow = 0.2): void {
+  loop(name: Loop, level: number, id: string = name, from?: Heard, dulled = 15000, reach = 2, slow = 0.2, plain = false): void {
     const c = this.ctx, buffer = this.made.get(LOOPS[name]);
     if (!c || !buffer) return;
-    const loud = level * (from ? fall(from.far, reach) * kept(from.muffle) : 1), tone = Math.min(dulled, bright(from) * this.ahead(from));
+    const loud = level * (from ? arrives(from, reach) : 1), tone = Math.min(dulled, bright(from) * this.ahead(from));
     let l = this.loops.get(id);
     if (!l) {
       if (loud < FAINT / 2) return;
-      const gain = c.createGain(), dull = c.createBiquadFilter(), pan = from && this.panner(from), whole = this.seamless(LOOPS[name], buffer), start = Math.random() * whole.duration;
+      const gain = c.createGain(), dull = c.createBiquadFilter(), pan = from && this.panner(from, plain), whole = this.seamless(LOOPS[name], buffer), start = Math.random() * whole.duration;
       dull.type = 'lowpass';
       dull.Q.value = 0.3;
+      lazy(dull.frequency);
       dull.frequency.value = tone;
       gain.gain.value = 0;
       // The weather is two different stretches of itself, one to each side.
@@ -274,7 +304,14 @@ export class Sound {
 
   /** Where you are, for the echo. */
   space(name: Space): void {
-    for (const s of Object.keys(SPACES) as Space[]) this.spaces[s]?.gain.setTargetAtTime(s === name ? SPACES[s][2] : 0, this.ctx!.currentTime, 0.2);
+    const c = this.ctx, was = this.spaces[this.here], now = this.spaces[name];
+    if (!c || !was || !now || name === this.here) return;
+    this.here = name;
+    // An echo costs as much as everything else together, so only the room you are in has one.
+    this.out.echo!.connect(now);
+    now.gain.setTargetAtTime(SPACES[name][2], c.currentTime, 0.2);
+    was.gain.setTargetAtTime(0, c.currentTime, 0.2);
+    setTimeout(() => { if (this.spaces[this.here] !== was) try { this.out.echo!.disconnect(was); } catch { /* Already gone. */ } }, 1500);
   }
 
   /** The end of a loop faded into its own beginning, so that you never hear it come round. */

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Hearing, fall, kept } from '../src/audio/hearing';
+import { Hearing, arrives, fall, kept } from '../src/audio/hearing';
 import { VaultMap } from '../src/sim/map';
 import { estate } from '../src/sim/estate';
 import { tower } from '../src/sim/tower';
@@ -61,4 +61,14 @@ test('every guard on the real maps is heard from somewhere sensible, quickly', (
     // Far inside a frame, even on a slow phone. The usual time, so that a busy machine's hiccup is not ours.
     expect(took.sort((a, b) => a - b)[took.length >> 1]).toBeLessThan(8);
   }
+});
+
+test('a guard across the grounds is out of earshot, and one in the next room is not', () => {
+  const at = (far: number, muffle = 0) => arrives({ x: far, y: 1, z: 0, far, muffle }, 2.2);
+  expect(at(20)).toBe(0);
+  expect(at(60)).toBe(0);
+  expect(at(9)).toBeGreaterThan(0.08);
+  // It fades out: there is no line you could step over.
+  for (let d = 2; d < 20; d += 0.5) expect(at(d) - at(d + 0.5)).toBeLessThan(0.2);
+  expect(at(16)).toBeLessThan(0.02);
 });

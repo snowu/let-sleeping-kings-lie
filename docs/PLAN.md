@@ -434,6 +434,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Far off**, now and then: an owl, a dog, a beam, a drop of water. Never anything a guard could make, never close, and never while somebody is on to you.
 - **The place holds its breath.** As somebody closes in on you, its air falls away and a low note of slowed cello and voices rises. It follows the same measure as your heartbeat, so it gives away nothing new.
 - **Your body.** You pant after a long run, and breathe in fear when somebody is nearly on you. Only you hear it: guards go by your steps, as before.
+- **Out of earshot** (a fix: the owner called the sound system "incredibly broken"). Nothing used to fade out completely, so on the estate you heard every guard, half of them from more than 57 m off, through walls. Now a step is gone at 18 m, a door at 24, a shout at 40, and nobody's words are shown from farther than they carry. A long sound moves with whoever makes it. Bass counts when sounds are levelled, and a place lies about 14 dB under your own walk.
 - `scripts/foley.py` holds the recipe of every sound. A test checks that every file the game names is there, and no other.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.

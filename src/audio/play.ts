@@ -4,7 +4,7 @@ import type { Heist } from '../sim/heist';
 import { CONFIG } from '../sim/config';
 import { STOREY, TILE, Vec, VaultMap, floorAt, tileOf } from '../sim/map';
 import { clamp } from '../sim/math';
-import { Heard, Hearing } from './hearing';
+import { Heard, Hearing, arrives } from './hearing';
 import { Line, MEN, Play, Sample, lines, sound } from './sound';
 
 /** What a find is good for, said once as you pick it up. */
@@ -65,6 +65,8 @@ function speak(h: Heist, hud: Hud, g: Guard | undefined, line: Exclude<Line, 'hu
   const who = Math.max(0, g ? h.guards.indexOf(g) : 0), all = lines(line, who % MEN), [gain, reach, look] = TELL[line];
   if (n === undefined) { n = Math.floor(Math.random() * all.length); if (all.length > 1 && n === lastSaid.get(line)) n = (n + 1) % all.length; }
   lastSaid.set(line, n);
+  // Too far off to hear is too far off to read.
+  if (arrives(from, reach) * gain < 0.012) return;
   hud.say(all[n], look, side(h, from));
   // They wait for one another, and no more than three can be made out.
   if (h.time - shouted.at > 1) shouted = { heist: h, at: h.time, n: 0 };
@@ -73,7 +75,7 @@ function speak(h: Heist, hud: Hud, g: Guard | undefined, line: Exclude<Line, 'hu
   if (turn > 2) return;
   // Four men, and no two guards of the same one quite alike.
   const rate = 1 + ((Math.floor(who / MEN) % 3) - 1) * 0.045;
-  const stop = sound.play(`say/${who % MEN}-${line}-${n}`, { from, reach, rate, vary: 0.01, gain: gain * (turn ? 0.75 : 1), after: turn * (0.4 + Math.random() * 0.3) });
+  const stop = sound.play(`say/${who % MEN}-${line}-${n}`, { from, by: g, reach, rate, vary: 0.01, gain: gain * (turn ? 0.75 : 1), after: turn * (0.4 + Math.random() * 0.3) });
   if (g) speaking.set(g, { until: h.time + 2.6, stop });
 }
 
@@ -91,13 +93,13 @@ export function murmurs(h: Heist, hud: Hud, dt: number): void {
   const p = h.player, near = h.guards.filter((g) => g.state === 'patrol' && !g.sees && g.awareness < 0.1 && (speaking.get(g)?.until ?? 0) < h.time && Math.hypot(g.x - p.x, g.z - p.z, (g.y - p.y) * 2) < 13);
   if (!near.length || h.time - shouted.at < 6) return;
   const g = pick(near), at = hearing(h).hear({ x: g.x, y: g.y, z: g.z });
-  if (at.far > 18) return;
+  if (at.far > 13) return;
   murmur = 12 + Math.random() * 12;
   // As often as not it is no word at all.
   if (Math.random() < 0.6) { speak(h, hud, g, 'idle', at); return; }
   const [name, said] = pick(BODILY), who = h.guards.indexOf(g);
   hud.say(said, 'patrol', side(h, at));
-  const stop = sound.play(name, { from: at, gain: 0.55, reach: 2, rate: 0.92 + (who % MEN) * 0.05, vary: 0.02 });
+  const stop = sound.play(name, { from: at, by: g, gain: 0.55, reach: 2, rate: 0.92 + (who % MEN) * 0.05, vary: 0.02 });
   speaking.set(g, { until: h.time + 2, stop });
 }
 
@@ -111,7 +113,7 @@ export function voice(h: Heist, hud: Hud): void {
     let heard: Heard | undefined;
     const from = () => (heard ??= hearing(h).hear(who ?? e));
     /** Several sounds make one: each is a little late, or a little lower, than the last. */
-    const here = (name: Sample, gain: number, o: Play = {}) => sound.play(name, { from: from(), gain, ...o });
+    const here = (name: Sample, gain: number, o: Play = {}) => sound.play(name, { from: from(), by: who ?? { x: e.x, y: e.y, z: e.z }, gain, ...o });
     /** Yours: close, dry and never muffled. */
     const mine = (name: Sample, gain: number, o: Play = {}) => sound.play(name, { gain, ...o });
     const tell = (line: Exclude<Line, 'hurt'>, n?: number) => speak(h, hud, who, line, from(), n);
@@ -129,9 +131,11 @@ export function voice(h: Heist, hud: Hud): void {
       case 'guardStep': {
         const g = groundAt(h, e), [loud, rate] = STEP[g], heavy = h.guards.find((o) => o.name === e.guard)?.state === 'chase' ? 1.5 : 1;
         // Iron on his heels, mail on his shoulders. Nothing you wear sounds like it, and no two of them weigh the same.
+        const lag = Math.random() * 0.12 * clamp((from().far - 6) / 8, 0, 1);
         const size = 0.94 + (h.guards.findIndex((o) => o.name === e.guard) % 5) * 0.03;
-        if (g === 'stone') here('boot', 1.9 * heavy, { rate: size, reach: 2.2 }); else here(g, loud * 1.9 * heavy, { rate: rate * 0.86 * size, reach: 2.2 });
-        here('mail', (g === 'stone' ? 0.3 : 0.42) * heavy, { rate: size, after: 0.05, reach: 2.2 });
+        // Beyond what you could see him plant, his foot may be a little late: no two men march as one.
+        if (g === 'stone') here('boot', 1.4 * heavy, { rate: size, reach: 2.2, after: lag }); else here(g, loud * 1.7 * heavy, { rate: rate * 0.86 * size, reach: 2.2, after: lag });
+        here('mail', (g === 'stone' ? 0.3 : 0.42) * heavy, { rate: size, after: lag + 0.05, reach: 1.6 });
         break;
       }
       case 'body': tell('body'); break;
@@ -165,7 +169,7 @@ export function voice(h: Heist, hud: Hud): void {
       }
       case 'door': {
         const door = h.map.doors.reduce((a, b) => (Math.hypot(a.x * 2 + 1 - e.x, a.y * 2 + 1 - e.z, a.floor * STOREY - (e.y ?? 0)) < Math.hypot(b.x * 2 + 1 - e.x, b.y * 2 + 1 - e.z, b.floor * STOREY - (e.y ?? 0)) ? a : b));
-        if (door.open) { here('latch', 0.3); here('open', 0.4, { after: 0.08 }); here('creak', 0.24, { rate: 0.95, after: 0.16 }); } else { here('shut', 0.55); here('latch', 0.2, { after: 0.1 }); }
+        if (door.open) { here('latch', 0.3); here('open', 0.4, { after: 0.08, reach: 3 }); here('creak', 0.24, { rate: 0.95, after: 0.16, reach: 3 }); } else { here('shut', 0.55, { reach: 3 }); here('latch', 0.2, { after: 0.1 }); }
         break;
       }
       case 'locked': here('latch', 0.35); here('wood', 0.2, { after: 0.05 }); break;
@@ -261,13 +265,15 @@ export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void
   const under = !!h.map.haunted && !out && zone !== 'chapel' && zone !== 'house';
   sound.listen(p.x, p.y + p.eye, p.z, yaw, pitch);
   sound.space(out ? 'open' : under ? 'crypt' : zone === 'chapel' || h.level.frames ? 'hall' : 'room');
-  const ear = hearing(h), quiet = 1 - dread * 0.75, high = Math.min(1, p.y / (4 * STOREY));
+  const ear = hearing(h);
+  sound.follow((at) => ear.hear(at));
+  const quiet = 1 - dread * 0.75, high = Math.min(1, p.y / (4 * STOREY));
   // Each place has an air of its own, and one fades into the next as you go through the door.
   const place: Place = out || zone === 'scaffold' ? (high > 0.4 ? 'heights' : 'trees') : under ? 'crypt' : zone === 'chapel' || h.level.frames ? 'nave' : 'halls';
-  sound.loop(place, { trees: 0.2, halls: 0.13, nave: 0.17, crypt: 0.22, heights: 0.16 + high * 0.14 }[place] * quiet, `air ${place}`, undefined, out ? 9000 : 6000, 2, 0.7);
+  sound.loop(place, { trees: 0.11, halls: 0.07, nave: 0.08, crypt: 0.11, heights: 0.08 + high * 0.08 }[place] * quiet, `air ${place}`, undefined, out ? 9000 : 6000, 2, 0.7);
   if (h.map.sky && !h.map.haunted) sound.loop('night', out ? 0.016 * (1 - high * 0.7) * quiet : 0.003, 'night', undefined, out ? 8000 : 900, 2, 0.7);
   const water = river(h);
-  if (water) sound.loop('river', 0.8 * (1 - dread * 0.4), 'river', ear.hear(water), 6000, 2.4);
+  if (water) sound.loop('river', 0.55 * (1 - dread * 0.4), 'river', ear.hear(water), 6000, 2.4, 0.2, true);
   // Now and then the place itself: an owl, a beam settling, a drop. Never while somebody has your attention.
   if (h.phase === 'playing' && (stray -= dt) < 0) {
     stray = (place === 'crypt' ? 5 : 13) + Math.random() * (place === 'crypt' ? 12 : 22);
@@ -276,7 +282,7 @@ export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void
   // The four nearest fires crackle, each from its own hearth or bracket.
   const fires = [...h.light.torches.filter((f) => f.lit && (f.flame === undefined || f.brazier)).map((f) => ({ x: f.x, y: f.y, z: f.z, big: f.hearth ? 1.8 : 1 })), ...(h.light.fire.lit ? [{ ...h.light.fire, y: h.light.fire.y ?? 0, big: 1.6 }] : [])]
     .map((f) => ({ f, d: Math.hypot(f.x - p.x, f.z - p.z, f.y - p.y) })).filter((o) => o.d < 14).sort((a, b) => a.d - b.d).slice(0, 4);
-  for (const { f } of fires) sound.loop('fire', 0.3 * f.big, `fire ${f.x} ${f.y} ${f.z}`, ear.hear(f), 7000, 1.3);
+  for (const { f } of fires) sound.loop('fire', 0.3 * f.big, `fire ${f.x} ${f.y} ${f.z}`, ear.hear(f), 7000, 1.3, 0.2, true);
 
   // How near somebody is to having you.
   let worst = Math.max(0, ...h.guards.filter((g) => g.state !== 'down' && Math.hypot(g.x - p.x, g.z - p.z) < 18).map((g) => (g.state === 'chase' ? 1 : g.sees || g.state === 'search' ? g.awareness : 0)));

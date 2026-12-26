@@ -52,9 +52,9 @@ def env(x, ms=5):
 
 
 def loud(x):
-    """How loud the loudest tenth of a second is, roughly as an ear hears it."""
+    """How loud the loudest tenth of a second is, roughly as an ear hears it. Bass counts for less, but it counts: on headphones it is a boom."""
     y = pas(pas(x, 'highpass', 150), 'lowpass', 9000)
-    return env(y, 100).max()
+    return max(env(y, 100).max(), 0.8 * env(pas(x, 'highpass', 40), 100).max())
 
 
 def fade(x, a=0.002, b=0.05):
@@ -102,7 +102,7 @@ def hits(x, n, most=0.6, least=0.12, apart=0.16):
 T = {
     # What is underfoot.
     'stone': [0.065, ['fz:StoneL1', 'fz:StoneR1', 'fz:StoneL2', 'fz:StoneR2', 'fz:StoneL3', 'fz:StoneR3'], dict(hp=60)],
-    'boot': [0.085, [(243794, 9)], dict(hp=55, on=(0.30, ['ms:02', 'ms:05', 'ms:08', 'ms:11', 'ms:14', 'ms:17', 'ms:20', 'ms:23', 'ms:24'], dict(lp=5200)))],
+    'boot': [0.085, [(243794, 9)], dict(hp=150, on=(0.55, ['ms:02', 'ms:05', 'ms:08', 'ms:11', 'ms:14', 'ms:17', 'ms:20', 'ms:23', 'ms:24'], dict(lp=5200)))],
     'grass': [0.065, ['fz:SandL1', 'fz:SandR1', 'fz:SandL2', 'fz:SandR2', 'fz:SandL3', 'fz:SandR3'], dict(hp=70)],
     'gravel': [0.07, [(401346, 4), (398778, 4)], dict(hp=80)],
     'boards': [0.065, [(405112, 6), (412785, 3)], dict(hp=50)],
@@ -161,11 +161,11 @@ T = {
 }
 # Places. Each is laid out of long pieces, every one of them faded over its own join, so that none comes round alike.
 BEDS = {
-    'trees': [0.1, 26, [(422859, 1.0, dict(hp=70)), (211604, 0.5, dict(hp=60, lp=1200)), (386667, 0.22, dict(hp=250, lp=3500))]],
-    'halls': [0.1, 24, [(211604, 1.0, dict(hp=60, lp=900)), (127976, 0.5, dict(hp=40))]],
-    'nave': [0.1, 27, [(211604, 0.8, dict(hp=60, lp=1400, rate=0.8)), (422864, 0.35, dict(hp=150, rate=0.7)), (127976, 0.4, {})]],
-    'crypt': [0.1, 29, [(392668, 0.8, dict(hp=200, lp=7000)), (127976, 1.0, dict(rate=0.8)), ('oga:dungeon_ambient_1_0', 0.7, dict(hp=40, lp=2500))]],
-    'heights': [0.1, 28, [(179900, 0.9, dict(hp=50, lp=4000)), (256862, 0.8, dict(hp=60, lp=2500)), (422863, 0.25, dict(hp=150))]],
+    'trees': [0.1, 26, [(422859, 1.0, dict(hp=130)), (211604, 0.5, dict(hp=130, lp=1400)), (386667, 0.22, dict(hp=250, lp=3500))]],
+    'halls': [0.1, 24, [(211604, 1.0, dict(hp=130, lp=1300)), (127976, 0.12, dict(hp=70))]],
+    'nave': [0.1, 27, [(211604, 0.8, dict(hp=130, lp=1600, rate=0.8)), (422864, 0.35, dict(hp=150, rate=0.7)), (127976, 0.12, dict(hp=70))]],
+    'crypt': [0.1, 29, [(392668, 0.8, dict(hp=200, lp=7000)), (127976, 0.3, dict(rate=0.8, hp=60)), ('oga:dungeon_ambient_1_0', 0.6, dict(hp=110, lp=2500))]],
+    'heights': [0.1, 28, [(179900, 0.9, dict(hp=110, lp=4000)), (256862, 0.8, dict(hp=130, lp=2500)), (422863, 0.25, dict(hp=150))]],
     'river': [0.1, 15, [(130368, 1.0, dict(hp=80)), (405137, 0.5, dict(hp=120))]],
 }
 
@@ -265,7 +265,7 @@ def dread(_):
             a = int((at / n) * (len(x) - size))
             s = np.abs(np.fft.rfft(x[a:a + size] * win)) * np.exp(2j * np.pi * rng.random(size // 2 + 1))
             out[at:at + size] += np.fft.irfft(s) * win * share
-    out = pas(pas(out, 'lowpass', 900), 'highpass', 45)
+    out = pas(pas(out, 'lowpass', 900), 'highpass', 75)
     return 'dread', 0, write('dread', seamless(out[size:], 26 * R, 2 * R), 0.1, 96)
 
 

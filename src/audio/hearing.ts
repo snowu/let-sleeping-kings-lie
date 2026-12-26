@@ -11,10 +11,17 @@ const STEPS = [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 2.83], [1, -
 
 /** How loud something is after so many metres, if it is at its full strength `reach` metres away. */
 export const fall = (far: number, reach: number): number => (reach / Math.max(reach, far)) ** 1.2;
+/** Everything is out of earshot somewhere: this many times as far off as it keeps its full strength. A step is gone at 18 m, a shout at 40. */
+const EARSHOT = 8;
+/** 1 up close, 0 out of earshot, and no edge you could hear between them. */
+export const within = (far: number, reach: number): number => Math.max(0, 1 - (far / (reach * EARSHOT)) ** 2) ** 1.5;
 /** What a wall lets through. */
 const WALL = 0.16;
 /** What is left of a sound that had to come round. */
 export const kept = (muffle: number): number => (muffle >= 1 ? WALL : 1 - 0.55 * muffle);
+
+/** How much of a sound gets to you, all told: 0 … 1. */
+export const arrives = (h: Heard, reach: number): number => fall(h.far, reach) * within(h.far, reach) * kept(h.muffle);
 
 /**
  * Sound goes round corners. From where you stand it is followed outwards through
