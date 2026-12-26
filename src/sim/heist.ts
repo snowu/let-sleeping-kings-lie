@@ -76,7 +76,7 @@ export interface Player extends Vec {
 export type HeistEvent = { x: number; z: number; y?: number } & (
   | { type: 'step'; loudness: number; clink: boolean; moss: boolean; crouched: boolean }
   | { type: 'guardStep' | 'body' | 'dark' | 'breach'; guard: string }
-  | { type: 'fire' | 'swing' | 'missed' | 'aim' | 'throw'; guard: string }
+  | { type: 'fire' | 'swing' | 'missed' | 'aim' | 'throw' | 'call'; guard: string }
   | { type: 'land'; kind: ArrowKind; y: number }
   | { type: 'raised'; guard: string; tunnel: boolean }
   | { type: 'state'; guard: string; from: GuardState; to: GuardState }
@@ -119,6 +119,8 @@ export class Heist {
   phase: 'playing' | 'caught' | 'won' = 'playing';
   time = 0;
   timesSeen = 0;
+  /** When a guard last called the others. */
+  called = -9;
   /** 0 with the crown on it … 1 when the empty pedestal has ground all the way up. */
   pedestal = 0;
   /** They know the crown is gone. */
@@ -328,10 +330,11 @@ export class Heist {
     const tunnel = !!this.level.tunnelMouth && !this.map.crackBroken && !this.picked;
     const mouth = centre(this.level.tunnelMouth ?? this.map.crown);
     this.emit({ type: 'raised', x: by.x, z: by.z, guard: by.name, tunnel });
+    const told = this.hearShout(by);
     for (const g of this.guards) {
       if (g.state === 'down') continue;
       g.raise(tunnel && g.name === this.level.tunnelGuard ? mouth : undefined);
-      if (tunnel && g !== by && !g.floor && Math.hypot(g.x - by.x, g.z - by.z) < CONFIG.guard.shoutRadius) g.alarm(this, mouth);
+      if (tunnel && !g.floor && told.includes(g)) g.alarm(this, mouth);
     }
     by.alarm(this, centre(this.map.crown));
   }
@@ -383,6 +386,15 @@ export class Heist {
   seems(from: Vec, to: Vec): number {
     this.noiseFrom(from);
     return seems(this.hearing.hear(to));
+  }
+
+  /** Who hears this guard shout. It goes round corners and through things like any noise, and the great bell drowns it. */
+  hearShout(by: Guard): Guard[] {
+    if (this.tolling()) return [];
+    const far = CONFIG.guard.shoutRadius;
+    // From the mouth, not the boots.
+    this.hearing.listen({ x: by.x, y: by.y + 1.6, z: by.z });
+    return this.guards.filter((g) => g !== by && g.state !== 'down' && Math.hypot(g.x - by.x, g.z - by.z, g.y - by.y) < far && seems(this.hearing.hear(g)) < far);
   }
 
   private noiseFrom(at: Vec): void {

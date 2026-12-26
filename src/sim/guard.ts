@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import type { Heist } from './heist';
-import { Floor, STOREY, Vec, centre, floorAt, tileOf } from './map';
+import { Floor, Vec, centre, floorAt, tileOf } from './map';
 import { approach, clamp, forwardX, forwardZ, lerp, wrap, yawTo } from './math';
 import { findPath, flood, guardCanEnter, walkClear } from './path';
 
@@ -194,7 +194,7 @@ export class Guard {
     const was = this.gone, after = CONFIG.guard.missedAfter;
     this.gone += dt;
     if (was >= after || this.gone < after) return;
-    const by = this.near(h).filter((g) => g.state === 'patrol' && g.floor === this.floor)
+    const by = h.guards.filter((g) => g !== this && g.state === 'patrol' && g.floor === this.floor && Math.hypot(g.x - this.x, g.z - this.z) < CONFIG.guard.missedBy)
       .sort((a, b) => Math.hypot(a.x - this.x, a.z - this.z) - Math.hypot(b.x - this.x, b.z - this.z))[0];
     // Nobody free to go: ask again in a while.
     if (!by) { this.gone = after - 5; return; }
@@ -229,12 +229,6 @@ export class Guard {
     this.goal = null;
     this.path = [];
     this.alarm(h, this);
-  }
-
-  /** The others within a shout. */
-  private near(h: Heist): Guard[] {
-    // With storey upon storey of boards between, only the next one hears.
-    return h.guards.filter((g) => g !== this && Math.hypot(g.x - this.x, g.z - this.z) < CONFIG.guard.shoutRadius && (!h.map.stairs || Math.abs(g.y - this.y) < STOREY + 1));
   }
 
   /** Can this guard see a spot, given its light? Used for bodies and torches. */
@@ -289,7 +283,7 @@ export class Guard {
       // Someone only asleep gets shaken awake.
       if (other.asleep > 0 && other.floor === this.floor) other.wake(h);
       this.alarm(h, other);
-      for (const g of this.near(h)) g.alarm(h, other);
+      for (const g of h.hearShout(this)) g.alarm(h, other);
     }
     if (this.state === 'chase') return;
     const { fire } = h.light;
@@ -346,7 +340,8 @@ export class Guard {
       this.shout = CONFIG.guard.shoutTime;
       this.swing = this.recover = this.fumble = this.pace = this.aim = 0;
       if (from !== 'chase') { h.timesSeen++; h.wary++; }
-      for (const g of this.near(h)) if (this.lastKnown) g.alarm(h, this.lastKnown);
+      h.called = h.time;
+      for (const g of h.hearShout(this)) if (this.lastKnown) g.alarm(h, this.lastKnown);
     }
     if (state === 'patrol') {
       this.lookYaw = this.yaw;
@@ -379,6 +374,12 @@ export class Guard {
   private chase(h: Heist, dt: number): void {
     const g = CONFIG.guard, at = this.lastKnown!, p = h.player;
     const face = (speed: number) => this.turn(yawTo(at.x - this.x, at.z - this.z), speed, dt);
+    // One of them calls out where you are, for as long as they can see you: whoever you run past hears it.
+    if (this.sees && h.time - h.called > g.callEvery) {
+      h.called = h.time;
+      h.emit({ type: 'call', x: this.x, y: this.y, z: this.z, guard: this.name });
+      for (const o of h.hearShout(this)) o.alarm(h, at);
+    }
     if (this.shout > 0) { this.shout -= dt; face(7); return; }
     const d = Math.hypot(p.x - this.x, p.z - this.z, (p.y - this.y) * 2), t = tileOf(p.x, p.z);
     const reach = h.map.isTunnel(t.x, t.y, this.floor) ? g.tunnelReach : g.swingReach;

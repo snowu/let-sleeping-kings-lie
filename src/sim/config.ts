@@ -241,8 +241,12 @@ export const CONFIG = {
     leavesNear: 5,
     /** Moving about among leaves. Keep still, and there is nothing to see. */
     bushFactor: 0.2,
-    /** How far a shout brings the others. */
-    shoutRadius: 40,
+    /** How far a shout carries in the open. Walls and doors shorten it like any other noise. */
+    shoutRadius: 55,
+    /** While they see you run, one of them calls out again this often, in seconds. */
+    callEvery: 2.5,
+    /** Someone this near wonders where a missing guard has got to. */
+    missedBy: 40,
     suspiciousAt: 0.25,
     calmAt: 0.12,
     searchAt: 0.55,

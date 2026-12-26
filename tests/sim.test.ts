@@ -183,9 +183,11 @@ describe('guards', () => {
   test('a chase tells the other guard, and being reached ends the heist', () => {
     const h = new Heist(vault01());
     place(h.player, centre({ x: 9, y: 1 }));
+    // In the same hall, and so within a shout.
+    Object.assign(h.guards[1], centre({ x: 14, y: 5 }));
     for (let i = 0; i < 600 && h.phase === 'playing'; i++) {
       h.step(idle());
-      if (h.guards[0].state === 'chase') expect(h.guards[1].state).toBe('search');
+      if (h.guards[0].state === 'chase') expect(['search', 'chase']).toContain(h.guards[1].state);
     }
     expect(h.phase).toBe('caught');
     expect(h.timesSeen).toBeGreaterThan(0);

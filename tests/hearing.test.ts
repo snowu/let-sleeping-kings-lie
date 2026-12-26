@@ -5,6 +5,7 @@ import { estate } from '../src/sim/estate';
 import { tower } from '../src/sim/tower';
 import { vault01 } from '../src/sim/vault-01';
 import { crypt } from '../src/sim/crypt';
+import { Heist, idle } from '../src/sim/heist';
 
 // Two rooms with a wall between, joined by a gap at the bottom. A third is shut off by a door.
 const PLAN = ['###########', '#S..#...+.#', '#...#...#.#', '#...#...#.#', '#.......#.#', '###########'].join('\n');
@@ -160,4 +161,32 @@ test('a hook in the ceiling or the wall is not heard through the stone it bites'
   const h = new Hearing(vault01().map), g = vault01().patrols[0].points[0], x = g.x * 2 + 1, z = g.y * 2 + 1;
   h.listen(ear(x, z));
   expect(h.hear({ x: x + 0.3, z, y: 2.6 }).muffle).toBeLessThan(0.05);
+});
+
+test('a shout brings those who can hear it: stone is in its way, and the great bell drowns it', () => {
+  const h = new Heist(vault01()), [a, b] = h.guards, at = (g: typeof a, x: number, y: number) => Object.assign(g, { x: x * 2 + 1, z: y * 2 + 1, y: 0 });
+  at(a, 8, 5); at(b, 13, 5);
+  expect(h.hearShout(a)).toContain(b);
+  expect(h.hearShout(a)).not.toContain(a);
+  const t = new Heist(tower()), [c, d] = t.guards;
+  Object.assign(d, { x: c.x + 1, y: c.y, z: c.z });
+  expect(t.hearShout(c)).toContain(d);
+  while (!t.tolling()) t.step({ ...idle(), crouch: true });
+  expect(t.hearShout(c)).toEqual([]);
+});
+
+test('while he sees you run, he keeps calling', () => {
+  const h = new Heist(vault01()), g = h.guards[0], p = h.player;
+  h.guards.length = 1;
+  Object.assign(g, { x: 15, z: 11, y: 0, yaw: -Math.PI / 2, awareness: 1, lastKnown: { x: 25, y: 0, z: 11 } });
+  Object.assign(p, { x: 25, px: 25, z: 11, pz: 11 });
+  let calls = 0;
+  for (let i = 0; i < 60 * 6 && h.phase === 'playing'; i++) {
+    // Out of reach, but always in sight.
+    Object.assign(p, { x: Math.min(33, g.x + 4), z: 11 });
+    h.step(idle());
+    calls += h.events.filter((e) => e.type === 'call').length;
+  }
+  expect(calls).toBeGreaterThanOrEqual(1);
+  expect(calls).toBeLessThan(4);
 });

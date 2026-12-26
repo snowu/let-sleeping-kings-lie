@@ -143,6 +143,7 @@ export function voice(h: Heist, hud: Hud): void {
       case 'dark': tell('dark'); break;
       case 'breach': tell('breach'); break;
       case 'missed': tell('missed'); break;
+      case 'call': tell('chase'); break;
       case 'raised':
         // The great bell: the whole place knows.
         if (h.level.bell) { tell('crown', 2); break; }

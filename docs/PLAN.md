@@ -280,7 +280,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 - 144 by 104 m, twelve times the first vault, drawn in `docs/estate-0.txt` to `estate-2.txt`, one file a storey. `src/sim/estate.ts` says what stands in it. The keep is the first vault, moved in whole.
 - **Out of doors:** moonlight is part of the light grid. Buildings and trees cast shadows. Grass is quiet, gravel is loud, and crouching in a bush makes you eight times harder to notice.
-- **Eighteen guards**, two of them on the ramparts. A shout carries 34 m, so a mistake wakes a quarter, not the estate.
+- **Eighteen guards**, two of them on the ramparts. A shout brings those who can hear it, so a mistake wakes a quarter, not the estate.
 - **Ways into the keep:** the west door, the storeroom door, the broken skylight in its roof, two high windows, and a covered bridge from the kitchens. Tests rob it unseen by three of them.
 - **Three ways out:** where you came in, the main gate, and the east postern.
 - **Each part has its own problem with light or sound.** The south court: moon shadows and four torches in a ruined hall. The garden: quiet grass and hedges against loud gravel. The chapel: every noise carries 1.6 times as far. The kitchens: two hearths that cannot be put out.
@@ -348,7 +348,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **Four ways up,** each tested to work without the others: the stairs, with a locked last door and its key in the clock-keeper's room; the scaffolding, whose upper half is in moonlight (the moon stands in the north-west here, so that it is); the bell ropes and the clock's weight shaft; and a chimney behind the furnace wall, which must be broken open.
 - **The bell** first rings after 75 s, then every 3 minutes, for 12 s. The clock winds itself up for 8 s before. While it rings no guard hears anything. They still see.
 - **Eleven guards.** One, with a lantern, walks the stairs from the ground to the fifth floor and back. Two step out onto the scaffolding's landings on their rounds, at the third and fifth floors. One stays in the belfry, between the crown and the balcony where the scaffolding ends. Taking the crown rings the bell: the other eight climb to the belfry, and the two in the yard watch the gates.
-- **Stairs are new,** and only here. Guards follow a chase up and down them. If they see you on another storey they throw a knife, then come for you while they get out the next. A shout carries one storey, not the whole tower.
+- **Stairs are new,** and only here. Guards follow a chase up and down them. If they see you on another storey they throw a knife, then come for you while they get out the next. A shout goes up the stairwell and, fainter, through the boards.
 - **Ways out:** the gate you came by, and the postern in the north-east. The quickest way down is the rope from the east balcony.
 - Three false walls, seven things to find and the alms chest. The highest find is out on the leads.
 
@@ -443,7 +443,8 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
   - Taking a 10 cm step used to change a guard by up to 22 dB. Now it is under 5, and hardly ever over 3. A test walks the levels to keep it so.
   - **Guards and the dead hear by the same rules** (decided by the owner), so what you hear of a guard is what he hears of you. A test checks it both ways on all four levels. `src/sim/hearing.ts` serves both.
   - What that changed: about as many guards hear you creep, walk or open a door, and 6 to 19% fewer hear you run or break a wall, since thick stone now stops noise. But noise goes round corners and through open doors, so some hear you who did not. No radius was changed to make up for it.
-  - Shouts between guards still go by distance alone.
+  - **Shouts too** (asked for by the owner). They go round corners and through things, and the great bell drowns them. By that rule alone a shout on the estate brought 1 guard where it used to bring 4 or 5, too soft for a game meant to be hard. So a shout now carries 55 m in the open, not 40, and while they see you one of the guards calls again every 2.5 s: run past someone and he comes too. In mock chases about as many come as before in the vault and the tower, and a little over half as many on the estate and in the crypt. Where you are caught matters.
+  - Once the crown is missed the whole place still knows, whatever is in the way: that is a rule of the heist, not a noise.
 - `scripts/foley.py` holds the recipe of every sound. A test checks that every file the game names is there, and no other.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.
