@@ -417,7 +417,7 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 
 **Sound has a place** (asked for by the owner: it had no direction, and distance hardly mattered).
 
-- `src/audio/hearing.ts` follows sound outwards from your ear through every opening. A guard behind a wall is heard from the doorway, as far off as the way round is long, and duller. A shut door muffles; a wall lets through 16%. Only what you hear works this way: what guards hear is still `Heist.carries`.
+- `src/audio/hearing.ts` follows sound from its maker to your ear. How it does so was made again later: see "How sound travels" below.
 - **Guards speak** (asked for by the owner, instead of monster growls). `src/audio/lines.json` holds every line: the words on the screen are the words you hear. Four men take turns, and how a line is said tells you what the guard thinks: a mutter means nothing is wrong, a challenge means suspicion, a shout means you are seen. A shout cuts a mutter short, and at most three speak at once.
 - **On a quiet round** one guard near you speaks to himself every 12 to 24 seconds, or only coughs, sniffs, sighs or yawns (proposed). It is only for your ears: other guards do not react to it.
 - Each doubling of the distance takes off more than half. Voices, bells and blows carry farther than steps (`reach`).
@@ -435,6 +435,13 @@ Each of the four ways can be done unseen with the alarm raised. The wall and the
 - **The place holds its breath.** As somebody closes in on you, its air falls away and a low note of slowed cello and voices rises. It follows the same measure as your heartbeat, so it gives away nothing new.
 - **Your body.** You pant after a long run, and breathe in fear when somebody is nearly on you. Only you hear it: guards go by your steps, as before.
 - **Out of earshot** (a fix: the owner called the sound system "incredibly broken"). Nothing used to fade out completely, so on the estate you heard every guard, half of them from more than 57 m off, through walls. Now a step is gone at 18 m, a door at 24, a shout at 40, and nobody's words are shown from farther than they carry. A long sound moves with whoever makes it. Bass counts when sounds are levelled, and a place lies about 14 dB under your own walk.
+- **How sound travels** (asked for by the owner: direction, distance, terrain, what stands between, propagation). `src/audio/hearing.ts`; the numbers are proposed.
+  - Sound has two ways to you: straight through whatever is there, and round through every opening. The stronger sets how loud it is, and both pull at its direction, so nothing flips from one side to the other.
+  - Stone takes more the thicker it is. A door lets through more as it opens. You hear feet on the boards above you, but hardly through a stone vault. Pillars blunt, hedges swallow, grass softens.
+  - Going round costs by how much longer the way is. Far sounds arrive later, and with more echo.
+  - Your ears lean when you do. What is to your side is about 9 dB louder in that ear.
+  - Taking a 10 cm step used to change a guard by up to 22 dB. Now it is under 5, and hardly ever over 3. A test walks the levels to keep it so.
+  - Only what you hear works this way. Guards still hear you by the simpler `Heist.carries`: half as far through anything solid.
 - `scripts/foley.py` holds the recipe of every sound. A test checks that every file the game names is there, and no other.
 
 **Nobody leaves the map.** `tests/bounds.test.ts` sends random thieves at every wall with the hook. The edge is a wall you can see, higher than the ramparts.

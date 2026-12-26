@@ -29,8 +29,9 @@ let ears: { map: VaultMap; hearing: Hearing } | null = null;
 /** What reaches your ears in this place, from where you are now. */
 function hearing(h: Heist): Hearing {
   if (ears?.map !== h.map) ears = { map: h.map, hearing: new Hearing(h.map) };
+  // Lean round a corner, and your ears go with you.
   const p = h.player;
-  ears.hearing.listen({ x: p.x, y: p.y + p.eye, z: p.z });
+  ears.hearing.listen({ x: p.x + Math.cos(p.yaw) * p.lean, y: p.y + p.eye, z: p.z - Math.sin(p.yaw) * p.lean });
   return ears.hearing;
 }
 /** How far to your right something is: -1 … 1. */
@@ -263,7 +264,7 @@ const STRAY: Record<Place, readonly (readonly [Sample, number])[]> = {
 export function ambience(h: Heist, dt: number, yaw: number, pitch: number): void {
   const p = h.player, t = tileOf(p.x, p.z), floor = h.floor(), out = h.map.outside(t.x, t.y, floor), zone = h.map.zone(t.x, t.y, floor);
   const under = !!h.map.haunted && !out && zone !== 'chapel' && zone !== 'house';
-  sound.listen(p.x, p.y + p.eye, p.z, yaw, pitch);
+  sound.listen(p.x + Math.cos(yaw) * p.lean, p.y + p.eye, p.z - Math.sin(yaw) * p.lean, yaw, pitch);
   sound.space(out ? 'open' : under ? 'crypt' : zone === 'chapel' || h.level.frames ? 'hall' : 'room');
   const ear = hearing(h);
   sound.follow((at) => ear.hear(at));

@@ -54,7 +54,8 @@ test('every guard on the real maps is heard from somewhere sensible, quickly', (
         const direct = Math.hypot(e.x - at.x, e.z - at.z, e.y + 1 - at.y);
         expect(got.far).toBeGreaterThanOrEqual(direct - 1e-6);
         expect(got.muffle).toBeGreaterThanOrEqual(0);
-        expect(got.muffle).toBeLessThanOrEqual(1);
+        expect(got.muffle).toBeLessThan(6);
+        expect(Number.isFinite(got.x + got.y + got.z)).toBe(true);
       }
       took.push(performance.now() - start);
     }
@@ -71,4 +72,67 @@ test('a guard across the grounds is out of earshot, and one in the next room is 
   // It fades out: there is no line you could step over.
   for (let d = 2; d < 20; d += 0.5) expect(at(d) - at(d + 0.5)).toBeLessThan(0.2);
   expect(at(16)).toBeLessThan(0.02);
+});
+
+/** How loud a guard's step is, from a plan of one storey or more. */
+const step = (floors: string[], from: [number, number, number?], to: [number, number, number?], change?: (m: VaultMap) => void) => {
+  const map = new VaultMap(floors, { zone: () => 'hall' as never, bare: true });
+  change?.(map);
+  const h = new Hearing(map);
+  h.listen(ear(from[0] * 2 + 1, from[1] * 2 + 1, (from[2] ?? 0) * 3 + 1.6));
+  return h.hear({ x: to[0] * 2 + 1, z: to[1] * 2 + 1, y: (to[2] ?? 0) * 3 });
+};
+const loud = (h: ReturnType<typeof step>) => arrives(h, 2.2);
+
+test('more stone lets through less', () => {
+  const row = (n: number) => ['#########', `#S.${'#'.repeat(n)}${'.'.repeat(5 - n)}#`, '#########'].join('\n');
+  const [none, one, three] = [0, 1, 3].map((n) => loud(step([row(n)], [1, 1], [7, 1])));
+  expect(one).toBeLessThan(none * 0.3);
+  expect(three).toBeLessThan(one * 0.9);
+  expect(three).toBeGreaterThan(0);
+});
+
+test('a door is shut, ajar or open, and each is louder than the last', () => {
+  const at = (t: number) => loud(step(['#######\n#S.+..#\n#######'], [1, 1], [5, 1], (m) => { m.doors[0].t = t; }));
+  expect(at(0.45)).toBeGreaterThan(at(0) * 1.15);
+  expect(at(1)).toBeGreaterThan(at(0.45) * 1.15);
+});
+
+test('feet on the boards above you are heard, through the floor', () => {
+  const plan = '#######\n#S....#\n#.....#\n#######', up = plan.replace('S', '.');
+  const boards = step([plan, up], [2, 1], [3, 1, 1]);
+  expect(loud(boards)).toBeGreaterThan(0.05);
+  expect(boards.y).toBeGreaterThan(3);
+});
+
+test('a hedge swallows sound, and a pillar only blunts it', () => {
+  const at = (c: string) => step([`#########\n#S.${c.repeat(3)}..#\n#########`], [1, 1], [7, 1]).muffle;
+  expect(at('.')).toBe(0);
+  expect(at('"')).toBeGreaterThan(0.2);
+  expect(at('P')).toBeGreaterThan(0.05);
+  expect(at('P')).toBeLessThan(0.3);
+});
+
+test('nothing you hear leaps as you walk', () => {
+  for (const level of [estate(), tower()]) {
+    const h = new Hearing(level.map), m = level.map;
+    let moves = 0, leaps = 0;
+    level.patrols.slice(0, 12).forEach((p, k) => {
+      const f = p.floor ?? 0, g = { x: p.points[0].x * 2 + 1, z: p.points[0].y * 2 + 1, y: f * 3 };
+      for (let w = 0; w < 6; w++) {
+        const a = k + w * 1.05, b = k * 2.1 + w * 2.3;
+        let was = NaN;
+        for (let i = 0; i < 50; i++) {
+          const x = g.x + Math.cos(a) * 7 + Math.cos(b) * i * 0.1, z = g.z + Math.sin(a) * 7 + Math.sin(b) * i * 0.1, tx = Math.floor(x / 2), ty = Math.floor(z / 2);
+          if (!m.standable(tx, ty, f) || m.box(tx, ty, f)) { was = NaN; continue; }
+          h.listen(ear(x, z, f * 3 + 1.6));
+          const now = 20 * Math.log10(Math.max(0.004, arrives(h.hear(g), 2.2)));
+          if (!Number.isNaN(was)) { moves++; if (Math.abs(now - was) > 4) leaps++; }
+          was = now;
+        }
+      }
+    });
+    expect(moves).toBeGreaterThan(300);
+    expect(leaps / moves).toBeLessThan(0.003);
+  }
 });

@@ -84,7 +84,7 @@ const START = 0.6;
 export const loudness = (v: number): number => FULL * v ** 2;
 
 /** A place around your head: the shape of your ears, and a plain left and right, which deep sounds need. */
-interface Spot { in: GainNode; out: GainNode; pans: PannerNode[] }
+interface Spot { in: GainNode; out: GainNode; pans: PannerNode[]; ears: [GainNode, GainNode]; rest: AudioNode[] }
 interface Loop3 { src: AudioBufferSourceNode[]; gain: GainNode; pan?: Spot; dull: BiquadFilterNode; used: boolean; idle: number }
 
 /** A sound still going on, whose maker or hearer may walk off. */
@@ -176,7 +176,7 @@ export class Sound {
     this.last.set(name, i);
     const buffer = this.made.get(files[i]);
     if (!buffer) return;
-    const at = c.currentTime + (o.after ?? 0), vary = o.vary ?? 0.06, h = o.from;
+    const h = o.from, vary = o.vary ?? 0.06, at = c.currentTime + (o.after ?? 0) + (h ? h.far / 343 : 0);
     const level = (o.gain ?? 1) * (h ? arrives(h, o.reach ?? 2) : 1);
     if (level < FAINT || (this.voices >= VOICES && level < 0.08)) return;
     const src = c.createBufferSource(), dull = c.createBiquadFilter(), gain = c.createGain(), send = c.createGain(), pan = h && this.panner(h);
@@ -188,8 +188,8 @@ export class Sound {
     dull.frequency.value = Math.min(o.dull ?? 15000, bright(h) * this.ahead(h));
     const swing = 1 + (Math.random() - 0.5) * 0.2;
     gain.gain.value = level * swing;
-    // Farther away you hear a little more of the place. The echo keeps to its side.
-    send.gain.value = h ? 1 + Math.min(1, h.far / 18) : 0.7;
+    // Farther away, or out of sight, you hear more of the place and less of the thing. The echo keeps to its side.
+    send.gain.value = h ? 1 + Math.min(1.5, h.far / 12) + Math.min(1, h.muffle) : 0.7;
     src.connect(dull).connect(gain);
     if (pan) gain.connect(pan.in);
     const end = pan ? pan.out : gain;
@@ -199,7 +199,7 @@ export class Sound {
     this.voices++;
     const moves: Moving | undefined = pan && o.by && { by: o.by, o, swing, pan, gain, dull };
     if (moves && buffer.duration > 0.5) this.moving.add(moves);
-    src.onended = () => { this.voices--; if (moves) this.moving.delete(moves); for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans] : [])]) n.disconnect(); };
+    src.onended = () => { this.voices--; if (moves) this.moving.delete(moves); for (const n of [src, dull, gain, send, ...(pan ? [pan.in, pan.out, ...pan.pans, ...pan.rest] : [])]) n.disconnect(); };
     return () => { if (moves) this.moving.delete(moves); gain.gain.setTargetAtTime(0, c.currentTime, 0.02); src.stop(Math.max(at, c.currentTime) + 0.12); };
   }
 
@@ -216,7 +216,8 @@ export class Sound {
 
   /** A place around your head. How loud it is there is ours to say, not the panner's. */
   private panner(h: Heard, plain = false): Spot {
-    const c = this.ctx!, p = c.createPanner(), s: Spot = { in: c.createGain(), out: c.createGain(), pans: [p] };
+    const c = this.ctx!, p = c.createPanner(), split = c.createChannelSplitter(2), join = c.createChannelMerger(2), left = c.createGain(), right = c.createGain();
+    const s: Spot = { in: c.createGain(), out: c.createGain(), pans: [p], ears: [left, right], rest: [split, join, left, right] };
     // One panner, and only one. It delays the sound a little for the far ear, so a second path beside it
     // cancels some notes and leaves the rest ringing, like a voice in a pipe.
     // A steady sound can do with left and right alone, which costs a tenth as much.
@@ -224,7 +225,11 @@ export class Sound {
     p.rolloffFactor = 0;
     lazy(p.positionX, p.positionY, p.positionZ);
     s.in.gain.value = 0.85;
-    s.in.connect(p).connect(s.out);
+    // Your head throws a deeper shadow here than it does in life: it is all you have to go by.
+    s.in.connect(p).connect(split);
+    split.connect(left, 0).connect(join, 0, 0);
+    split.connect(right, 1).connect(join, 0, 1);
+    join.connect(s.out);
     this.put(s, h);
     return s;
   }
@@ -235,7 +240,10 @@ export class Sound {
     return d < 0.5 ? 1 : 0.7 + 0.3 * Math.min(1, 1 + (-dx * Math.sin(this.head.yaw) - dz * Math.cos(this.head.yaw)) / d);
   }
   private put(s: Spot, h: Heard, slide = 0): void {
-    const now = this.ctx!.currentTime;
+    const now = this.ctx!.currentTime, dx = h.x - this.head.x, dz = h.z - this.head.z, d = Math.hypot(dx, dz);
+    // Something at your feet is on neither side.
+    const side = ((dx * Math.cos(this.head.yaw) - dz * Math.sin(this.head.yaw)) / Math.max(d, 0.01)) * Math.min(1, d / 1.2);
+    s.ears.forEach((e, i) => { const v = 10 ** (((i ? side : -side) * (side > 0 === !!i ? 1 : 5)) / 20); if (slide) e.gain.setTargetAtTime(v, now, slide); else e.gain.value = v; });
     for (const p of s.pans) for (const [a, v] of [[p.positionX, h.x], [p.positionY, h.y], [p.positionZ, h.z]] as const) if (slide) a.setTargetAtTime(v, now, slide); else a.value = v;
   }
 
