@@ -161,7 +161,7 @@ async function main(): Promise<void> {
   }, true);
   document.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('[data-install]')) { install(); return; }
-    if ((e.target as HTMLElement).closest('.volume')) return;
+    if ((e.target as HTMLElement).closest('.volume, .more a')) return;
     if (!ui.touch || (e.target as HTMLElement).closest('#touch button, #install-banner')) return;
     if (playing && (heist.phase === 'playing' || performance.now() - endedAt < 700)) return;
     // Full screen and sideways, where the phone allows it.
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
   document.addEventListener('change', (e) => { if ((e.target as HTMLElement).closest('.volume')) { sound.unlock(); void sound.ready.then(() => sound.play('stone', { gain: 0.5 })); } });
   document.addEventListener('mousedown', (e) => {
     // A tap also makes a mouse event. It has been dealt with as a tap.
-    if (ui.touch || (e.target as HTMLElement).closest('[data-install], #install-banner, .volume')) return;
+    if (ui.touch || (e.target as HTMLElement).closest('[data-install], #install-banner, .volume, .more a')) return;
     if (document.pointerLockElement !== canvas) {
       // Refused if you come back within a second of pressing Esc; the next click works.
       Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});

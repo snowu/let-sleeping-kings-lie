@@ -202,6 +202,7 @@ export const title = () => `<div>
   <p>Or go straight to a heist:</p>
   ${heists()}
   ${volume()}<p class="install"></p>
+  <p class="more"><a href="https://snowu.github.io/">More from snowu</a></p>
 </div>${how()}`;
 
 /** The way into the test room, for whoever has the link. */
